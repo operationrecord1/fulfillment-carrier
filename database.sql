@@ -150,3 +150,19 @@ create trigger fulfillment_tracking_broadcast after update of status on public.s
 revoke execute on function public.fulfillment_assign_owner_admin(),public.fulfillment_notify_tracking() from public,anon,authenticated;
 commit;
 select 'Approved API permissions and verified owner role enabled' as result,(select count(*) from public.operators where role='admin') as verified_admins;
+
+-- Package selection validation
+begin;
+create or replace function public.fulfillment_validate_packaging() returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare kind text:=coalesce(new.sender->>'package_type','standard'); dims numeric[];
+begin
+ if kind not in ('standard','letter','tube','pak','large','medium','small') then raise exception 'Unknown packaging type'; end if;
+ dims:=case kind when 'tube' then array[99.06,17.78,17.78] when 'pak' then array[43.18,33.02,2.54] when 'large' then array[48.26,33.02,10.16] when 'medium' then array[40.64,30.48,10.16] when 'small' then array[33.02,30.48,7.62] else null end;
+ if dims is not null and (abs(new.length_cm-dims[1])>0.01 or abs(new.width_cm-dims[2])>0.01 or abs(new.height_cm-dims[3])>0.01) then raise exception 'Measurements do not match selected packaging; use Standard for a different size'; end if;
+ if length(coalesce(new.sender->>'reference',''))>300 or length(coalesce(new.sender->>'delivery_instructions',''))>500 then raise exception 'Shipment reference or instructions too long'; end if;
+ return new;
+end $$;
+revoke all on function public.fulfillment_validate_packaging() from public,anon,authenticated;
+create trigger fulfillment_packaging_guard before insert or update of sender,length_cm,width_cm,height_cm on public.shipments for each row execute function public.fulfillment_validate_packaging();
+commit;
+select 'Packaging dimensions and metadata validation enabled' as result;
