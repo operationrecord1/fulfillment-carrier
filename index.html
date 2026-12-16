@@ -51,6 +51,19 @@ body,input,textarea,button,select{font-family:Roboto,Arial,sans-serif}
 @keyframes overlay-in{from{background-color:#0000}to{background-color:#0005}}@keyframes search-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 details[data-animating],.drawer-links[data-animating],.footer-links[data-animating]{overflow-anchor:none}
 @media(prefers-reduced-motion:reduce){.site-overlay,.site-drawer,.search-drawer{animation:none!important}.faq-list summary:after,.updates summary:after,.drawer-toggle:after,.drawer-toggle{transition:none!important}}
+
+/* Disclosure values measured from the live carrier reference. */
+body,input,textarea,button,select{font-family:Roboto,roboto-fallback,tahoma,helvetica,arial,sans-serif}
+.faq-list details,.updates details{padding:0}
+.faq-list summary,.updates summary{padding:20px 40px 16px 16px;font-size:16px;font-weight:400;line-height:24px;letter-spacing:normal;color:#121212;position:relative;list-style:none}
+.faq-list details[data-expanded=true] summary,.updates details[data-expanded=true] summary{font-weight:500}
+.faq-list summary:after,.updates summary:after{position:absolute;right:18px;top:25px;margin:0;float:none;transition:transform 200ms ease}
+.faq-list details>.disclosure-body,.updates details>.disclosure-body{display:grid;grid-template-rows:0fr;padding:0 16px;transition:all 500ms ease-in-out;line-height:24px;color:#121212}
+.faq-list details[data-expanded=true]>.disclosure-body,.updates details[data-expanded=true]>.disclosure-body{grid-template-rows:1fr;padding-bottom:20px}
+.disclosure-content{min-height:0;overflow:hidden;font-size:16px;font-weight:400;line-height:24px}
+.drawer-toggle:after{transition:transform 200ms ease}
+.site-drawer{animation-duration:350ms;animation-timing-function:ease}
+@media(prefers-reduced-motion:reduce){.disclosure-body{transition:none!important}}
 </style></head><body><a href="#app" class="skip">Skip to content</a><div class="topbar">Six months of connecting senders and receivers. <a href="#about">Meet Fulfillment ›</a></div><div class="utility"><a href="#support">⌖ Shipping support & service areas ›</a><a href="#support">Help & alerts ⓘ</a></div><header class="nav"><a href="#home" class="brand"><span class="mark">F</span>Fulfillment</a><nav class="navlinks" aria-label="Main navigation"><a href="#track">Tracking</a><a href="#ship">Shipping</a><a href="#shipments">My shipments</a><a href="#support">Support</a></nav><button class="nav-icon" id="search-open" aria-label="Search">⌕</button><div class="account-menu"><button type="button" class="btn" id="account-link" aria-expanded="false" aria-controls="account-popover">Log In ›</button><div id="account-popover" class="account-popover" hidden><a class="btn" href="#account">Log In ›</a><a class="btn outline" href="#account">Sign Up ›</a><h2>Hello there!</h2><p>Create a profile and receive access to:</p><ul><li>Manage your shipments</li><li>Recent tracking and watchlist</li><li>Printable shipping labels</li></ul></div></div><button class="nav-icon" id="menu-open" aria-label="Open navigation menu">☰</button></header><main id="app" tabindex="-1"><div class="loading">Loading Fulfillment…</div></main><footer class="foot"><div class="wrap"><div class="footgrid"><div><b>Support</b><p><a href="#support">Help and Support Center</a></p><p><a href="#track">Tracking Support</a></p><p><a href="#track">Where’s My Package?</a></p><p><a href="#guide">Shipping Guides and Resources</a></p><p><a href="#support">Contact Support</a></p></div><div><b>Fulfillment</b><p><a href="#about">About Fulfillment</a></p><p><a href="#ship">Shipping Services</a></p><p><a href="#quote">Calculate Time and Cost</a></p><p><a href="#shipments">Manage Your Shipments</a></p></div><div><b>Business Solutions</b><p><a href="#ship">Create a Shipment</a></p><p><a href="#shipments">Print Shipping Labels</a></p><p><a href="#operations">Carrier Operations</a></p><p><a href="#settings">Service Administration</a></p></div><div><b>Connect With Us</b><p><a href="mailto:cityoftrader@gmail.com">Email Fulfillment ↗</a></p><p><a href="#account">Your Account</a></p><p><a href="#support">Customer Support</a></p></div></div><div class="fineprint"><a href="#home">Home</a><a href="#safety">Protect Against Fraud</a><a href="#privacy">Privacy Notice</a><a href="#guide">Shipping Information</a><p>Copyright © 2026 Fulfillment. All rights reserved.</p><p>Fulfillment is an independent carrier and is not affiliated with UPS. Tracking shows recorded carrier events.</p></div></div></footer><a href="#support" class="help-float" aria-label="Get help">☏</a>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.1';
@@ -181,26 +194,28 @@ function contentRoute(page,arg){if(contentPages[page]){articlePage(page);return 
 // Shared interruptible disclosure motion; native keyboard interaction is retained.
 const disclosureMotion=new WeakMap();
 const motionPreference=matchMedia('(prefers-reduced-motion: reduce)');
-const disclosureTiming={duration:320,easing:'cubic-bezier(0.22, 1, 0.36, 1)'};
+const disclosureTiming={duration:500,easing:'ease-in-out'};
 function smoothDisclosure(panel,opening){
  if(!panel)return;const previous=disclosureMotion.get(panel);if(previous?.open===opening)return;
  if(!previous&&panel.hidden===!opening)return;
- const style=getComputedStyle(panel);const start={height:panel.hidden?0:panel.getBoundingClientRect().height,paddingTop:panel.hidden?'0px':style.paddingTop,paddingBottom:panel.hidden?'0px':style.paddingBottom,opacity:panel.hidden?0:Number(style.opacity)};
+ const style=getComputedStyle(panel);const start={height:panel.hidden?0:panel.getBoundingClientRect().height,paddingTop:panel.hidden?'0px':style.paddingTop,paddingBottom:panel.hidden?'0px':style.paddingBottom,opacity:1};
  if(previous){previous.animation.onfinish=null;previous.animation.cancel();}
- panel.hidden=false;panel.inert=!opening;const natural=getComputedStyle(panel);const end={height:opening?panel.getBoundingClientRect().height:0,paddingTop:opening?natural.paddingTop:'0px',paddingBottom:opening?natural.paddingBottom:'0px',opacity:opening?1:0};
+ panel.hidden=false;panel.inert=!opening;const natural=getComputedStyle(panel);const end={height:opening?panel.getBoundingClientRect().height:0,paddingTop:opening?natural.paddingTop:'0px',paddingBottom:opening?natural.paddingBottom:'0px',opacity:1};
  if(motionPreference.matches||!panel.animate){panel.hidden=!opening;panel.inert=!opening;disclosureMotion.delete(panel);return;}
  const overflow=previous?.overflow??panel.style.overflow;panel.style.overflow='hidden';panel.dataset.animating='true';
  const animation=panel.animate([{...start,height:start.height+'px'},{...end,height:end.height+'px'}],disclosureTiming);disclosureMotion.set(panel,{animation,open:opening,overflow});
  animation.onfinish=()=>{if(disclosureMotion.get(panel)?.animation!==animation)return;panel.hidden=!opening;panel.inert=!opening;panel.style.overflow=overflow;delete panel.dataset.animating;disclosureMotion.delete(panel);};
 }
 function smoothDetails(details){
- const previous=disclosureMotion.get(details);const opening=!(previous?previous.open:details.open);const start=details.getBoundingClientRect().height;
- if(previous){previous.animation.onfinish=null;previous.animation.cancel();}
- details.style.height='';details.style.overflow='';details.open=opening;const end=details.getBoundingClientRect().height;details.dataset.expanded=String(opening);details.querySelector('summary').setAttribute('aria-expanded',String(opening));
- if(motionPreference.matches||!details.animate){disclosureMotion.delete(details);return;}
- details.open=true;details.style.overflow='hidden';details.dataset.animating='true';
- const animation=details.animate([{height:start+'px'},{height:end+'px'}],disclosureTiming);disclosureMotion.set(details,{animation,open:opening});
- animation.onfinish=()=>{if(disclosureMotion.get(details)?.animation!==animation)return;details.open=opening;details.style.overflow='';delete details.dataset.animating;disclosureMotion.delete(details);};
+ let body=details.querySelector(':scope > .disclosure-body');
+ if(!body){body=document.createElement('div');body.className='disclosure-body';const content=document.createElement('div');content.className='disclosure-content';Array.from(details.childNodes).filter(n=>n.nodeName!=='SUMMARY').forEach(n=>content.append(n));body.append(content);details.append(body);details.dataset.expanded=String(details.open);}
+ const previous=disclosureMotion.get(details);if(previous)clearTimeout(previous.timer);
+ const opening=details.dataset.expanded!=='true';
+ if(!details.open){details.open=true;body.getBoundingClientRect();}
+ details.dataset.expanded=String(opening);details.querySelector('summary').setAttribute('aria-expanded',String(opening));body.inert=!opening;
+ const finish=()=>{details.open=opening;delete details.dataset.animating;disclosureMotion.delete(details);};
+ if(motionPreference.matches){finish();return;}
+ details.dataset.animating='true';const timer=setTimeout(finish,500);disclosureMotion.set(details,{open:opening,timer});
 }
 document.addEventListener('click',event=>{const summary=event.target.closest('summary');if(!summary||!summary.parentElement.matches('details')||event.target.closest('a,button,input'))return;event.preventDefault();smoothDetails(summary.parentElement);});
 function retireSiteOverlay(overlay,immediate=false){if(!overlay)return;if(immediate||motionPreference.matches){overlay.remove();return;}overlay.removeAttribute('id');overlay.inert=true;overlay.style.pointerEvents='none';overlay.setAttribute('aria-hidden','true');const drawer=overlay.querySelector('.site-drawer');if(drawer)drawer.animate([{transform:'translateX(0)'},{transform:overlay.classList.contains('search-overlay')?'translateY(-8px)':'translateX(100%)'}],{duration:240,easing:'cubic-bezier(.4,0,1,1)'});const fade=overlay.animate([{opacity:1},{opacity:0}],{duration:240,easing:'ease-out'});fade.onfinish=()=>overlay.remove();}
