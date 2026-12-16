@@ -34,5 +34,18 @@ perform public.fulfillment_record_event((s->>'id')::uuid,'delivered','Test','Tes
 t:=public.fulfillment_track(s->>'tracking_number');
 if t->>'status'<>'delivered' or jsonb_array_length(t->'events')<>5 or t ? 'sender' or t ? 'recipient' then raise exception 'Public lifecycle/privacy failed'; end if;
 end $$;
+do $$
+declare a jsonb:='{"name":"TRANSACTION TEST","phone":"0000000000","address":"Test fixture, never dispatched","city":"Test City","postal_code":"0000","country":"Test"}'; s jsonb; k text; dims numeric[]; blocked boolean;
+begin
+foreach k in array array['tube','pak','large','medium','small'] loop
+ dims:=case k when 'tube' then array[99.06,17.78,17.78] when 'pak' then array[43.18,33.02,2.54] when 'large' then array[48.26,33.02,10.16] when 'medium' then array[40.64,30.48,10.16] when 'small' then array[33.02,30.48,7.62] end;
+ s:=public.fulfillment_create_shipment(a||jsonb_build_object('package_type',k,'reference','PACK-TEST'),a,0.90718474,dims[1],dims[2],dims[3],'standard',gen_random_uuid());
+ if s->'sender'->>'package_type'<>k or s->'sender'->>'reference'<>'PACK-TEST' then raise exception 'Package metadata not saved'; end if;
+ blocked:=false; begin perform public.fulfillment_create_shipment(a||jsonb_build_object('package_type',k),a,1,1,1,1,'standard',gen_random_uuid()); exception when others then blocked:=true; end;
+ if not blocked then raise exception 'Incorrect preset dimensions accepted'; end if;
+end loop;
+s:=public.fulfillment_create_shipment(a||'{"package_type":"letter"}',a,0.1,30,20,0.5,'standard',gen_random_uuid());
+if s->'sender'->>'package_type'<>'letter' then raise exception 'Letter metadata not saved'; end if;
+end $$;
 rollback;
-select 'PASS: grants, private data, ownership, duplicate prevention, F tracking, rating, coverage, admin authorization, transition rules and delivery lifecycle; fixtures rolled back' as verification,(select count(*) from public.shipments) as persisted_shipments;
+select 'PASS: six package types, preset dimensions, metadata, grants, private data, ownership, duplicate prevention, F tracking, rating, coverage, admin authorization, transition rules and delivery lifecycle; fixtures rolled back' as verification,(select count(*) from public.shipments) as persisted_shipments;
