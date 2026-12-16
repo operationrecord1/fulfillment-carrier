@@ -50,3 +50,14 @@ Browser checks passed for live server quotes, shipment details → service selec
 Only record events that actually occurred. Label Created means information received, not physical possession. Terminal delivered/returned/cancelled shipments cannot be advanced by the normal status API. User addresses and phone numbers are never included in public tracking. Public notes must not contain private personal information.
 
 Frontend deployments run automatically from main through GitHub Pages. Supabase data persists independently of deployments. Database schema modifications should be reviewed and versioned. For a new backend, update the frontend project URL/publishable key and configure the verified administrator address and auth redirects before use.
+
+
+## Carrier interface update
+
+The public interface now follows the observed UPS page organization with Fulfillment branding: utility strip, compact sticky navigation, promotional hero, tracking/shipping/help cards, service information, account banner, carrier information, updates accordion and four-column brown footer. Business copy reflects the owner’s statement that Fulfillment has operated for six months. No UPS discounts, coverage statistics or affiliates are represented as Fulfillment services.
+
+Tracking accepts up to 25 newline/comma/semicolon-separated numbers, removes duplicates, supports pasted lists and TXT/CSV imports, and validates the F hexadecimal format. Each result refreshes via Realtime broadcasts plus a 10-second polling fallback. Camera and photo barcode reading use @zxing/browser; camera starts only on user action. Actual device camera decoding has not yet been tested.
+
+Account-specific recent tracking and watchlist are saved in this browser’s local storage, not synchronized across devices. Reference lookup searches only the signed-in user’s latest 200 shipments, matching the optional shipment reference stored with sender metadata and filtering dates, country and postal code. It is not a public reference search. Authenticated reference/watchlist flows await user signup.
+
+Browser checks passed for the 26-number rejection, duplicate removal through import, invalid and nonexistent tracking results, watchlist login gate, camera dialog, reference fields, navigation, desktop home/tracking/footer and narrow layout without horizontal overflow. Rate regression: 2 kg, 50 × 40 × 30 cm returned 12 kg billable with the existing illustrative rates.
