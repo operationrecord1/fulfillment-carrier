@@ -189,8 +189,8 @@ function smoothDisclosure(panel,opening){
  if(previous){previous.animation.onfinish=null;previous.animation.cancel();}
  panel.hidden=false;panel.inert=!opening;const natural=getComputedStyle(panel);const end={height:opening?panel.getBoundingClientRect().height:0,paddingTop:opening?natural.paddingTop:'0px',paddingBottom:opening?natural.paddingBottom:'0px',opacity:opening?1:0};
  if(motionPreference.matches||!panel.animate){panel.hidden=!opening;panel.inert=!opening;disclosureMotion.delete(panel);return;}
- const overflow=panel.style.overflow;panel.style.overflow='hidden';panel.dataset.animating='true';
- const animation=panel.animate([{...start,height:start.height+'px'},{...end,height:end.height+'px'}],disclosureTiming);disclosureMotion.set(panel,{animation,open:opening});
+ const overflow=previous?.overflow??panel.style.overflow;panel.style.overflow='hidden';panel.dataset.animating='true';
+ const animation=panel.animate([{...start,height:start.height+'px'},{...end,height:end.height+'px'}],disclosureTiming);disclosureMotion.set(panel,{animation,open:opening,overflow});
  animation.onfinish=()=>{if(disclosureMotion.get(panel)?.animation!==animation)return;panel.hidden=!opening;panel.inert=!opening;panel.style.overflow=overflow;delete panel.dataset.animating;disclosureMotion.delete(panel);};
 }
 function smoothDetails(details){
