@@ -1,7 +1,9 @@
 import {SellerClient, IntegrationError, buildPlan, findAccepted} from './seller-client.mjs';
-import {diagnoseShipment} from './diagnostics.mjs';
+import {diagnoseShipment, checkPublication} from './diagnostics.mjs';
+import {inspectSeller, recentOrders} from './readback.mjs';
 const env = (name: string) => Deno.env.get(name) || '';
-const client = new SellerClient({clientId:env('EBAY_CLIENT_ID'),clientSecret:env('EBAY_CLIENT_SECRET'),refreshToken:env('EBAY_SELLER_REFRESH_TOKEN')});
+const client = new SellerClient({clientId:env('EBAY_CLIENT_ID'),clientSecret:env('EBAY_CLIENT_SECRET'),refreshToken:env('EBAY_SELLER_REFRESH_TOKEN'),readOnly:env('EBAY_SELLER_READ_ONLY')==='true'});
+const canSubmit = () => !client.readOnly && client.configured() && env('EBAY_ENABLE_SUBMISSION')==='true';
 const cors = {'Access-Control-Allow-Origin':'https://fulfilment.site','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
 async function rest(path:string, method='GET', body?:unknown, token=env('SUPABASE_SERVICE_ROLE_KEY')) {
@@ -22,18 +24,32 @@ Deno.serve(async(req:Request)=>{
   if(role!=='admin')return json({error:'ADMIN_REQUIRED'},403);
   const raw=await req.text();if(raw.length>4096)return json({error:'REQUEST_TOO_LARGE'},413);
   const input=JSON.parse(raw);
-  if(input.action==='readiness')return json({environment:'production',sellerCredentialsConfigured:client.configured(),submissionEnabled:env('EBAY_ENABLE_SUBMISSION')==='true',carrierAutodetection:'not_verified',deliveryEventIntegration:'not_connected'});
+  if(input.action==='readiness')return json({environment:'production',sellerCredentialsConfigured:client.configured(),submissionEnabled:canSubmit(),readOnly:client.readOnly,orderReadback:true,carrierAutodetection:'not_verified',deliveryEventIntegration:'not_connected'});
+  if(input.action==='recentOrders') return json(await recentOrders(client,input.offset??0));
+  if(input.action==='watch'){
+   const offset=input.offset??0;
+   if(!Number.isInteger(offset)||offset<0||offset>100000||offset%25!==0)throw new IntegrationError('INVALID_OFFSET');
+   return json(await rest('rpc/ebay_watch_list','POST',{p_offset:offset}));
+  }
   if(!['preview','submit','reconcile','diagnostics'].includes(input.action))throw new IntegrationError('UNKNOWN_ACTION');
-  if(!/^[0-9a-f-]{36}$/i.test(input.shipmentId||''))throw new IntegrationError('INVALID_SHIPMENT_ID');
+  if(typeof input.shipmentId!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.shipmentId))throw new IntegrationError('INVALID_SHIPMENT_ID');
   client.orderPath(input.orderId);
-  const [shipment]=await rest('shipments?id=eq.'+input.shipmentId+'&select=*');
+  const localOnly=input.action==='diagnostics' && input.readSeller!==true;
+  const [shipment]=await rest('shipments?id=eq.'+input.shipmentId+'&select=id,tracking_number,status,is_test'+(localOnly?'':',recipient'));
   if(!shipment)throw new IntegrationError('SHIPMENT_NOT_FOUND',404);
   if(input.action==='diagnostics'){
-   const [events,entries]=await Promise.all([
-    rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&select=status,location,occurred_at,recorded_at,delivery_method&order=occurred_at.asc'),
-    rest('ebay_submissions?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=state,created_at,updated_at')
+   const [events,entries,readback,observations,snapshot]=await Promise.all([
+    rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&select=id,status,location,occurred_at,recorded_at,delivery_method&order=occurred_at.asc,recorded_at.asc,id.asc'),
+    rest('ebay_submissions?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=state,created_at,updated_at'),
+    input.readSeller===true ? inspectSeller(client,input.orderId,shipment) : Promise.resolve({status:'skipped'}),
+    rest('ebay_package_observations?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=observed_at,order_banner,package_heading,shipped_step,out_for_delivery_step,delivery_step,has_updates,handoff_by,ship_by,estimate_start,estimate_end&order=observed_at.desc&limit=1'),
+    shipment.is_test ? null : rest('rpc/fulfillment_tracking_v1','POST',{p_tracking:shipment.tracking_number},env('SUPABASE_ANON_KEY')).catch(()=>null)
    ]);
-   return json(diagnoseShipment(shipment,events,entries[0]));
+   const publication=checkPublication(shipment,events,snapshot);
+   if(publication.state!=='published'&&publication.state!=='excluded'){
+    console.warn(JSON.stringify({service:'ebay-seller',stage:'publication',...publication}));
+   }
+   return json({...diagnoseShipment(shipment,events,entries[0]),publication,sellerReadback:readback,lastEbayObservation:observations[0]??null});
   }
   if(!client.configured())throw new IntegrationError('SELLER_AUTHORIZATION_NOT_CONFIGURED',503);
   if(input.action==='reconcile'){
@@ -43,11 +59,14 @@ Deno.serve(async(req:Request)=>{
    if(accepted)await rest('ebay_submissions?order_id=eq.'+input.orderId,'PATCH',{state:'accepted',updated_at:new Date().toISOString()});
    return json({state:accepted?'accepted':entry.state,trackingRecordedOnEbay:accepted,deliveryVerified:false});
   }
+  const prior=await rest('ebay_package_observations?or=(order_id.eq.'+input.orderId+',shipment_id.eq.'+input.shipmentId+')&select=observed_at&limit=1');
+  if(prior.length)throw new IntegrationError('EXISTING_TRACKING_REQUIRES_REVIEW',409);
   const [events,order,existing]=await Promise.all([
    rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&status=eq.picked_up&select=occurred_at&order=occurred_at.asc&limit=1'),client.order(input.orderId),client.fulfillments(input.orderId)]);
+  if(order?.orderId!==input.orderId)throw new IntegrationError('EBAY_ORDER_MISMATCH',409);
   const payload=buildPlan(shipment,order,existing,events[0]?.occurred_at);
   if(input.action==='preview')return json({orderId:input.orderId,shipmentId:shipment.id,payload,recipientMatched:true,carrierAutodetection:'not_verified',deliveryVerified:false});
-  if(env('EBAY_ENABLE_SUBMISSION')!=='true')throw new IntegrationError('LIVE_SUBMISSION_NOT_ENABLED',409);
+  if(!canSubmit())throw new IntegrationError('LIVE_SUBMISSION_NOT_ENABLED',409);
   if(input.confirm!==true)throw new IntegrationError('CONFIRM_SUBMISSION_REQUIRED',409);
   // Unique order and shipment constraints claim once, including failures/timeouts.
   // No automatic POST retry: an ambiguous timeout may already have changed eBay.
@@ -62,7 +81,10 @@ Deno.serve(async(req:Request)=>{
    throw error;
   }
  } catch(error) {
-  if(error instanceof IntegrationError)return json({error:error.code},error.status);
+  if(error instanceof IntegrationError){
+   console.warn(JSON.stringify({service:'ebay-seller',error:error.code,status:error.status}));
+   return json({error:error.code},error.status);
+  }
   return json({error:'REQUEST_FAILED_NO_AUTOMATIC_RETRY'},502);
  }
 });
