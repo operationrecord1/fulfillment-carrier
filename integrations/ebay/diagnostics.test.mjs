@@ -1,7 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {diagnoseShipment} from './diagnostics.mjs';
-const shipment={tracking_number:'F7081C149DF6EF530D130',status:'delivered',is_test:false,recipient:{name:'private'}};
+import {diagnoseShipment,checkPublication} from './diagnostics.mjs';
+const shipment={tracking_number:'F0123456789ABCDEF0123',status:'delivered',is_test:false,recipient:{name:'private'}};
+test('carrier publication requires exact ordered, unique local events without implying eBay receipt',()=>{
+ const events=['picked_up','delivered'].map((status,i)=>({id:'e'+i,status,
+   occurred_at:'2026-01-01T0'+i+':00:00.000Z',recorded_at:'2026-01-01T0'+i+':00:02.000Z'}));
+ const data={carrier:'Fulfillment',tracking:shipment.tracking_number,local_status:shipment.status,events};
+ assert.deepEqual(checkPublication(shipment,events,data),{state:'published',verifiedEvents:2,expectedEvents:2});
+ assert.equal(checkPublication({...shipment,is_test:true},events,data).state,'excluded');
+ assert.equal(checkPublication(shipment,events,null).state,'unavailable');
+ for(const change of [{carrier:'Other'},{tracking:'other'},{local_status:'picked_up'},{events:[]},
+   {events:events.slice(1)},{events:[events[0],events[0]]},{events:[...events].reverse()},
+   {events:[events[0],{...events[1],recorded_at:'invalid'}]}]){
+  assert.equal(checkPublication(shipment,events,{...data,...change}).state,'different');
+ }
+});
 test('local delivered and accepted upload never imply recognized scans or delivery',()=>{
  const result=diagnoseShipment(shipment,[],{state:'accepted',created_at:'2026-12-26T17:00:00Z',updated_at:'2026-12-26T17:01:00Z'});
  assert.equal(result.ebayDelivered,'unverified'); assert.equal(result.ebayAcceptanceScan,'unverified');
