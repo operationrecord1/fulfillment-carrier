@@ -11,6 +11,20 @@ async function rest(path:string, method='GET', body?:unknown, token=env('SUPABAS
  if(!response.ok)throw new IntegrationError(response.status===409?'SUBMISSION_ALREADY_CLAIMED':'DATABASE_REQUEST_FAILED',409);
  return response.status===204?null:response.json();
 }
+// Exercise the same public read as the website. Mixing a server API key with
+// a different anonymous bearer token can be rejected at the gateway.
+async function publicSnapshot(tracking:string) {
+ const response=await fetch(env('SUPABASE_URL')+'/rest/v1/rpc/fulfillment_tracking_v1',{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+  headers:{apikey:env('SUPABASE_ANON_KEY'),'Content-Type':'application/json'},
+  body:JSON.stringify({p_tracking:tracking})
+ });
+ if(!response.ok){
+  console.warn(JSON.stringify({service:'ebay-seller',stage:'public-read',status:response.status}));
+  return null;
+ }
+ return response.json();
+}
 Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
  if(req.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
@@ -43,7 +57,7 @@ Deno.serve(async(req:Request)=>{
     rest('ebay_submissions?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=state,created_at,updated_at'),
     input.readSeller===true ? inspectSeller(client,input.orderId,shipment) : Promise.resolve({status:'skipped'}),
     rest('ebay_package_observations?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=observed_at,order_banner,package_heading,shipped_step,out_for_delivery_step,delivery_step,has_updates,handoff_by,ship_by,estimate_start,estimate_end&order=observed_at.desc&limit=1'),
-    shipment.is_test ? null : rest('rpc/fulfillment_tracking_v1','POST',{p_tracking:shipment.tracking_number},env('SUPABASE_ANON_KEY')).catch(()=>null)
+    shipment.is_test ? null : publicSnapshot(shipment.tracking_number).catch(()=>null)
    ]);
    const publication=checkPublication(shipment,events,snapshot);
    if(publication.state!=='published'&&publication.state!=='excluded'){
