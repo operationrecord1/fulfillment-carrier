@@ -18,3 +18,24 @@ export function diagnoseShipment(shipment, events, submission, now = Date.now())
   nextAction:'A supported carrier-event connection and authentic event evidence are required. Re-uploading tracking is not a delivery-event retry.'
  };
 }
+
+// Compare each published checkpoint to the original DB record by stable identity.
+// Local publication, provider receipt and marketplace recognition remain separate.
+export function checkPublication(shipment, events, snapshot) {
+  const result = (state,count=0) => ({state,verifiedEvents:count,expectedEvents:events.length});
+  if (shipment.is_test !== false) return result('excluded');
+  if (!snapshot) return result('unavailable');
+  if (snapshot.carrier !== 'Fulfillment' || snapshot.tracking !== shipment.tracking_number ||
+      snapshot.local_status !== shipment.status || !Array.isArray(snapshot.events) ||
+      !events.length || snapshot.events.length !== events.length) return result('different');
+  const ids = new Set();
+  for (const [index,actual] of snapshot.events.entries()) {
+    const original = events[index];
+    if (!actual?.id || ids.has(actual.id) || actual.id !== original.id ||
+        actual.status !== original.status || Date.parse(actual.occurred_at) !== Date.parse(original.occurred_at) ||
+        Date.parse(actual.recorded_at) !== Date.parse(original.recorded_at)) return result('different',ids.size);
+    ids.add(actual.id);
+  }
+  if (snapshot.events.at(-1).status !== shipment.status) return result('different',ids.size);
+  return result('published', ids.size);
+}
