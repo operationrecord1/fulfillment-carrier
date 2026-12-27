@@ -27,7 +27,8 @@ globalThis.fetch=async(url,options={})=>{
  if(path.pathname.endsWith('/ebay_submissions'))return Response.json([]);
  if(path.pathname.endsWith('/ebay_package_observations'))return Response.json([{package_heading:'Tracking provided',shipped_step:'Upcoming'}]);
  if(path.pathname.endsWith('/fulfillment_tracking_v1')){
-  assert.equal(options.headers.Authorization,'Bearer dummy-anon');
+  assert.equal(options.headers.apikey,'dummy-anon');
+  assert.equal(options.headers.Authorization,undefined);
   return hide ? new Response('',{status:503}) : Response.json({carrier:'Fulfillment',tracking,local_status:'picked_up',events});
  }
  throw new Error('Unmocked request');
