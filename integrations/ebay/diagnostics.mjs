@@ -1,4 +1,33 @@
 // Read-only evidence summary. Local events never certify eBay recognition.
+// Dates shown by Seller Hub lack a cut-off time. Use the earliest displayed
+// handling date for a reminder only. Never infer a late shipment defect.
+export function reviewMilestones(observations,events,now=Date.now()) {
+  const rows=observations.filter(x=>Number.isFinite(Date.parse(x?.observed_at)) &&
+    Date.parse(x.observed_at)<=now).sort((a,b)=>Date.parse(b.observed_at)-Date.parse(a.observed_at));
+  const latest=rows[0];
+  const effective=latest?Date.parse(latest.observed_at):null;
+  const recentChange=events.some(e=>Date.parse(e.recorded_at)>effective);
+  const noScans=x=>x?.has_updates===false&&x.shipped_step==='Upcoming'&&
+    x.out_for_delivery_step==='Upcoming'&&x.delivery_step==='Upcoming';
+  const checks=new Set();
+  for(const r of rows){
+    if(!noScans(r))break;
+    checks.add(Date.parse(r.observed_at));
+  }
+  const ymd=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&
+    new Date(v).toISOString().slice(0,10)===v;
+  const date=[latest?.handoff_by,latest?.ship_by].filter(ymd).sort()[0]||null;
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  const et=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+  const days=date?(Date.parse(date)-Date.UTC(+et.year,+et.month-1,+et.day))/86400000:null;
+  const reminder=!latest?'check_order':latest.delivery_step==='Complete'?'review_validation':
+    days===null?'date_unknown':days<0?'review_handling':days===0?'today':days===1?'tomorrow':'later';
+  return {reminder,date,checksWithoutScans:checks.size,
+    comparisonSpanMs:checks.size>1?effective-Math.min(...checks):null,
+    checkNeeded:!latest||recentChange||now-effective>=86400000,
+    localChangedSinceCheck:!!latest&&recentChange};
+}
+
 export function diagnoseShipment(shipment, events, submission, now = Date.now()) {
  const timeline = events.map(e => ({status:e.status, location:e.location,
   occurredAt:e.occurred_at, recordedAt:e.recorded_at, deliveryMethod:e.delivery_method || null}));

@@ -1,8 +1,10 @@
 import {SellerClient, IntegrationError, buildPlan, findAccepted} from './seller-client.mjs';
-import {diagnoseShipment, checkPublication} from './diagnostics.mjs';
+import {diagnoseShipment, checkPublication, reviewMilestones} from './diagnostics.mjs';
 import {inspectSeller, recentOrders} from './readback.mjs';
+import {applicationCheck} from './ebay-application.mjs';
 const env = (name: string) => Deno.env.get(name) || '';
 const client = new SellerClient({clientId:env('EBAY_CLIENT_ID'),clientSecret:env('EBAY_CLIENT_SECRET'),refreshToken:env('EBAY_SELLER_REFRESH_TOKEN'),readOnly:env('EBAY_SELLER_READ_ONLY')==='true'});
+const appOnly=applicationCheck({clientId:env('EBAY_CLIENT_ID'),clientSecret:env('EBAY_CLIENT_SECRET')});
 const canSubmit = () => !client.readOnly && client.configured() && env('EBAY_ENABLE_SUBMISSION')==='true';
 const cors = {'Access-Control-Allow-Origin':'https://fulfilment.site','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
 const json = (body:unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -37,8 +39,16 @@ Deno.serve(async(req:Request)=>{
   const role=await rest('rpc/fulfillment_operator_role','POST',{},token);
   if(role!=='admin')return json({error:'ADMIN_REQUIRED'},403);
   const raw=await req.text();if(raw.length>4096)return json({error:'REQUEST_TOO_LARGE'},413);
-  const input=JSON.parse(raw);
-  if(input.action==='readiness')return json({environment:'production',sellerCredentialsConfigured:client.configured(),submissionEnabled:canSubmit(),readOnly:client.readOnly,orderReadback:true,carrierAutodetection:'not_verified',deliveryEventIntegration:'not_connected'});
+  let input;
+  try{ input=JSON.parse(raw); }catch{return json({error:'INVALID_REQUEST'},400);}
+  if(!input||Array.isArray(input)||typeof input!=='object')return json({error:'INVALID_REQUEST'},400);
+  if(input.action==='readiness')return json({environment:'production',applicationConfigured:appOnly.configured,sellerCredentialsConfigured:client.configured(),submissionEnabled:canSubmit(),readOnly:client.readOnly,orderReadback:client.configured(),carrierAutodetection:'not_verified',deliveryEventIntegration:'not_connected'});
+  if(input.action==='carrierMetadata'){
+   if(Object.keys(input).length!==1)return json({error:'UNEXPECTED_FIELDS'},400);
+   const result=await appOnly.read();
+   console.info(JSON.stringify({service:'ebay-seller',stage:'carrier-metadata',state:result.state}));
+   return json(result);
+  }
   if(input.action==='recentOrders') return json(await recentOrders(client,input.offset??0));
   if(input.action==='watch'){
    const offset=input.offset??0;
@@ -49,21 +59,25 @@ Deno.serve(async(req:Request)=>{
   if(typeof input.shipmentId!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(input.shipmentId))throw new IntegrationError('INVALID_SHIPMENT_ID');
   client.orderPath(input.orderId);
   const localOnly=input.action==='diagnostics' && input.readSeller!==true;
-  const [shipment]=await rest('shipments?id=eq.'+input.shipmentId+'&select=id,tracking_number,status,is_test'+(localOnly?'':',recipient'));
+  const [shipment]=await rest('shipments?id=eq.'+input.shipmentId+'&select=id,tracking_number,status,is_test,reference:sender->>reference'+(localOnly?'':',recipient'));
   if(!shipment)throw new IntegrationError('SHIPMENT_NOT_FOUND',404);
+  const reference=String(shipment.reference??'').trim();
+  if(/^\d{2}-\d{5}-\d{5}$/.test(reference)&&reference!==input.orderId)
+    throw new IntegrationError('ORDER_REFERENCE_MISMATCH',409);
   if(input.action==='diagnostics'){
    const [events,entries,readback,observations,snapshot]=await Promise.all([
     rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&select=id,status,location,occurred_at,recorded_at,delivery_method&order=occurred_at.asc,recorded_at.asc,id.asc'),
     rest('ebay_submissions?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=state,created_at,updated_at'),
     input.readSeller===true ? inspectSeller(client,input.orderId,shipment) : Promise.resolve({status:'skipped'}),
-    rest('ebay_package_observations?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=observed_at,order_banner,package_heading,shipped_step,out_for_delivery_step,delivery_step,has_updates,handoff_by,ship_by,estimate_start,estimate_end&order=observed_at.desc&limit=1'),
+    rest('ebay_package_observations?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=observed_at,order_banner,package_heading,shipped_step,out_for_delivery_step,delivery_step,has_updates,handoff_by,ship_by,estimate_start,estimate_end&observed_at=lte.now&order=observed_at.desc&limit=20'),
     shipment.is_test ? null : publicSnapshot(shipment.tracking_number).catch(()=>null)
    ]);
    const publication=checkPublication(shipment,events,snapshot);
    if(publication.state!=='published'&&publication.state!=='excluded'){
     console.warn(JSON.stringify({service:'ebay-seller',stage:'publication',...publication}));
    }
-   return json({...diagnoseShipment(shipment,events,entries[0]),publication,sellerReadback:readback,lastEbayObservation:observations[0]??null});
+   return json({...diagnoseShipment(shipment,events,entries[0]),publication,sellerReadback:readback,
+    review:reviewMilestones(observations,events),lastEbayObservation:observations[0]??null});
   }
   if(!client.configured())throw new IntegrationError('SELLER_AUTHORIZATION_NOT_CONFIGURED',503);
   if(input.action==='reconcile'){

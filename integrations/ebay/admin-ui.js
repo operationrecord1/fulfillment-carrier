@@ -47,20 +47,50 @@ async function ebayIntegration(version, selectedTracking=''){
  <label>Fulfillment tracking number<input name="tracking" required pattern="[Ff][0-9A-Fa-f]{20}" maxlength="21" autocomplete="off"></label>
  <label>eBay order number<input name="order" required pattern="[0-9]{2}-[0-9]{5}-[0-9]{5}" placeholder="00-00000-00000" autocomplete="off"></label>
  </div><div class="ew-links"><button class="btn" id="ebay-audit" type="submit">View shipment</button><button type="button" class="ew-link" hidden id="ebay-preview">Preview seller upload</button></div><div id="ebay-result" role="status"></div></form></details>
- <details><summary>Connection details</summary><p class="ew-gap" id="ebay-ready" role="status">Checking…</p><p class="ew-small">Fulfillment updates automatically while this page is open. The eBay section shows the last dated check from Seller Hub. Open the order and choose Track package to see the latest carrier scans.</p><button class="ew-link" id="ebay-refresh" type="button">Check connection</button></details>
+ <details><summary>Connection details</summary><p class="ew-gap" id="ebay-ready" role="status">Checking…</p><p class="ew-small">Fulfillment refreshes while this page is open. The eBay section shows a dated Seller Hub check. To see the latest scans, open the order and choose Track package.</p>
+ <div class="ew-links"><button class="ew-link" id="ebay-refresh" type="button">Check connection</button><button class="ew-link" id="ew-carriers" type="button">Check eBay US carrier list</button></div>
+ <p class="ew-small" id="ew-carrier-result" role="status">The US list shows carrier names. A listing alone cannot verify scans.</p></details>
  </div></div>`);
  const f=$('#ebay-form'),result=$('#ebay-result'),details=$('#ew-details'),summary=$('#ew-summary'),progress=$('#ew-progress');
  let ready=null,selected=null,run=0,offset=0,listing=false,signature='',first=true,watchBusy=false,retry=false,channelCode='',lastDetail=0,detailSignature='',watchRows=[],inPreview=false;
  const labels={SELLER_AUTHORIZATION_NOT_CONFIGURED:'No seller account connected.',EXISTING_TRACKING_REQUIRES_REVIEW:'Tracking already exists. Check the eBay order before making any changes.',RECIPIENT_MISMATCH:'Check the recipient and address on both records.',SUBMISSION_ALREADY_CLAIMED:'This order already has a submission. Check the existing record.',EBAY_HTTP_429:'eBay requested a pause. Try later.',ADMIN_REQUIRED:'Sign in as an administrator.',SIGN_IN_REQUIRED:'Sign in to continue.',DATABASE_REQUEST_FAILED:'The shipment records could not be read. Refresh Fulfillment to try again.'};
+ labels.ORDER_REFERENCE_MISMATCH='The shipment has a different eBay reference. Verify the order number.';
  async function call(body){
   const {data,error}=await db.functions.invoke('ebay-seller',{body});
   if(error){let code='';try{code=(await error.context.json()).error;}catch{}throw new Error(labels[code]||'Unable to complete the check. Refresh and try again.');}return data;
  }
  async function readiness(){
   try{const r=await call({action:'readiness'});if(!active())return;ready=r;
-   $('#ebay-ready').textContent=(r.sellerCredentialsConfigured?'Seller credentials are configured. ':'No seller account connected. ')+(r.deliveryEventIntegration==='not_connected'?'Carrier event feed to eBay is not connected.':'Check carrier feed status.');
+   $('#ebay-ready').textContent=(r.applicationConfigured?'Developer keys are configured. ':'Developer keys are not set on this server. ')+(r.sellerCredentialsConfigured?'Seller credentials are configured. ':'No seller account connected. ')+(r.deliveryEventIntegration==='not_connected'?'Carrier event feed to eBay is not connected.':'Check carrier feed status.');
    $('#ebay-preview').hidden=!r.sellerCredentialsConfigured||r.readOnly;
   }catch(e){if(active()){$('#ebay-ready').textContent=e.message;$('#ebay-preview').hidden=true;}}
+ }
+ $('#ew-carriers').onclick=async()=>{
+  const b=$('#ew-carriers'),out=$('#ew-carrier-result');
+  if(b.disabled)return;
+  b.disabled=true;out.textContent='Checking the US carrier directory…';
+  try{
+   const r=await call({action:'carrierMetadata'});if(!active())return;
+   if(r.state==='checked'){
+    out.textContent=(r.listed?'Fulfillment appeared in the US list.':'No exact Fulfillment match in the US list.')+' '+r.count+' carriers checked '+et(r.checkedAt)+'. Carrier scans require separate verification.';
+   }else if(r.state==='not_configured')out.textContent='The server needs eBay application credentials to read the carrier list. No order was sent.';
+   else if(r.state==='retry_later')out.textContent='eBay asked us to pause. Try after '+et(r.retryAt)+'.';
+   else out.textContent='Carrier list unavailable. Check the application credentials and retry later.';
+  }catch(e){if(active())out.textContent=e.message;}
+  finally{if(active())b.disabled=false;}
+ };
+ function scanReview(r,v){
+  const notes=[];
+  if(r?.checksWithoutScans>1&&Number.isFinite(r.comparisonSpanMs)){
+   const mins=Math.floor(r.comparisonSpanMs/60000);
+   const span=mins<1?'less than a minute':(mins>=60?Math.floor(mins/60)+'h ':'')+mins%60+'m';
+   notes.push(r.checksWithoutScans+' Seller Hub checks over '+span+' showed no carrier scans.');
+  }else if(v?.has_updates===false)notes.push('No carrier scans were visible at the last check.');
+  if(r?.localChangedSinceCheck)notes.push('Fulfillment has new activity since that check.');
+  else if(v&&r?.checkNeeded)notes.push('This check is over a day old. Review Track package on eBay.');
+  const hints={today:'The earliest handling date shown is today.',tomorrow:'The earliest handling date shown is tomorrow.',review_handling:'The earlier handling date has passed. Check the seller report.'};
+  if(hints[r?.reminder])notes.push(hints[r.reminder]);
+  return notes.length?'<p class="ew-warn">'+esc(notes.join(' '))+'</p>':'';
  }
  const range=(a,b)=>a&&b?esc(day(a))+' – '+esc(day(b)):'Unverified';
  function render(a,parcel){
@@ -70,9 +100,10 @@ async function ebayIntegration(version, selectedTracking=''){
   const feedStatus=carrierPublished?esc(p.verifiedEvents)+' of '+esc(p.expectedEvents)+' events match the carrier API.':'Carrier API '+(p?.state==='different'?'differs from the saved records. Check again.':'could not be verified. Refresh to retry.');
   const scanItems=[['Shipped to buyer',v?.shipped_step],['Out for delivery',v?.out_for_delivery_step],['Delivery',v?.delivery_step]];
   const inspection=v?'<p class="ew-small">Checked in Seller Hub on '+esc(et(v.observed_at))+'</p>':'<p class="ew-small">No Seller Hub check saved for this pair.</p>';
-  const signature=JSON.stringify([parcel.tracking_number,id,v,p,a.timeline,a.submission,a.localStatus]);
+  const signature=JSON.stringify([parcel.tracking_number,id,v,p,a.timeline,a.submission,a.localStatus,a.review]);
   if(detailSignature!==signature){
     detailSignature=signature;
+    const keepOpen=summary.querySelector('details')?.open;
     summary.innerHTML='<div class="ew-line"><h2>Order '+esc(id)+'</h2><a href="#track/'+esc(a.trackingNumber)+'">'+esc(a.trackingNumber)+'</a></div>'+
      '<div class="ew-columns"><section><h3>Fulfillment</h3><p class="ew-state">'+esc(status(a.localStatus))+'</p><p class="ew-small'+(carrierPublished?'':' ew-warning')+'">'+feedStatus+'</p>'+
      '<ol class="ew-log">'+a.timeline.map(e=>'<li class="ew-local"><b>'+esc(status(e.status))+'</b>'+(e.location?' · '+esc(e.location):'')+'<time>'+esc(et(e.occurredAt))+'</time>'+(e.deliveryMethod?'<small>'+esc(e.deliveryMethod)+'</small>':'')+'</li>').join('')+'</ol>'+
@@ -81,9 +112,9 @@ async function ebayIntegration(version, selectedTracking=''){
      '<section><h3>Last eBay check</h3><p class="ew-state">'+esc(v?.package_heading||'Unverified')+'</p>'+inspection+
      '<ol class="ew-log">'+scanItems.map(([title,step])=>'<li class="'+(step==='Complete'?'ew-done':'')+'"><div class="ew-line"><b>'+title+'</b><span class="ew-small">'+esc(step||'Unverified')+'</span></div></li>').join('')+'</ol>'+
      (v?'<p class="ew-small">Order page · '+esc(v.order_banner)+'</p>':'')+
-     (v?.has_updates===false?'<p class="ew-warn">No tracking updates available at the last check. eBay had no visible carrier scans.</p>':'')+
+     scanReview(a.review,v)+
      '<div class="ew-links">'+sellerLink(id)+'</div><p class="ew-small ew-gap">Choose Track package on eBay to see its current status.</p></section></div>'+
-     '<details><summary>Deadlines and event times</summary><div class="ew-columns"><section><h3>Handling and delivery</h3>'+
+     '<details'+(keepOpen?' open':'')+'><summary>Deadlines and event times</summary><div class="ew-columns"><section><h3>Handling and delivery</h3>'+
      '<p>Carrier handoff by '+esc(day(v?.handoff_by))+'</p><p>Ship by '+esc(day(v?.ship_by))+'</p><p>Buyer estimate · '+range(v?.estimate_start,v?.estimate_end)+'</p>'+
      '<p class="ew-small ew-gap">Exact tracking upload time and acceptance scan timing remain unverified. Review the seller performance report for any defects.</p></section>'+
      '<section><h3>Data entry times</h3>'+a.timeline.map(e=>'<p class="ew-small">'+esc(status(e.status))+' · '+esc(et(e.recordedAt))+'</p>').join('')+

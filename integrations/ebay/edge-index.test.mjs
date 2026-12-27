@@ -22,7 +22,7 @@ globalThis.fetch=async(url,options={})=>{
  if(path.pathname==='/auth/v1/user')return Response.json({id:'private'});
  if(path.pathname.endsWith('/fulfillment_operator_role'))return Response.json(role);
  if(path.pathname.endsWith('/ebay_watch_list'))return Response.json({items:[],more:false});
- if(path.pathname.endsWith('/shipments'))return Response.json([{id:shipmentId,status:'picked_up',tracking_number:tracking,is_test:false}]);
+ if(path.pathname.endsWith('/shipments'))return Response.json([{id:shipmentId,status:'picked_up',tracking_number:tracking,is_test:false,reference:orderId}]);
  if(path.pathname.endsWith('/tracking_events'))return Response.json(events);
  if(path.pathname.endsWith('/ebay_submissions'))return Response.json([]);
  if(path.pathname.endsWith('/ebay_package_observations'))return Response.json([{package_heading:'Tracking provided',shipped_step:'Upcoming'}]);
@@ -43,7 +43,7 @@ const send = (body,auth=true)=>handler(new Request('https://unit.invalid/ebay-se
 test('admin role and valid session required for all observation routes',async()=>{
  calls=[]; assert.equal((await send({action:'watch'},false)).status,401);assert.deepEqual(calls,[]);
  role='customer';
- for(const action of ['diagnostics','watch','recentOrders','submit']){
+ for(const action of ['diagnostics','watch','recentOrders','submit','carrierMetadata']){
   calls=[]; assert.equal((await send({action,orderId,shipmentId})).status,403);
   assert.equal(calls.length,2);
  }
@@ -56,6 +56,28 @@ test('no seller credentials means no eBay order request and no submission',async
  assert.equal((await send({action:'recentOrders'})).status,503);
  assert.equal((await send({action:'submit',shipmentId,orderId,confirm:true})).status,503);
  assert.ok(!calls.some(p=>p.includes('/sell/')||p.includes('/ebay_submissions')));
+});
+test('carrier check takes no shipment input and has no seller fallback',async()=>{
+ calls=[];
+ const readiness=await (await send({action:'readiness'})).json();
+ assert.equal(readiness.applicationConfigured,false);
+ assert.equal(readiness.orderReadback,false);
+ assert.equal((await send({action:'carrierMetadata',orderId})).status,400);
+ assert.equal((await send(null)).status,400);
+ assert.equal((await send([])).status,400);
+ const r=await (await send({action:'carrierMetadata'})).json();
+ assert.equal(r.state,'not_configured');assert.equal(r.eventRecognition,'unverified');
+ assert.ok(!calls.some(p=>p.includes('shipments')||p.includes('orders')||p.includes('/sell/')));
+});
+test('a conflicting eBay reference stops every operation before external access',async()=>{
+ for (const action of ['preview','submit','diagnostics','reconcile']){
+  calls=[];
+  const r=await send({action,orderId:'00-11111-22222',shipmentId,confirm:true});
+  assert.equal(r.status,409);
+  assert.equal((await r.json()).error,'ORDER_REFERENCE_MISMATCH');
+  assert.ok(!calls.some(p=>p.includes('tracking_events')||p.includes('ebay_submissions')||p.includes('/sell/')));
+  assert.ok(calls.some(p=>p.includes('reference:sender-%3E%3Ereference')));
+ }
 });
 test('watch pagination, invalid reference and auth boundary',async()=>{
  for(const offset of [1,-25,200000,'0'])assert.equal((await send({action:'watch',offset})).status,400);
