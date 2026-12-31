@@ -259,3 +259,18 @@ test('A reviewed image can add one or multiple numbers without exceeding 25 or c
  assert.ok(run("appendScans('',[num,'bad']).error",{num}));
  assert.ok(!fn('offerNumbers').includes('rpc('));
 });
+
+test('A valid image review reports success and keeps the found-numbers message visible',()=>{
+ const field={value:num},flags=[{checked:true},{checked:false}],apply={},bulk={},alert={},info={};
+ const rows=flags.map(box=>({querySelector:q=>q.includes('checkbox')?box:field}));
+ const panel={hidden:true,querySelectorAll:()=>rows,querySelector:q=>q==='[data-use]'?apply:q==='[data-all]'?bulk:alert,scrollIntoView:()=>{}};
+ const dialog={isConnected:true,querySelector:()=>panel};
+ const values=[num,'F'+'D'.repeat(20)],capture=[];
+ const result=run(fn('offerNumbers')+'offerNumbers(dialog,values,info,captured=>capture.push(...captured))',{dialog,values,info,capture});
+ assert.equal(result,true);
+ assert.match(info.textContent,/Found 2 numbers/);
+ assert.equal(panel.hidden,false);assert.equal(bulk.textContent,'Select all');
+ bulk.onclick();assert.match(apply.innerHTML,/Use 2 numbers/);
+ apply.onclick();assert.equal(capture.length,2);
+ assert.equal(run(fn('offerNumbers')+'offerNumbers(dialog,[],info,()=>{})',{dialog,info}),false);
+});

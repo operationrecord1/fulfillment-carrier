@@ -959,6 +959,7 @@ function offerNumbers(dialog, values, info, accept) {
   };
   render();
   panel.scrollIntoView({ block: 'nearest' });
+  return true;
 }
 
 // A full label often places its Code 128 well below the center of the picture.
