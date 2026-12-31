@@ -5712,7 +5712,7 @@ body .modal [data-read-text] .print-matches .print-match:focus-within {
 
 /* Shared editorial grid and physical photography */
 body .dispatch-photo img {
-  object-position: 32% 23%;
+  object-position: 27% 23%;
 }
 body .dispatch-photo {
   background: #eeece6;
@@ -5722,7 +5722,7 @@ body .dispatch-photo::after {
 }
 @media (min-width: 741px) and (max-width: 980px) {
   body .dispatch-photo img {
-    object-position: 26% 24%;
+    object-position: 21% 24%;
   }
 }
 @media (min-width: 1900px) {
@@ -5730,14 +5730,9 @@ body .dispatch-photo::after {
     object-position: 32% 15%;
   }
 }
-@media (min-width: 2410px) {
-  .dispatch-copy {
-    min-height: min(32vw, 1050px);
-  }
-}
-@media (min-width: 3400px) {
+@media (min-width: 2049px) {
   .dispatch-hero {
-    max-width: 3400px;
+    max-width: 2048px;
     margin-inline: auto;
   }
 }
@@ -5770,7 +5765,7 @@ body .dispatch-photo::after {
 }
 body .packing-feature {
   background: #f1f5f9;
-  grid-template-columns: 46% minmax(0, 1fr);
+  grid-template-columns: 40% minmax(0, 1fr);
   align-items: stretch;
   gap: 0;
   overflow: hidden;
@@ -5792,8 +5787,14 @@ body .packing-feature {
   height: 100%;
   object-fit: cover;
 }
+/* Leave room for the sender's face, hands and the top of the box. */
+.packing-photo::before {
+  content: "";
+  display: block;
+  padding-top: 119%;
+}
 .packing-photo img {
-  object-position: 50% 40%;
+  object-position: 58% 23%;
 }
 .packing-info {
   padding: clamp(26px, 4.45vw, 70px);
@@ -6137,7 +6138,7 @@ body #app .desk-list > a {
   aspect-ratio: 1.18;
 }
 .about-portrait img {
-  object-position: 50% 26%;
+  object-position: 50% 16%;
 }
 .business-feature .about-portrait img {
   object-position: 35% 50%;
@@ -6367,7 +6368,7 @@ aside .desk-lookup {
     grid-template-columns: 41% minmax(0, 1fr);
   }
   .packing-photo img {
-    object-position: 60% 40%;
+    object-position: 59% 23%;
   }
   .package-catalog li {
     grid-template-columns: 76px minmax(0, 1fr) auto;
@@ -6388,15 +6389,11 @@ aside .desk-lookup {
   .desk-main,
   .about-feature,
   .pack-bar,
-  .service-compare,
-  body .packing-feature {
+  .service-compare {
     grid-template-columns: minmax(0, 1fr);
   }
-  .packing-photo {
-    aspect-ratio: 1.65;
-  }
   .packing-photo img {
-    object-position: 50% 31%;
+    object-position: 59% 23%;
   }
   .desk-main > aside,
   .service-compare section + section {
@@ -6417,7 +6414,7 @@ aside .desk-lookup {
     aspect-ratio: 1.6;
   }
   .about-portrait img {
-    object-position: 50% 23%;
+    object-position: 50% 14%;
   }
   .guide-columns {
     gap: 34px;
@@ -6425,6 +6422,14 @@ aside .desk-lookup {
   .pack-bar {
     gap: 16px;
     justify-items: start;
+  }
+}
+@media (max-width: 646px) {
+  body .packing-feature {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .packing-photo img {
+    object-position: 50% 23%;
   }
 }
 @media (max-width: 580px) {
@@ -6481,8 +6486,7 @@ aside .desk-lookup {
   .desk-list a {
     gap: 12px;
   }
-  .about-portrait,
-  .packing-photo {
+  .about-portrait {
     aspect-ratio: 1.28;
   }
 }
