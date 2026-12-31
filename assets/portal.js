@@ -4221,7 +4221,7 @@ function confirmQuote(s, refresh) {
 }
 function shipmentMeasurements(s) {
   const metric = s.sender?.measurement_unit === 'metric';
-  const w = metric ? s.weight_kg : s.weight_kg / 0.45359237,
+  const w = metric ? Number(s.weight_kg) : Number(s.weight_kg) / 0.45359237,
     dims = [s.length_cm, s.width_cm, s.height_cm]
       .map((n) => Number((n / (metric ? 1 : 2.54)).toFixed(3)))
       .join(' × ');
@@ -4263,7 +4263,7 @@ async function shipmentDetail(id, version) {
       ${owner && s.status === 'label_created' ? `<p class="field-hint">Your label is ready. ${actionLink('requests/pickup~' + s.tracking_number, 'Request a pickup')} or ${linkTo('requests', 'check your pickup window')}.</p>` : ''}
      </section>
      <div class="detail-lanes"><section><h2>Ship from</h2>${addressText(s.sender)}</section><section><h2>Ship to</h2>${addressText(s.recipient)}</section>
-       <section><h2>Package</h2><p>${esc(shipmentMeasurements(s))}</p><p>${esc(shipmentCharge(s))}</p>
+       <section><h2>Package</h2><p>${esc(shipmentMeasurements(s))}</p>${s.billable_weight_kg > 0 ? `<p>Billable weight · ${Number((s.billable_weight_kg / 0.45359237).toFixed(2))} lb</p>` : ''}<p>${esc(shipmentCharge(s))}</p>
        ${s.sender.reference ? `<p>Reference · ${esc(s.sender.reference)}</p>` : ''}${s.sender.delivery_instructions ? `<p>Instructions · ${esc(s.sender.delivery_instructions)}</p>` : ''}
        ${isAdmin() && !s.is_test && !['returned', 'cancelled'].includes(s.status) ? '<button type="button" class="plain" id="pricing">Confirm shipping charge</button>' : ''}
        ${owner && s.status === 'label_created' ? '<button type="button" class="plain" id="cancel-package">Cancel shipment</button>' : ''}</section>
@@ -6113,7 +6113,7 @@ function quote() {
         unit.value === 'metric' ? (i ? '(cm)' : '(kg)') : i ? '(in)' : unit.value === 'oz' ? '(oz)' : '(lb)';
       const field = f.elements[names[i]];
       if (field.value)
-        field.value = Number(((Number(field.value) * factor(prev, i)) / factor(unit.value, i)).toFixed(8));
+        field.value = Number(((Number(field.value) * factor(prev, i)) / factor(unit.value, i)).toFixed(11));
     });
     prev = unit.value;
     showHint();
@@ -6124,7 +6124,7 @@ function quote() {
     err.textContent = '';
     const m = readMeasure(f),
       params = Object.fromEntries(
-        names.map((name, i) => [name, Number((m[name] * factor(unit.value, i)).toFixed(8))]),
+        names.map((name, i) => [name, Number((m[name] * factor(unit.value, i)).toFixed(11))]),
       );
     const key = JSON.stringify(Object.fromEntries(new FormData(f)));
     try {
@@ -6762,10 +6762,10 @@ function ship() {
     const addr = (p) => serializeAddress(f, p);
     const factor = shippingUnit === 'imperial' ? 2.54 : 1;
     const measurements = {
-      weight: Number((+d.weight * (shippingUnit === 'imperial' ? 0.45359237 : 1)).toFixed(6)),
-      length: Number((+d.length * factor).toFixed(6)),
-      width: Number((+d.width * factor).toFixed(6)),
-      height: Number((+d.height * factor).toFixed(6)),
+      weight: Number((+d.weight * (shippingUnit === 'imperial' ? 0.45359237 : 1)).toFixed(11)),
+      length: Number((+d.length * factor).toFixed(8)),
+      width: Number((+d.width * factor).toFixed(8)),
+      height: Number((+d.height * factor).toFixed(8)),
     };
     if (measurements.weight > 1000 || ['length', 'width', 'height'].some((k) => measurements[k] > 500)) {
       message(
@@ -7435,7 +7435,9 @@ function review() {
       esc(status(selected)) +
       ' · ' +
       esc(compactMeasure(shipDraft)) +
-      '</p><p>Reference: ' +
+      '</p><p>Billable weight · ' +
+      Number(q.billable_weight_lb) +
+      ' lb</p><p>Reference: ' +
       esc(shipDraft.sender.reference || 'None') +
       '</p><p>' +
       shipmentCharge({ is_test: shipDraft.is_test, price: q.amount, currency: q.currency }) +

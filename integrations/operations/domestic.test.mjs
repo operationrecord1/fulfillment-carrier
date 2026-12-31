@@ -19,7 +19,7 @@ const app=runInNewContext([
  take('const usStates =','const eventTransitions ='),
  take('const postalPattern =','async function postalLocation('),
  take('const roundedUS =','function weightSummary('),
- ...['suggestedAddress','displayPhone','validPhone','pickupZone','pickupDate','threadRoute'].map(fn),
+ ...['shipmentMeasurements','suggestedAddress','displayPhone','validPhone','pickupZone','pickupDate','threadRoute'].map(fn),
  '({parcelMetrics,readZipRows,suggestedAddress,displayPhone,validPhone,pickupZone,pickupDate,threadRoute,retailReference})'
 ].join('\n'));
 const make=(lb,x,y,z)=>({weight:lb*.45359237,length:x*2.54,width:y*2.54,height:z*2.54});
@@ -117,4 +117,12 @@ test('All new routes and status changes have implementation and independently pr
  for(const route of ['requests','request-inbox','service-notices','address-book','settings','operations','shipments'])assert.ok(js.includes("case '"+route+"':"),route);
  for(const req of ['account_summary','notices','manage_notice','carrier_pricing','saved_contacts','service_desk'])assert.ok(js.includes("rpc('"+req+"'"),req);
  assert.ok(js.includes("event: 'desk_changed'")&&js.includes("event: 'workspace_changed'"));
+});
+ 
+test('Measurement conversions do not lose precision between the label and the booking',()=>{
+ const view=runInNewContext(fn('shipmentMeasurements')+'\nshipmentMeasurements');
+ const pack={weight_kg:0.90718474,length_cm:30.48,width_cm:25.4,height_cm:20.32};
+ assert.equal(view(pack),'2 lb · 12 × 10 × 8 in');
+ assert.equal(view({...pack,weight_kg:1.41747615625,length_cm:30.1625}),'3.125 lb · 11.875 × 10 × 8 in');
+ assert.equal(view({...pack,weight_kg:'1.2',sender:{measurement_unit:'metric'}}),'1.2 kg · 30.48 × 25.4 × 20.32 cm');
 });

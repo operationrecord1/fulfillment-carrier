@@ -45,7 +45,7 @@ For browser checks use separate administrator and trial customer sessions, never
 
 ## Domestic service desk and rates
 
-The additional incremental migrations on this project, in order, are `fulfillment_us_lookup`, `fulfillment_address_book`, `fulfillment_desk`, `fulfillment_service_notices`, `fulfillment_pound_rates` and `fulfillment_account_summary`. They are already applied. The paired SQL checks are transactional. Set a private trial user's UUID in `qa.customer` locally in the QA transaction and roll it back. Keep real shipment data out of tests.
+The additional incremental migrations on this project, in order, are `fulfillment_us_lookup`, `fulfillment_address_book`, `fulfillment_desk`, `fulfillment_service_notices`, `fulfillment_pound_rates`, `fulfillment_account_summary` and `fulfillment_measurement_precision`. They are already applied. The last change preserves fractional pounds and inches in storage and keeps the reservation function implementation private. The paired SQL checks are transactional. Set a private trial user's UUID in `qa.customer` locally in the QA transaction and roll it back. Keep real shipment data out of tests.
 
 - Customers go to **Your account → My shipments → Shipment details → Request a pickup**. Pickup requests require an uncollected label. Select a local time zone, day and window and wait for confirmation in **Service requests**.
 - Administrators use **Manage tracking → Support inbox**. Confirm only an eligible time with an available driver. Customer and trial requests are separate. Confirmation schedules the collection. A driver taking possession is a separate physical event.
