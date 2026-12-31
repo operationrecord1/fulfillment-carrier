@@ -61,12 +61,13 @@ Deno.serve(async(req:Request)=>{
   const localOnly=input.action==='diagnostics' && input.readSeller!==true;
   const [shipment]=await rest('shipments?id=eq.'+input.shipmentId+'&select=id,tracking_number,status,is_test,reference:sender->>reference'+(localOnly?'':',recipient'));
   if(!shipment)throw new IntegrationError('SHIPMENT_NOT_FOUND',404);
+  if(shipment.is_test!==false && !localOnly)throw new IntegrationError('REAL_SHIPMENT_REQUIRED',409);
   const reference=String(shipment.reference??'').trim();
   if(/^\d{2}-\d{5}-\d{5}$/.test(reference)&&reference!==input.orderId)
     throw new IntegrationError('ORDER_REFERENCE_MISMATCH',409);
   if(input.action==='diagnostics'){
    const [events,entries,readback,observations,snapshot]=await Promise.all([
-    rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&select=id,status,location,occurred_at,recorded_at,delivery_method&order=occurred_at.asc,recorded_at.asc,id.asc'),
+    rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&superseded_at=is.null&select=id,status,location,occurred_at,recorded_at,delivery_method&order=occurred_at.asc,recorded_at.asc,id.asc'),
     rest('ebay_submissions?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=state,created_at,updated_at'),
     input.readSeller===true ? inspectSeller(client,input.orderId,shipment) : Promise.resolve({status:'skipped'}),
     rest('ebay_package_observations?order_id=eq.'+input.orderId+'&shipment_id=eq.'+input.shipmentId+'&select=observed_at,order_banner,package_heading,shipped_step,out_for_delivery_step,delivery_step,has_updates,handoff_by,ship_by,estimate_start,estimate_end&observed_at=lte.now&order=observed_at.desc&limit=20'),
@@ -90,7 +91,7 @@ Deno.serve(async(req:Request)=>{
   const prior=await rest('ebay_package_observations?or=(order_id.eq.'+input.orderId+',shipment_id.eq.'+input.shipmentId+')&select=observed_at&limit=1');
   if(prior.length)throw new IntegrationError('EXISTING_TRACKING_REQUIRES_REVIEW',409);
   const [events,order,existing]=await Promise.all([
-   rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&status=eq.picked_up&select=occurred_at&order=occurred_at.asc&limit=1'),client.order(input.orderId),client.fulfillments(input.orderId)]);
+   rest('tracking_events?shipment_id=eq.'+input.shipmentId+'&superseded_at=is.null&status=eq.picked_up&select=occurred_at&order=occurred_at.asc&limit=1'),client.order(input.orderId),client.fulfillments(input.orderId)]);
   if(order?.orderId!==input.orderId)throw new IntegrationError('EBAY_ORDER_MISMATCH',409);
   const payload=buildPlan(shipment,order,existing,events[0]?.occurred_at);
   if(input.action==='preview')return json({orderId:input.orderId,shipmentId:shipment.id,payload,recipientMatched:true,carrierAutodetection:'not_verified',deliveryVerified:false});

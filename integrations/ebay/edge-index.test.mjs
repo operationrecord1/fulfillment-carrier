@@ -10,7 +10,7 @@ import {pathToFileURL} from 'node:url';
 const previousFetch=globalThis.fetch;
 const previousDeno=globalThis.Deno;
 after(()=>{globalThis.fetch=previousFetch;globalThis.Deno=previousDeno;});
-let handler, role='admin', calls=[], hide=false;
+let handler, role='admin', calls=[], hide=false, trial=false;
 const staging={SUPABASE_ANON_KEY:'dummy-anon',SUPABASE_SERVICE_ROLE_KEY:'dummy-server',SUPABASE_URL:'https://unit.invalid'};
 const orderId='12-12345-12345', shipmentId='45676734-4251-4b56-a601-b5412264674d';
 const tracking='F0123456789ABCDEF0123';
@@ -22,8 +22,11 @@ globalThis.fetch=async(url,options={})=>{
  if(path.pathname==='/auth/v1/user')return Response.json({id:'private'});
  if(path.pathname.endsWith('/fulfillment_operator_role'))return Response.json(role);
  if(path.pathname.endsWith('/ebay_watch_list'))return Response.json({items:[],more:false});
- if(path.pathname.endsWith('/shipments'))return Response.json([{id:shipmentId,status:'picked_up',tracking_number:tracking,is_test:false,reference:orderId}]);
- if(path.pathname.endsWith('/tracking_events'))return Response.json(events);
+ if(path.pathname.endsWith('/shipments'))return Response.json([{id:shipmentId,status:'picked_up',tracking_number:tracking,is_test:trial,reference:orderId}]);
+ if(path.pathname.endsWith('/tracking_events')){
+   assert.equal(path.searchParams.get('superseded_at'),'is.null');
+   return Response.json(events);
+ }
  if(path.pathname.endsWith('/ebay_submissions'))return Response.json([]);
  if(path.pathname.endsWith('/ebay_package_observations'))return Response.json([{package_heading:'Tracking provided',shipped_step:'Upcoming'}]);
  if(path.pathname.endsWith('/fulfillment_tracking_v1')){
@@ -97,4 +100,16 @@ test('admin compares the carrier feed, preserves observed upcoming, never contac
  const partial=await (await send({action:'diagnostics',orderId,shipmentId})).json();
  assert.equal(partial.publication.state,'unavailable');assert.equal(partial.timeline.length,1);
  assert.equal(partial.lastEbayObservation.package_heading,'Tracking provided');hide=false;
+});
+test('trial shipments never go to seller APIs or reconciliation',async()=>{
+ trial=true;
+ try{
+  for(const action of ['diagnostics','submit','preview','reconcile']){
+    calls=[];
+    const r=await send({action,shipmentId,orderId,readSeller:true,confirm:true});
+    assert.equal(r.status,409);
+    assert.equal((await r.json()).error,'REAL_SHIPMENT_REQUIRED');
+    assert.ok(!calls.some(p=>p.includes('tracking_events')||p.includes('ebay_submissions')||p.includes('/sell/')));
+  }
+ }finally{trial=false;}
 });
