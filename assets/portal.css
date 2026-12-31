@@ -1907,7 +1907,6 @@ body .search-overlay .search-drawer .search-suggestions a:last-child {
   .front-input button {
     width: 34px;
   }
-  .front-more span,
   .front-more svg {
     display: none;
   }
@@ -1944,7 +1943,8 @@ body .search-overlay .search-drawer .search-suggestions a:last-child {
     flex-direction: row;
     gap: 4px 12px;
   }
-  .dispatch-tabs button svg {
+  .dispatch-tabs button svg,
+  .front-more span {
     display: none;
   }
   .front-more {
@@ -2218,6 +2218,34 @@ body .search-overlay .search-drawer .search-suggestions a:last-child {
   }
   .resource-switch button {
     padding-inline: 9px;
+  }
+}
+
+/* Let the four common actions share one label baseline on compact phones. */
+@media (min-width: 326px) and (max-width: 560px) {
+  #app .quick-bar {
+    row-gap: 17px;
+    padding-block: 21px;
+  }
+  #app .quick-bar a:nth-child(n) {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 3px 4px;
+    gap: 8px;
+    font-size: clamp(13px, 3.62vw, 15px);
+    line-height: 1.35;
+    min-height: 68px;
+  }
+  #app .quick-bar a > .f-icon {
+    display: none;
+  }
+  #app .quick-bar .tool-icon {
+    width: 29px;
+  }
+  #app .quick-bar a span:nth-child(2) {
+    text-wrap: balance;
   }
 }
 
@@ -7700,7 +7728,6 @@ body #app .faq-list details > .disclosure-body p {
 body:not(.auth-mode) > .utility {
   border-bottom: 1px solid #e4eaf1;
   background: #fff;
-  height: 39px;
 }
 body.auth-mode > .nav,
 body:not(.auth-mode) > .nav {
@@ -8162,7 +8189,7 @@ body .nav .brand {
     gap: 6px;
   }
   body .utility #account-link {
-    font-size: 10.5px;
+    font-size: 11px;
   }
   body .utility .language-picker {
     flex-basis: 68px;
@@ -8362,6 +8389,29 @@ body .foot .independent {
   body .foot .legal-row nav {
     flex-direction: column;
     gap: 14px;
+  }
+}
+
+@media (min-width: 311px) {
+  body:not(.auth-mode) > .utility {
+    height: 39px;
+  }
+}
+@media (max-width: 310px) {
+  body:not(.auth-mode) > .utility {
+    height: auto;
+    min-height: 66px;
+    row-gap: 0;
+    padding-block: 2px 3px;
+  }
+  body .utility #account-link {
+    font-size: 12px;
+  }
+  body .utility .language-picker,
+  body .utility .utility-support,
+  body .utility .account-menu {
+    height: 31px;
+    min-height: 31px;
   }
 }
 

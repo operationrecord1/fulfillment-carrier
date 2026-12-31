@@ -193,3 +193,11 @@ test('Task selectors, photo sources and tracking help match the available featur
   assert.doesNotMatch(fn('enrichNavigation'),/deliverySketch/);
   for(const f of ['doorstep-handoff.jpg','order-packing.jpg','packing-at-home.jpg','warehouse-order.jpg','sealing-a-package.jpg','preparing-labels.jpg'])assert.ok(existsSync(resolve(root,'assets',f)),f);
 });
+
+test('The compact layout preserves the grid order and keeps each action under its icon',()=>{
+ assert.match(css,/\.quick-bar a:nth-child\(n\)\s*\{\s*flex-direction: column;\s*justify-content: center;\s*align-items: center/);
+ assert.match(css,/\.package-catalog ul li\s*>\s*:is\(div:nth-child\(n\), \.catalog-art, \.text-action, strong\)\s*\{\s*grid-column: 1;\s*grid-row: auto/);
+ const menu=part('const navigationGroups =', 'const menuLabels =');
+ const quick=runInNewContext(menu+'\n;navigationGroups[0][1][0][1].join(",")');
+ assert.equal(quick,'track,ship,quote,pickup,zip,shipments,requests,status');
+});
