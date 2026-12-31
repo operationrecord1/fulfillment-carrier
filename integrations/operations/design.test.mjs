@@ -1,0 +1,117 @@
+// Regression checks for the shipping experience. No database writes or external I/O.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname,resolve} from 'node:path';
+import {runInNewContext} from 'node:vm';
+const dir=dirname(fileURLToPath(import.meta.url));
+const root=existsSync(resolve(dir,'site/index.html'))?resolve(dir,'site'):resolve(dir,'../..');
+const load=path=>readFileSync(resolve(root,path),'utf8').replaceAll('\r\n','\n');
+const js=load('assets/portal.js'), html=load('index.html'), css=load('assets/portal.css');
+function part(start,stop) {
+ const a=js.indexOf(start),b=js.indexOf(stop,a+start.length);
+ if(a<0||b<a)throw Error('Missing '+start+' in release');
+ return js.slice(a,b);
+}
+const fn=k=>part('function '+k+'(', '\n}')+'\n}\n';
+const definitions=[
+ part('const esc =','const $ ='),part('const symbolPaths = {','\n};')+'\n};',
+ part('const packageTypes = [','\n];')+'\n];',part('const deliveryLegs = [','\n];')+'\n];',
+ "const parcelAxes=['length','width','height']; const US_TIME_ZONE='America/New_York';",
+ ...['parcelSketch','mapPin','parcelVan','deliverySketch','glyph','guideArtwork','workflowSteps','trackingForm','trackingIntro','trackingShortcuts','diagramValues','parcelGeometry','measurementArt','guideTicks','shippingSteps','packageArt','safeAccountReturn','eventHistory','actionLink','bindRowHistory','parseTracking','trackingID','normalizeTracking','toolIcon'].map(fn)
+].join('\n');
+const run=(expr,vars={})=>runInNewContext(definitions+'\n'+expr,vars,{timeout:800});
+test('The shipment guide follows the real five states and never writes shipment data',()=>{
+ const states=run('deliveryLegs.map(a=>a[0])');
+ assert.equal(states.join(','),'label_created,picked_up,in_transit,out_for_delivery,delivered');
+ assert.doesNotMatch(fn('trackingGuide'),/submit_event|\brpc\(|\bfetch\(/);
+ assert.match(fn('trackingGuide'),/aria-selected/);
+ assert.match(fn('trackingGuide'),/ArrowRight/);
+ assert.match(fn('trackingGuide'),/ArrowLeft/);
+ const scenes=run('deliveryLegs.map((_,i)=>deliverySketch(i))');
+ assert.equal(new Set(scenes).size,5);
+ for(const x of scenes){assert.match(x,/<svg/);assert.doesNotMatch(x,/undefined|onload=|https?:\/\//)}
+});
+test('A hold cannot look like the standard delivered progression',()=>{
+ for(const state of ['exception','returned','cancelled']){
+   const m=run('workflowSteps(state)',{state});
+   assert.match(m,/progress-hold/);
+   assert.doesNotMatch(m,/Delivered|aria-current="step"/);
+ }
+});
+test('Every package and task has distinct self-contained artwork',()=>{
+ const packaging=run('packageTypes.map(p=>packageArt(p.id))');
+ assert.equal(new Set(packaging).size,6);
+ for(const s of packaging)assert.match(s,/<svg class="pack-model"/);
+ const shortcuts=run("['box','calendar','calculator','label'].map(toolIcon)");
+ assert.equal(new Set(shortcuts).size,4);
+ for(const s of shortcuts)assert.doesNotMatch(s,/undefined|https?:\/\//);
+});
+test('Changing units preserves the projection and updates the axis labels',()=>{
+ const original=run('diagramValues([16,11,7])');
+ const metric=run('diagramValues([40.64,27.94,17.78],true)');
+ for(const axis of ['l','w','h'])assert.ok(Math.abs(metric.edges[axis]-original.edges[axis])<1e-8);
+ assert.equal(metric.labels.join('|'),'L 40.64 cm|W 27.94 cm|H 17.78 cm');
+ assert.equal(original.labels.join('|'),'L 16 in|W 11 in|H 7 in');
+ assert.equal(run("diagramValues([0,'','<img>']).labels.join()"),'Length,Width,Height');
+ assert.equal((run('measurementArt()').match(/data-edge=/g)||[]).length,3);
+});
+test('The live diagram stays inside the canvas for flat, tall and partially typed parcels',()=>{
+ const shapes=run(`[[0,0,0],[500,.001,.01],[0,1,500],[8.25,5,6],[1e200,1,0],['',null,Infinity],[11,11,11],[1,1,1e-5]].map(values=>parcelGeometry(diagramValues(values).edges))`);
+ for(const {parts,dims} of shapes){
+  assert.equal(parts.length,10);assert.equal(dims.length,3);
+  for(const part of parts)for(const point of part.split(' ')){
+    const [x,y]=point.split(',').map(Number);
+    assert.ok(x>=0&&x<=394&&y>=0&&y<=266,'visible corners');
+  }
+  for(const line of dims){assert.ok(line.every(Number.isFinite));assert.ok(line[5]<266);assert.ok(line[4]<394)}
+ }
+});
+test('25 copies from a spreadsheet can be read by the home and tracking views',()=>{
+ const numbers=Array.from({length:25},(_,i)=>'F'+i.toString(16).padStart(20,'0'));
+ const list=run('parseTracking(raw)',{raw:numbers.join('\r\n')});
+ assert.equal(list.length,25);
+ assert.equal(run('list.every(trackingID)',{list}),true);
+ assert.match(fn('home'),/codes\.length > 25/);
+ assert.match(run('trackingIntro(raw)',{raw:'</textarea><script>'}),/&lt;\/textarea&gt;&lt;script&gt;/);
+ assert.match(run('trackingShortcuts()'),/href="#proof-help"/)
+});
+test('Sign-in can resume private account paths without redirecting off-site',()=>{
+ for(const path of ['watchlist','requests/pickup','shipments','address-book','operations/trial'])assert.equal(run('safeAccountReturn(x)',{x:'#'+path}),path);
+ for(const x of ['#https://example.org','#//example.org','#watchlist/../../admin','#requests/#ship'])assert.equal(run('safeAccountReturn(x)',{x}),'');
+});
+test('Guide design and app structure remain accessible without motion',()=>{
+ assert.ok(html.includes('gsap-3.15.1.min.js'));
+ assert.match(js,/prefers-reduced-motion: no-preference/);
+ assert.match(fn('smoothDisclosure'),/old\.animation\.cancel/);
+ assert.match(fn('smoothDisclosure'),/panel\.inert = !opening/);
+ assert.match(css,/prefers-reduced-motion: reduce/);
+ assert.match(fn('home'),/aria-selected/);assert.match(fn('home'),/tabIndex/);
+ assert.match(fn('shippingMap'),/aria-controls/);
+ for(let i=0;i<5;i++)assert.equal(run('shippingSteps(i)',{i}).match(/aria-current="step"/g)?.length,1);
+});
+test('The inline history reads only when requested and blocks stale or mismatched data',async()=>{
+ const ticks=()=>new Promise(resolve=>setImmediate(resolve));
+ const state={id:'a',tracking_number:'F'+'A'.repeat(20)},calls=[];
+ const button={dataset:{queryHistory:'a'},attrs:{},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v},closest(){return {querySelector:()=>slot}}};
+ const slot={isConnected:true,innerHTML:'',setAttribute(){},removeAttribute(){},querySelector(){return {}},replaceChildren(){this.innerHTML=''}};
+ const list={querySelectorAll:()=>[button]};
+ run('bindRowHistory(list,[state])',{list,state,rpc:(name,params)=>new Promise(resolve=>calls.push({name,params,resolve})),smoothDisclosure:(_,show,done)=>done(),revealPanel:()=>{}});
+ assert.equal(calls.length,0);
+ button.onclick();assert.equal(calls[0].name,'shipment');assert.equal(calls[0].params.p_id,'a');
+ button.onclick();calls[0].resolve({...state,history:[]});await ticks();assert.equal(slot.innerHTML,'');
+ button.onclick();calls[1].resolve({...state,tracking_number:'unrelated',history:[{note:'wrong shipment'}]});await ticks();
+ assert.match(slot.innerHTML,/Try again/);assert.doesNotMatch(slot.innerHTML,/wrong shipment/);
+ button.onclick();button.onclick();
+ calls[2].resolve({...state,history:[1,2,3,4].map(i=>({status:'in_transit',note:'stop-'+i,location:'<img>',occurred_at:'2026-11-08T08:00:00Z'}))});await ticks();
+ assert.match(slot.innerHTML,/stop-4/);assert.match(slot.innerHTML,/stop-2/);assert.doesNotMatch(slot.innerHTML,/stop-1|<img>/);
+ assert.ok(slot.innerHTML.indexOf('stop-4')<slot.innerHTML.indexOf('stop-3'));
+});
+test('Status draft feedback stays in the form and saves only on the existing submit path',()=>{
+ const form=fn('bindScanForm');
+ const preview=form.slice(form.indexOf('const updatePreview'),form.indexOf('const place'));
+ assert.match(preview,/\.textContent/);
+ assert.doesNotMatch(preview,/rpc\(|innerHTML|fetch\(/);
+ assert.ok(form.indexOf('f.onsubmit')>0&&form.indexOf('submit_event')>form.indexOf('f.onsubmit'));
+});

@@ -231,7 +231,24 @@ function normalizeTracking(s) {
 }
 const motionEngine = window.gsap;
 let releaseMotion = false,
-  screenMotion;
+  screenMotion,
+  usingKeys = false;
+window.addEventListener(
+  'keydown',
+  () => {
+    usingKeys = true;
+  },
+  true,
+);
+for (const kind of ['pointermove', 'pointerdown'])
+  window.addEventListener(
+    kind,
+    () => {
+      usingKeys = false;
+    },
+    { passive: true, capture: true },
+  );
+const canMove = () => releaseMotion && !usingKeys && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (motionEngine) {
   const media = motionEngine.matchMedia();
   media.add('(prefers-reduced-motion: no-preference)', () => {
@@ -243,37 +260,41 @@ if (motionEngine) {
   });
 }
 function revealPanel(node) {
-  if (!releaseMotion || !node) return;
+  if (!canMove() || !node) return;
   motionEngine.fromTo(
     node,
-    { opacity: 0.65, y: 5 },
-    { opacity: 1, y: 0, duration: 0.24, overwrite: 'auto', ease: 'power2.out', clearProps: 'transform,opacity' },
+    { opacity: 0.5, y: 4 },
+    { opacity: 1, y: 0, duration: 0.2, overwrite: 'auto', ease: 'power3.out', clearProps: 'transform,opacity' },
   );
 }
+// Only change the entrance on a new page. A live data refresh never moves a user's work.
+let presentedRoute;
 function presentScreen() {
   screenMotion?.progress(1).kill();
+  const key = document.body.dataset.route;
   const main = app.firstElementChild;
-  if (!main || !releaseMotion) return;
-  const sections = [...main.querySelectorAll('[data-enter]')];
-  const lead = main.querySelector('h1');
-  const targets = sections.length ? sections : lead ? [lead] : [];
-  if (!targets.length) return;
+  if (!main || !canMove() || key === presentedRoute || !app.querySelector('h1')) {
+    presentedRoute = key;
+    return;
+  }
+  presentedRoute = key;
+  const target = app.querySelector(
+    '[data-entrance],.journey-book,.desk-head .wide-frame,.auth-main>h1,.track-heading',
+  );
+  if (!target) return;
   screenMotion = motionEngine
     .timeline({ defaults: { ease: 'power3.out' } })
-    .fromTo(
-      targets,
-      { opacity: 0.55, y: 7 },
-      { opacity: 1, y: 0, duration: 0.34, stagger: 0.045, clearProps: 'transform,opacity' },
-    );
+    .fromTo(target, { opacity: 0.72, y: 6 }, { opacity: 1, y: 0, duration: 0.25, clearProps: 'transform,opacity' });
 }
 const routePaint = new MutationObserver(() => presentScreen());
 routePaint.observe(app, { childList: true });
 function animateDrawer(node) {
-  if (!releaseMotion || !node) return;
+  if (!canMove() || !node) return;
+  const from = node.matches('.search-drawer') ? { y: -10 } : { xPercent: 12 };
   motionEngine.fromTo(
     node,
-    { opacity: 0.5, y: -6 },
-    { opacity: 1, y: 0, duration: 0.22, ease: 'power2.out', clearProps: 'opacity,transform' },
+    { ...from, opacity: 0.2 },
+    { opacity: 1, xPercent: 0, y: 0, duration: 0.25, ease: 'power3.out', clearProps: 'opacity,transform' },
   );
 }
 function copyButton(code) {
@@ -389,7 +410,7 @@ function showSignInResult(form) {
 function detachDialog(layer) {
   const box = layer.querySelector('.modal');
   layer.inert = true;
-  if (!releaseMotion || !motionEngine || !box) {
+  if (!canMove() || !box) {
     layer.remove();
     return;
   }
@@ -399,14 +420,635 @@ function detachDialog(layer) {
   layer.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
   box.removeAttribute('role');
   motionEngine.killTweensOf(box);
-  motionEngine.to(box, { y: 5, duration: 0.13, ease: 'power1.in' });
+  motionEngine.to(box, { y: 5, duration: 0.13, ease: 'power2.out' });
   motionEngine.to(layer, {
     opacity: 0,
     duration: 0.145,
-    ease: 'power1.in',
+    ease: 'power2.out',
     onComplete: () => layer.remove(),
     onInterrupt: () => layer.remove(),
   });
+}
+
+// Five original parcel illustrations. These describe the guide, never a shipment's progress.
+const deliveryLegs = [
+  [
+    'label_created',
+    'label',
+    'Print your shipping label',
+    'labels',
+    'A tracking number is ready. A driver still needs to collect the parcel.',
+    'If you’re sending it, attach the label and arrange pickup. If you’re receiving it, check back after the handoff.',
+  ],
+  [
+    'picked_up',
+    'box',
+    'See pickup details',
+    'pickup',
+    'A Fulfillment driver has collected the package from the sender.',
+    'The pickup entry shows the first handoff. Look for the next stop in the shipment history.',
+  ],
+  [
+    'in_transit',
+    'van',
+    'Find a package',
+    'where-package',
+    'Your package is moving between stops on its way to the delivery address.',
+    'Each scan adds a time and location to the history. Long stretches of the route can pass without a new scan.',
+  ],
+  [
+    'out_for_delivery',
+    'pin',
+    'Missed a delivery?',
+    'delivery-notice',
+    'A local driver has your package and is on the way to the delivery address.',
+    'Keep the entrance accessible. If the driver cannot reach you, check the latest note for instructions.',
+  ],
+  [
+    'delivered',
+    'check',
+    'How to see delivery photos',
+    'proof-help',
+    'The driver has recorded a handoff or left the package at its destination.',
+    'Review the time and delivery method in tracking. If a photo was shared, select View delivery proof.',
+  ],
+];
+function parcelSketch(x, y, k = 1) {
+  return `<g transform="translate(${x} ${y}) scale(${k})">
+ <path d="M0 22 57 0l69 17-56 24Z" fill="#ffda94"/>
+ <path d="M0 22v66l70 22V41Z" fill="#ecad5a"/><path d="M70 41v69l56-23V17Z" fill="#c78647"/>
+ <path d="M24 13 95 31v22l12-5V26L36 8Z" fill="#ffe6b4"/>
+ <path d="m10 42 38 10v29L10 70Z" fill="white" stroke-width="1.4"/>
+ <g stroke-width="2"><path d="M16 51v11m4-10v11m3-10v11m6-9v11m3-10v11m5-9v11m4-10v11M17 67l16 5M101 86l15-6m-13 0v-9m-3 4 3-4 3 2m7 3v-9m-3 4 3-4 3 2"/></g>
+ </g>`;
+}
+function parcelVan() {
+  return `<g class="sketch-subject" stroke-linejoin="round" stroke-linecap="round">
+ <ellipse cx="227" cy="214" rx="159" ry="9" fill="#a8c7e6" stroke="none"/>
+ <path d="M97 162V91q0-9 9-9h153v115H97Z" fill="#fff"/>
+ <path d="M259 105h40q13 0 21 13l23 36 22 7q7 3 7 11v24H259Z" fill="#fdfefe"/>
+ <path d="M273 116h25q7 0 11 8l16 27h-52Z" fill="#9fd2f0"/>
+ <path d="m285 118-9 14m23-13-19 30m27-25-16 25" stroke="#e9f7ff" stroke-width="4"/>
+ <path d="M267 111v73h65v-28m-56 4h12m36-12h11v11" fill="none"/>
+ <path d="M97 164h162v21H97Z" fill="#0c3669"/><path d="M96 165h123l-9 12H96Zm132 0h12l-9 12h-13Z" fill="#df1939" stroke="none"/>
+ <path d="M98 185h274v13H98Z" fill="#103764"/><path d="M354 169h18v8h-18Z" fill="#ffcc66"/>
+ <rect x="359" y="187" width="18" height="10" rx="3" fill="#dfeefa"/>
+ <image href="assets/fulfillment.svg" x="118" y="109" width="121" height="24" preserveAspectRatio="xMidYMid meet"/>
+ <path d="M116 146h53m-41 6h29" stroke="#88a8c9" stroke-width="1.75"/>
+ ${[147, 320].map((x) => `<g transform="translate(${x} 196)"><circle r="20" fill="#0b2446"/><circle r="10" fill="#dbedff"/><circle r="3" fill="#507fa9"/></g>`).join('')}
+ <path d="M56 119h23m-49 16h41m-18 16h33m-22 18h13m-35 0h9" stroke="#517faa" stroke-width="3"/>
+ </g>`;
+}
+function mapPin(x, y, check = false) {
+  return `<g class="sketch-pin" transform="translate(${x} ${y})" fill="#da153a"><path d="M0 57C-6 48-23 34-23 21A23 23 0 1 1 23 21C23 34 5 49 0 57Z"/><circle cy="21" r="14" fill="white" stroke="none"/>${check ? '<path d="m-7 21 5 5 10-11" fill="none" stroke-width="4"/>' : '<circle cy="21" r="6" stroke="none" fill="#da153a"/>'}</g>`;
+}
+function deliverySketch(i) {
+  const houses = `<g stroke="#9dbadb" stroke-width="2" fill="#eff7ff">
+ <path d="M71 207V103l60-44 53 42v106m-123-99 70-54 59 49M273 208V91l60-43 59 43v117m-130-111 71-54 68 54" />
+ <path d="M302 76h16V43h-16v20M117 124h26V96h-26zm199-32h24v28h-24zM109 168h40v39h-40zm195 40v-69h58v69" fill="#c8def3"/>
+ <path d="M316 106h24m-12 13V92m-211 18h26m-13-14v27M295 131h74m-260 35h40" fill="none"/></g>`;
+  const city = `<g fill="#c2dafa" stroke="none"><path d="M16 210v-64h39v-42h58V62h38V46h13V28h26v18h11v66h29V85h23v61h28V79h40v-24h32V40h5v15h16v75h38v80Z"/><path d="M22 210v-34h54v-64h65v59h165V99h35v61h40v-31h23v81Z" fill="#abc9ec"/>
+ <path d="M326 74h9m11 0h9m-29 15h9m11 0h9m-9 16h9M64 121h6m10 0h6m-22 13h6m10 0h6M160 57h7m10 0h7m-24 12h7m10 0h7" stroke="#ecf6ff" stroke-width="6" stroke-linecap="butt"/></g>`;
+  const floor =
+    '<path d="M13 211h417M26 221h51m227 4h89m-348 9h63m259 2h13" fill="none" stroke="#678bb3" stroke-width="2"/>';
+  const cloud =
+    '<path d="M22 81h66a12 12 0 0 0-16-11c-7-22-34-14-34 1q-13-1-16 10Zm181-29h53q-3-13-14-10-13-26-27 0-10 0-12 10Z" fill="#fff" stroke="none"/>';
+  const trees = `<g fill="#94bce4" stroke="#678db9"><path d="M61 203c-50-8-14-92 1-92s44 85-1 92zm324-8c-50-7-13-90 1-90s46 82-1 90Z"/><path d="M61 211v-54m0 20-12-12m12 25 13-14m311 35v-61m0 19-9-8m10 21 12-14" fill="none"/></g>`;
+  let part;
+  switch (i) {
+    case 0:
+      part =
+        cloud +
+        floor +
+        `<g class="sketch-subject">
+ <ellipse cx="221" cy="212" rx="162" ry="8" stroke="none" fill="#b2cae6"/>
+ <path d="M90 81V45h140v38" fill="white"/><path d="M102 51h116v35H102Z" fill="#c5e1f6"/>
+ <rect x="61" y="75" width="194" height="116" rx="15" fill="#5684b3"/><rect x="61" y="75" width="194" height="94" rx="15" fill="#fff"/>
+ <path d="M83 128h150v17H83z" fill="#0a2852"/><path d="M96 93h54v17H96Z" fill="#bbe4f5"/>
+ <circle cx="227" cy="104" r="6" fill="#d8193a"/><circle cx="206" cy="104" r="6" fill="#d7edff"/>
+ <path d="M98 136h121l-20 77H78Z" fill="#fff"/><path d="M110 150h42m-45 8h25m-27 7h58" stroke-width="3"/>
+ <path d="M108 180h1m4 0h3m3 0h1m5 0h4m4 0h6m3 0h1m4 0h3m3 0h8m4 0h2m4 0h2m3 0h6m4 0h2" stroke-width="17" stroke-linecap="butt" transform="skewX(-13) translate(37 7)"/>
+ ${parcelSketch(226, 83, 1.2)}<path d="M278 44h24m-12-12v24m39 20h18m-9-9v18" stroke="#d8193a" stroke-width="4"/></g>`;
+      break;
+    case 1:
+      part =
+        cloud +
+        trees +
+        floor +
+        `<g class="sketch-subject"><path d="m104 77 115-51 118 51v133H104Z" fill="#fff"/>
+ <path d="m92 83 1-11 126-56 130 56v11L219 28Z" fill="#143d71"/><path d="M122 209v-106h194v106Z" fill="#406892"/>
+ <path d="M122 103h194v36H122z" fill="#d9e9f9"/><path d="M122 115h194m-194 12h194M111 204v-22m216 22v-22" fill="none"/>
+ <image x="152" y="57" width="133" height="27" href="assets/fulfillment.svg"/>${parcelSketch(145, 138, 0.65)}${parcelSketch(213, 105, 0.98)}${parcelSketch(90, 166, 0.45)}<path d="M293 212h71l17-86h14" stroke-width="6" fill="none"/><circle cx="356" cy="215" r="10" fill="#fff"/></g>`;
+      break;
+    case 2:
+      part = city + cloud + floor + parcelVan() + mapPin(387, 40);
+      break;
+    case 3:
+      part =
+        houses +
+        cloud +
+        trees +
+        floor +
+        `<g transform="translate(-4 48) scale(.78)">${parcelVan()}</g>${mapPin(332, 26)}`;
+      break;
+    default:
+      part =
+        cloud +
+        trees +
+        floor +
+        `<g class="sketch-subject">
+ <path d="M108 208V30h183v178Z" fill="#fcfdff"/><path d="M122 205V42h155v163Z" fill="#427bb3"/><path d="M137 56h127v52H137Z" fill="#cbebf8"/><path d="M199 57v51m-62-26h127M140 129h64v59h-64Z" fill="none"/>
+ <circle cx="258" cy="127" r="6" fill="#ffcb72"/><path d="M90 198h218v13H90Z" fill="#c5d8ef"/>
+ ${parcelSketch(222, 115, 0.96)}
+ <path d="M98 173c-34 0-36-23-36-29q22 1 33 21-12-41 4-47 18 17 6 44 12-23 28-23 1 32-35 34Z" fill="#548db7"/><path d="M80 174h39l-7 36H87Z" fill="#e88752"/></g>
+ ${mapPin(332, 25, true)}`;
+  }
+  return `<svg aria-hidden="true" focusable="false" class="postal-sketch" viewBox="0 0 442 252" fill="none" stroke="#102f55" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M46 210C39 141 84 36 190 22c105-15 190 20 214 188" stroke="none" fill="#d8e9fc"/>${part}</svg>`;
+}
+function trackingGuide(arg) {
+  const data = contentPages.status;
+  let current = deliveryLegs.findIndex(([key]) => key === arg);
+  if (current < 0) current = 0;
+  const issueIndex = ['exception', 'returned', 'cancelled'].indexOf(arg);
+  const names = data.sections.slice(0, 5).map(([t]) => t);
+  const issues = [
+    [
+      'Delivery exception',
+      'The driver couldn’t complete a step. Read the event note first. If the driver missed you, you can ask for another attempt.',
+      'delivery-notice',
+      'Request redelivery',
+    ],
+    [
+      'Returned to sender',
+      'The parcel is going back to the sender. Check the latest location and contact the sender about a replacement or another shipment.',
+      'returns',
+      'Return instructions',
+    ],
+    [
+      'Cancelled',
+      'An unused label was cancelled. Ask the sender for a new tracking number if you still expect the parcel.',
+      'cancel-shipment',
+      'About cancellations',
+    ],
+  ];
+  app.innerHTML =
+    `<section class="journey-guide wide-frame">
+   <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${glyph('right', 14)}<a href="#tracking-support">Tracking help</a>${glyph('right', 14)}<span aria-current="page">Status guide</span></nav>
+   <div class="journey-intro"><div><h1>Tracking status explained</h1><p>Choose a step to see what it means and what to do next.</p></div>${actionLink('track', 'Track my package', 'btn outline')}</div>
+   <div class="journey-book">
+    <div class="journey-tabs" role="tablist" aria-label="Delivery stages">${deliveryLegs.map(([, icon], i) => `<button type="button" id="journey-tab-${i}" role="tab" aria-controls="journey-stage" aria-selected="${i === current}" tabindex="${i === current ? 0 : -1}"><span>${glyph(icon, 23)}</span>${esc(names[i])}</button>`).join('')}</div>
+    <div class="journey-stage" role="tabpanel" id="journey-stage" aria-labelledby="journey-tab-${current}"></div>
+   </div>
+   <div class="journey-help"><section><h2>Other tracking messages</h2>${issues.map(([name, copy, key, label], i) => `<details class="journey-issue" ${i === issueIndex ? 'open' : ''}><summary>${name}${glyph('down', 20)}</summary><div><p>${copy}</p>${actionLink(key, label)}</div></details>`).join('')}</section>
+   <aside><h2>Check a shipment</h2>${deliveryLookup()}<p>Tracking shows the latest recorded scan. All times use US Eastern Time.</p>${actionLink('where-package', 'Where is my package?')}</aside></div>
+  </section>` + companyBand();
+  const tabs = all('.journey-tabs button'),
+    stage = $('#journey-stage');
+  const paint = (n, animate = false, moveFocus = '') => {
+    const dir = n >= current ? 1 : -1;
+    current = n;
+    const [, icon, cta, key, meaning, tip] = deliveryLegs[n];
+    tabs.forEach((b, j) => {
+      b.setAttribute('aria-selected', String(n === j));
+      b.tabIndex = j === n ? 0 : -1;
+    });
+    stage.setAttribute('aria-labelledby', tabs[n].id);
+    stage.innerHTML = `<div class="journey-visual">${deliverySketch(n)}</div>
+     <div class="journey-notes"><div class="journey-copy">
+     <p class="journal-index">Step ${n + 1} of ${tabs.length}</p><h2>${esc(names[n])}</h2>
+     <p>${esc(meaning)}</p><p>${esc(tip)}</p>${actionLink(key, cta)}
+     </div><nav aria-label="Guide controls"><button type="button" data-dir="-1" aria-label="Previous step" ${n === 0 ? 'disabled' : ''}>${glyph('arrow', 20)}</button><button type="button" data-dir="1" aria-label="Next step" ${n === tabs.length - 1 ? 'disabled' : ''}>${glyph('arrow', 20)}</button></nav></div>`;
+    if (moveFocus) {
+      const btn = stage.querySelector('[data-dir="' + moveFocus + '"]:enabled');
+      (btn || tabs[n]).focus({ preventScroll: true });
+    }
+    if (animate && canMove()) {
+      const sketch = stage.querySelector('.sketch-subject'),
+        pin = stage.querySelector('.sketch-pin');
+      const tl = motionEngine.timeline({
+        defaults: { ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,transform' },
+      });
+      tl.from(stage.querySelector('.journey-copy'), { opacity: 0.35, y: 5, duration: 0.22 }, 0);
+      if (sketch) tl.from(sketch, { x: -20 * dir, opacity: 0.35, duration: 0.34 }, 0);
+      if (pin) tl.from(pin, { opacity: 0, y: '-=9', duration: 0.24, clearProps: 'opacity' }, 0.12);
+    }
+  };
+  const change = (n) => {
+    try {
+      history.replaceState(history.state, '', '#status/' + deliveryLegs[n][0]);
+    } catch {}
+  };
+  tabs.forEach((b, i) => {
+    b.onclick = () => {
+      if (i !== current) {
+        paint(i, true);
+        change(i);
+      }
+    };
+    b.onkeydown = (e) => {
+      const n = {
+        Home: 0,
+        End: tabs.length - 1,
+        ArrowRight: (i + 1) % tabs.length,
+        ArrowLeft: (i + tabs.length - 1) % tabs.length,
+      }[e.key];
+      if (n == null) return;
+      e.preventDefault();
+      paint(n);
+      change(n);
+      tabs[n].focus({ preventScroll: true });
+    };
+  });
+  stage.onclick = (e) => {
+    const button = e.target.closest('button[data-dir]');
+    if (!button || button.disabled) return;
+    const n = current + Number(button.dataset.dir);
+    paint(n, true, button.dataset.dir);
+    change(n);
+  };
+  paint(current);
+  if (issueIndex >= 0) {
+    const issue = app.querySelector('.journey-issue[open]');
+    requestAnimationFrame(() => {
+      if (issue?.isConnected) issue.scrollIntoView({ block: 'center' });
+    });
+  }
+}
+
+// Small printed-style objects for tools, guides and account pages. They share a
+// drawing vocabulary but never stand in for a real delivery or photo.
+function guideArtwork(kind) {
+  if (Number.isInteger(kind)) return deliverySketch(kind);
+  const scenes = {
+    messages: `<g transform="rotate(-8 163 124)"><path d="M78 61h153q13 0 13 13v90q0 13-13 13h-85l-45 31v-31H78q-13 0-13-13V74q0-13 13-13Z" fill="#5f8fc8"/><path d="M91 90h109M91 108h73m-73 18h94" stroke="white" stroke-width="7"/></g>
+    <g transform="translate(158 67)"><path d="M16 16h160q14 0 14 14v94q0 14-14 14h-16v27l-40-27H16q-14 0-14-14V30Q2 16 16 16Z" fill="#fff"/><path d="M55 76v-5a39 39 0 0 1 78 0v5m-1 18q0 20-26 20" fill="none" stroke-width="6"/><rect x="44" y="70" width="22" height="31" rx="8" fill="#e85061"/><rect x="122" y="70" width="22" height="31" rx="8" fill="#e85061"/><rect x="87" y="109" width="19" height="10" rx="4" fill="#254f7b"/></g><path d="m343 38-14 21m39 5-24 9m-37-45-1 21" stroke="#da1e42" stroke-width="6"/>`,
+    mail: `<path d="M78 102 216 23l139 79v108H78Z" fill="#91b5de"/>
+  <g transform="rotate(7 212 121)"><rect x="128" y="45" width="180" height="139" rx="7" fill="white"/><image href="assets/fulfillment.svg" x="152" y="62" width="112" height="20"/>
+  <path d="M155 99h126m-126 15h119m-119 15h81" stroke="#88a8ce" stroke-width="5"/></g>
+  <path d="m78 102 138 65 139-65v108H78Z" fill="#a5cdf7"/>
+  <path d="m78 210 124-60q14-6 28 0l125 60Z" fill="#edf6ff"/>${mapPin(344, 31, true)}`,
+    location: `<path d="m42 204 41-126 85 26 100-37 95 22 36 123-121-21-119 40Z" fill="#fff"/><path d="m168 104-9 127 119-40-10-124Z" fill="#dcecfb"/>
+  <path d="m71 118 87 23 113-40 99 16m-311 37 101 40 118-44 102 29m-275-93-22 127m230-133 20 120" stroke="#93bce4" stroke-width="7" stroke-linecap="butt"/>
+  <path d="M110 177q34-46 87-16t96-25" stroke="#154a82" stroke-width="6" stroke-dasharray="3 13"/>
+  <circle cx="108" cy="177" r="9" fill="#fff"/><ellipse cx="293" cy="135" rx="24" ry="6" stroke="none" fill="#274972" opacity=".23"/>
+  <g transform="translate(293 24) scale(1.93)">${mapPin(0, 0)}</g>
+  ${parcelSketch(72, 66, 0.67)}`,
+    calendar: `<g transform="rotate(-6 196 126)"><rect x="82" y="52" width="244" height="158" rx="12" fill="white"/><path d="M82 94V64q0-12 12-12h220q12 0 12 12v30Z" fill="#689cd5"/><path d="M118 38v31m54-31v31m58-31v31m57-31v31" stroke-width="8"/><path d="M116 118h16m28 0h16m28 0h16m28 0h16m28 0h8m-184 30h16m28 0h16m28 0h16m28 0h16m-148 30h16m28 0h16m28 0h16" stroke="#9db7d8" stroke-width="9"/><path d="m157 145 11 10 19-22" stroke="#ce123b" stroke-width="7"/></g>${parcelSketch(246, 106, 1.05)}`,
+    account: `<g transform="rotate(-6 200 124)"><rect x="78" y="57" rx="12" width="253" height="145" fill="white"/><path d="M78 87V69q0-12 12-12h229q12 0 12 12v18Z" fill="#5384ba"/><circle cx="146" cy="145" r="40" stroke="none" fill="#d9eafa"/><circle cx="146" cy="132" r="14" fill="white"/><path d="M120 171c0-30 51-30 51 0" fill="white"/><path d="M208 121h93m-93 21h68m-68 21h45" stroke="#8baed2" stroke-width="6"/></g>
+  <path d="M301 152v-20a25 25 0 1 1 50 0v20" stroke-width="10"/><rect x="284" y="147" rx="8" width="84" height="65" fill="#ffcf76"/><circle cx="326" cy="174" r="7" fill="#102f55"/><path d="M326 176v14" stroke-width="7"/>`,
+    measure: `${parcelSketch(70, 39, 1.55)}<g transform="rotate(9 310 126)"><rect x="241" y="45" width="120" height="162" rx="13" fill="#6493c7"/><rect x="257" y="63" width="87" height="38" rx="4" fill="white"/><path d="M263 121h8m24 0h8m24 0h8m-72 28h8m24 0h8m-40 28h8m24 0h8" stroke="white" stroke-width="11"/><rect x="321" y="141" width="20" height="45" rx="4" fill="#ef5567"/></g>
+  <path d="M55 225h179m-179-7v14m179-14v14" stroke="#3d6899"/>`,
+    return: `${parcelSketch(102, 52, 1.44)}<path d="M309 197c95-28 73-136-26-135V33l-55 46 55 47V96c54-4 73 60 26 101Z" fill="#5b8dca" />`,
+    shield: `${parcelSketch(78, 46, 1.48)}<path d="M296 66q27 20 71 22-1 94-71 130-70-36-71-130 44-2 71-22Z" fill="#fff"/><path d="M296 85q28 16 54 17-3 69-54 96-51-27-54-96 29-2 54-17Z" fill="#5e91c9" stroke="none"/>
+  <path d="m269 137 20 19 34-42" stroke="#fff" stroke-width="10"/>`,
+    issue: `${parcelSketch(76, 47, 1.49)}<path d="m281 78-73 121q-7 13 9 13h152q15 0 8-13L303 78q-11-17-22 0Z" fill="#ffcd61"/><path d="M292 121v38" stroke-width="12"/><circle cx="292" cy="183" r="6" fill="#102f55"/>`,
+    boxes: `${parcelSketch(172, 23, 1.22)}${parcelSketch(70, 98, 1.12)}${parcelSketch(249, 113, 0.95)}`,
+    photo: `<g transform="rotate(-9 209 120)"><rect x="83" y="47" width="249" height="149" rx="9" fill="white"/><path d="M99 62h217v110H99Z" fill="#e2f1ff"/><path d="M149 171V99h84v72m-68 0v-53h52v53" fill="#89b1df"/><path d="m136 111 55-42 56 42" fill="#c9e0fb"/>${parcelSketch(201, 110, 0.58)}</g>
+  <path d="M298 130h40l10 14h15q7 0 7 7v53q0 7-7 7h-90q-7 0-7-7v-53q0-7 7-7h15Z" fill="#6a9cd3"/><circle cx="318" cy="174" r="22" fill="#f4f8fc"/><circle cx="318" cy="174" r="12" fill="#244d78"/><circle cx="355" cy="157" r="4" fill="#ea294a"/>`,
+  };
+  return `<svg class="postal-sketch" viewBox="0 0 442 252" fill="none" stroke="#102f55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+ <ellipse cx="219" cy="127" rx="170" ry="109" fill="#d9e9fd" stroke="none"/><ellipse cx="225" cy="214" rx="166" ry="9" fill="#b7d0eb" stroke="none"/>
+ <g class="sketch-subject">${scenes[kind] || scenes.boxes}</g></svg>`;
+}
+const artworkFor = {
+  'tracking-support': 2,
+  'where-package': 'location',
+  'proof-help': 'photo',
+  'delivery-notice': 4,
+  'delivery-change': 'location',
+  pickup: 'calendar',
+  labels: 0,
+  measurements: 'measure',
+  packing: 'boxes',
+  'address-guide': 'mail',
+  returns: 'return',
+  'cancel-shipment': 'return',
+  international: 'location',
+  restricted: 'issue',
+  claims: 'issue',
+  billing: 'measure',
+  'account-help': 'account',
+  coverage: 'location',
+  alerts: 'issue',
+  preferences: 'account',
+  support: 'messages',
+  guide: 1,
+  'how-to-ship': 'boxes',
+  services: 2,
+  packaging: 'boxes',
+  contact: 'messages',
+  email: 'mail',
+  safety: 'shield',
+  privacy: 'account',
+  zip: 'location',
+  'address-book': 'mail',
+  requests: 'messages',
+  'request-inbox': 'messages',
+  'service-notices': 'issue',
+  watchlist: 3,
+  shipments: 1,
+  account: 'account',
+  operations: 2,
+  'sign-in': 'account',
+  register: 'boxes',
+  'forgot-password': 'mail',
+  'check-email': 'mail',
+  'reset-password': 'account',
+  'verify-email': 'mail',
+  sitemap: 'location',
+};
+function packageArt(type = 'large') {
+  const ink = '#12315a',
+    seal = '#d61e3b';
+  const svg = (art) =>
+    `<svg class="pack-model" viewBox="0 0 124 96" fill="none" stroke="${ink}" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" aria-hidden="true"><ellipse cx="62" cy="83" rx="51" ry="6" fill="#dce6f2" stroke="none"/>${art}</svg>`;
+  if (type === 'tube')
+    return svg(
+      `<g transform="rotate(-25 62 50)"><path d="m9 55 10-24h83l11 24-8 10H18Z" fill="#eff7ff"/><path d="M9 55h83l10-24m-10 24 13 10" fill="#bad2ec"/><path d="M32 32h22l-10 22H22Z" fill="${ink}" stroke="none"/><path d="M59 32h6l-10 22h-6Z" fill="${seal}" stroke="none"/><path d="M75 39h13M72 45h12"/></g>`,
+    );
+  if (type === 'letter')
+    return svg(`<g transform="rotate(-9 62 50)"><rect x="12" y="18" width="100" height="62" rx="3" fill="#fdfdff"/><path d="m12 80 43-34h14l43 34Z" fill="#e1edfa"/>
+ <path d="M12 18h100L67 54q-5 4-10 0Z" fill="white"/>
+ <path d="M26 26h27m-21 6h11" stroke="#9aafc6"/><path d="M78 69h25" stroke="${seal}" stroke-width="5"/></g>`);
+  if (type === 'pak')
+    return svg(`<g transform="rotate(9 62 50)"><path d="M30 8h65l-3 7q10 36 0 62l3 7H30l3-7q-10-26 0-62Z" fill="#e0edfc"/><path d="M33 15h59M33 77h59m-16-9 8 8m-45-9-6 10"/>
+ <path d="M40 19h14v54H40Z" fill="${ink}" stroke="none"/><path d="M57 19h5v54h-5Z" fill="${seal}" stroke="none"/><rect x="68" y="27" height="26" width="17" rx="2" fill="white"/><path d="M72 34h9m-9 5h6"/></g>`);
+  const n = type === 'small' ? 24 : type === 'medium' ? 36 : 46;
+  return svg(`<g transform="translate(0 ${46 - n})"><path d="M11 20 68 4l45 17-57 19Z" fill="white"/><path d="M11 20v${n}l45 18V40Z" fill="#b5d0eb"/><path d="M56 40v${n - 2}l57-17V21Z" fill="#e1edf9"/>
+ <path d="m30 15 45 18v${n - 2}l12-4V30L42 12Z" fill="${ink}" stroke="none"/>
+ <path d="M91 30v${n - 3}l5-2V28Z" stroke="none" fill="${seal}"/><path d="m18 32 21 8v12l-21-8Z" fill="white" stroke-width="1.5"/><path d="m22 37 12 5m-12-1 8 3" stroke-width="1.4"/></g>`);
+}
+
+// Desktop and mobile use the same inventory and a single accessible link per destination.
+const navNotes = {
+  track: ['pin', 'Use a number or scan a label'],
+  ship: ['box', 'Get a label for a US shipment'],
+  quote: ['calculator', 'Compare weight and dimensions'],
+  pickup: ['calendar', 'Plan a driver handoff'],
+  zip: ['search', 'Find a US city by ZIP code'],
+  shipments: ['label', 'View details and print a label'],
+  requests: ['file', 'Follow up with our team'],
+  'address-book': ['user', 'Save addresses for next time'],
+  'how-to-ship': ['file', 'From packaging to pickup'],
+  returns: ['undo', 'Send a parcel back'],
+  restricted: ['stop', 'Review before packing'],
+  watchlist: ['bookmark', 'Revisit your saved packages'],
+  'proof-help': ['camera', 'See where to find a handoff photo'],
+  'where-package': ['pin', 'Understand the most recent scan'],
+  'delivery-change': ['edit', 'Ask about a change in transit'],
+  'delivery-notice': ['calendar', 'Request another attempt'],
+  claims: ['file', 'Report a delivery issue'],
+  packaging: ['box', 'Compare package types and sizes'],
+  packing: ['check', 'Work through a packing checklist'],
+  measurements: ['calculator', 'Weigh and measure a parcel'],
+  labels: ['label', 'Prepare and attach your label'],
+  business: ['box', 'Plan recurring shipments'],
+  services: ['van', 'Compare Standard and Express'],
+  coverage: ['pin', 'Check a US destination'],
+  billing: ['file', 'Review a shipment charge'],
+  about: ['user', 'Meet the company behind the service'],
+  contact: ['phone', 'Phone, email and requests'],
+  support: ['help', 'Search common questions'],
+  'tracking-support': ['pin', 'Find a tracking update'],
+  'account-help': ['user', 'Get help with signing in'],
+  alerts: ['clock', 'See current service notices'],
+  privacy: ['file', 'Read about your information'],
+  'address-guide': ['mail', 'Write a US shipping address'],
+  safety: ['stop', 'Stay safe online'],
+  international: ['pin', 'Domestic shipping routes'],
+  'cancel-shipment': ['stop', 'Close an unused label'],
+  preferences: ['bookmark', 'Choose what to save'],
+  status: ['history', 'See each step of the journey'],
+  guide: ['file', 'Explore the shipping guide'],
+};
+const navStories = [
+  ['status', 'What does my status mean?', 2],
+  ['packaging', 'Find the right packaging', 0],
+  ['status', 'Explore the tracking guide', 4],
+  ['ship', 'Ship with your own box', 1],
+  ['how-to-ship', 'Plan your first shipment', 3],
+  ['where-package', 'Where is my package?', 2],
+];
+function enrichNavigation() {
+  const old = document.querySelector('#account-popover');
+  old.innerHTML = `<h2>Welcome to Fulfillment</h2><p>Sign in to print labels, manage shipments and follow your watchlist.</p>
+ <a class="btn" href="#sign-in">Sign In</a><a class="btn outline" href="#register">Create an account</a>
+ <a href="#forgot-password">Forgot password?</a>`;
+  old.addEventListener('click', (e) => {
+    if (e.target.closest('a')) closeAccountMenu();
+  });
+  document.querySelector('.account-menu').addEventListener('focusout', (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) closeAccountMenu();
+  });
+  const back = document.querySelector('.nav .brand');
+  if (back && !document.querySelector('.auth-home-link')) {
+    const backHome = document.createElement('a');
+    backHome.className = 'auth-home-link';
+    backHome.href = '#home';
+    backHome.innerHTML = glyph('arrow', 17) + ' Home';
+    back.after(backHome);
+  }
+  const icon = document.createElement('span');
+  icon.className = 'account-avatar';
+  icon.innerHTML = glyph('user', 16);
+  accountButton.before(icon);
+  for (const [i, g] of [...document.querySelectorAll('.primary-group')].entries()) {
+    const p = g.querySelector('.primary-panel'),
+      b = g.querySelector('.primary-toggle');
+    const links = [...p.querySelectorAll('[data-page-label]')];
+    const [id, title, scene] = navStories[i];
+    const groupName = b.textContent;
+    b.insertAdjacentHTML('beforeend', glyph('down', 14));
+    p.innerHTML = `<div class="wide-frame menu-directory">
+      <div class="menu-index"></div><a href="#${id}" class="menu-feature">${deliverySketch(scene)}<span>${esc(title)} ${glyph('arrow', 17)}</span></a>
+     </div>`;
+    const index = p.querySelector('.menu-index');
+    index.setAttribute('role', 'group');
+    index.setAttribute('aria-label', groupName);
+    for (const a of links) {
+      const key = a.dataset.pageLabel,
+        [icon, note] = navNotes[key] || ['file', ''];
+      const label = a.textContent;
+      a.innerHTML =
+        glyph(icon, 22) +
+        '<span><strong>' +
+        esc(label) +
+        '</strong><small aria-hidden="true">' +
+        esc(note) +
+        '</small></span>';
+      index.append(a);
+    }
+    p.addEventListener('click', (e) => {
+      if (e.target.closest('a')) closePrimary();
+    });
+  }
+}
+function polishDrawer(overlay) {
+  const menu = overlay.querySelector('.site-drawer:not(.search-drawer)');
+  if (!menu) return;
+  for (const a of menu.querySelectorAll('.drawer-links a')) {
+    const k = a.hash.slice(1),
+      label = menuLabels[k] || pageNames[k] || k;
+    a.innerHTML = glyph(navNotes[k]?.[0] || 'file', 19) + '<span>' + esc(label) + '</span>';
+  }
+  const language = document.getElementById('language-label')?.textContent || 'English';
+  menu.querySelector('.drawer-locale').textContent = 'United States · ' + language;
+}
+function renderFooter() {
+  const groups = [
+    ['Track & receive', ['track', 'watchlist', 'status', 'proof-help', 'where-package', 'delivery-change']],
+    ['Send a package', ['ship', 'quote', 'pickup', 'guide', 'packaging', 'returns', 'cancel-shipment']],
+    ['Support', ['support', 'tracking-support', 'account-help', 'alerts', 'requests', 'contact']],
+    [
+      'Fulfillment',
+      ['about', 'services', 'business', 'coverage', 'account', 'shipments', 'operations', 'settings', 'sitemap'],
+    ],
+  ];
+  const footer = document.querySelector('.foot');
+  footer.innerHTML = `<div class="foot-stripe"><div class="wide-frame foot-start">
+  <a href="#home" aria-label="Fulfillment home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a>
+  <div class="foot-contacts"><a href="tel:${companyInfo.tel}">${glyph('phone', 18)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 19)} Email support</a><a href="#support">${glyph('help', 19)} Help center</a></div>
+  <button type="button" class="to-start" aria-label="Back to top" title="Back to top">${glyph('arrow', 20)}</button>
+ </div></div>
+ <div class="wide-frame">
+  <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping guide', sitemap: 'Site map', operations: 'Manage tracking', settings: 'Rate settings', status: 'Tracking guide', 'cancel-shipment': 'Cancel a shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
+  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States service area</a></div>
+  <div class="legal-row"><span>© ${new Date().getFullYear()} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#preferences">Preferences</a></nav></div>
+  <p class="independent">US domestic service only. Contact us before sending items to our office.</p>
+ </div>`;
+  footer.querySelector('.to-start').onclick = () => {
+    window.scrollTo({ top: 0, behavior: canMove() ? 'smooth' : 'instant' });
+    document.querySelector('.nav .brand')?.focus({ preventScroll: true });
+  };
+  updateSiteLinks();
+}
+
+function trackingForm(value = '') {
+  return `<form id="tracking-form">
+ <div class="trackinput">
+  <div class="track-entry">
+   <textarea id="tracking-input" aria-label="Tracking numbers" aria-describedby="tracking-count tracking-error" name="tracking" placeholder="Enter up to 25 numbers, one per line" required maxlength="2000" autocomplete="off" spellcheck="false" autocapitalize="characters">${esc(value)}</textarea>
+   <button type="button" class="camera-button" id="camera-open" title="Scan or upload a label" aria-label="Scan barcode">${glyph('camera', 24)}</button>
+  </div>
+  <button class="btn">Track ${glyph('arrow', 19)}</button>
+ </div>
+ <p class="tracking-count" id="tracking-count" aria-live="polite">0 of 25 tracking numbers entered.</p><div id="tracking-error" role="alert"></div>
+ </form><div class="tracking-tools">
+  <button type="button" id="reference-open">${glyph('search', 17)}Track by reference</button>
+  <button type="button" id="import-open">${glyph('file', 17)}Import numbers</button>
+  <button type="button" id="other-open">${glyph('add', 17)}More options</button>
+  <a href="#tracking-support">${glyph('help', 17)}Tracking help</a>
+ </div>`;
+}
+function trackingIntro(value) {
+  return `<div class="track-intro"><div class="wide-frame"><div><h1>Track a package</h1>
+ <p>Enter your Fulfillment numbers or use the camera to scan a label.</p>
+ <div class="tracking-box" id="entry-box"><label for="tracking-input" class="sr-only">Tracking numbers</label>${trackingForm(value)}</div></div>
+ <div class="tracker-scene">${deliverySketch(2)}</div></div></div>`;
+}
+function trackingShortcuts() {
+  return `<nav class="tracking-shortcuts" aria-label="Tracking help">
+ ${[
+   ['status', 'van', 'Understand a status', 'Explore each step in the journey.'],
+   ['proof-help', 'photo', 'Delivery photos', 'Find a photo of the handoff.'],
+   ['where-package', 'pin', 'Missing a package?', 'See what to check and who to ask.'],
+ ]
+   .map(
+     ([key, icon, label, hint]) =>
+       `<a href="#${key}">${glyph(icon, 22)}<span><strong>${label}</strong><small>${hint}</small></span>${glyph('right', 17)}</a>`,
+   )
+   .join('')}
+ </nav>`;
+}
+function memberEntry() {
+  const page = location.hash.slice(1).split('/')[0];
+  const options = {
+    'address-book': [
+      'Address book',
+      'Sign in to save a pickup or delivery address and reuse it on your next shipment.',
+      'mail',
+    ],
+    watchlist: [
+      'Watchlist',
+      'Sign in to keep packages on your watchlist and follow their latest updates across devices.',
+      3,
+    ],
+    shipments: [
+      'My shipments',
+      'Sign in to open a shipment, print a shipping label or check the latest delivery details.',
+      0,
+    ],
+    requests: ['My requests', 'Sign in to ask about a shipment or follow up on a reply from the team.', 'messages'],
+  };
+  const [title, copy, art] = options[page] || [
+    pageNames[page] || 'Your account',
+    'Sign in to your Fulfillment account to continue.',
+    'account',
+  ];
+  app.innerHTML = `<div class="wide-frame member-entry" data-entrance><section>
+  <h1>${esc(title)}</h1><p>${esc(copy)}</p>
+  <div class="button-row"><a class="btn" href="#sign-in" data-login-return>Sign in ${glyph('arrow', 18)}</a>${actionLink('register', 'Create an account', 'btn outline')}</div>
+  <div class="track-guest">${glyph('pin', 18)}<a href="#track">Track a package without signing in</a></div>
+ </section><div>${guideArtwork(art)}</div></div>`;
+  const resume = location.hash;
+  app.querySelector('[data-login-return]').onclick = () => {
+    nextAfterLogin = resume;
+  };
+}
+function accountScreen(page, body) {
+  const help = {
+    'sign-in': [
+      'Your shipments in one place',
+      'Manage pickups, reprint a shipping label or check your saved packages.',
+      3,
+    ],
+    register: [
+      'An easier way to ship',
+      'Save frequent addresses, print your labels and follow pickups from the same account.',
+      0,
+    ],
+    'forgot-password': [
+      'Look for a reset link',
+      'Use the email address you signed up with. Check your spam folder if the message is missing.',
+      'mail',
+    ],
+    'check-email': [
+      'Open your inbox',
+      'Use the newest email from Fulfillment to finish confirming your account.',
+      'mail',
+    ],
+    'reset-password': ['Protect your account', 'Choose a password you haven’t used on another website.', 'account'],
+    'auth-confirmed': ['Ready to ship', 'Open your account to create a shipment or follow a delivery.', 1],
+  };
+  const [title, note, art] = help[page] || help['sign-in'];
+  return `<section class="auth-page"><div class="auth-layout"><section class="auth-main">
+ <a class="auth-back" href="#home">${glyph('arrow', 16)} Home</a>
+ <h1>${esc(authScreenNames[page])}</h1>${body}</section>
+ <aside class="auth-aside"><div class="auth-scene">${guideArtwork(art)}</div>
+ <h2>${title}</h2><p>${note}</p>
+ <div class="auth-help">${glyph('help', 19)}<a href="#account-help">Account help</a><a href="#contact">Contact us</a></div></aside></div></section>`;
+}
+function bindPasswordFeedback() {
+  const f = app.querySelector('#register-form,#password-form');
+  if (!f?.elements.password || !f.elements.confirm) return;
+  const { password, confirm } = f.elements;
+  const output = document.createElement('div');
+  output.className = 'password-status';
+  output.setAttribute('role', 'status');
+  f.querySelector('.auth-field:has(input[name=confirm])')?.append(output);
+  const update = () => {
+    const started = !!confirm.value,
+      match = password.value === confirm.value;
+    output.classList.toggle('match', started && match && password.value.length >= 10);
+    output.innerHTML =
+      started && password.value.length >= 10
+        ? match
+          ? glyph('check', 16) + ' Passwords match.'
+          : 'Passwords don’t match yet.'
+        : '';
+  };
+  password.addEventListener('input', update);
+  confirm.addEventListener('input', update);
 }
 
 // Public contact details are separate from shipment addresses and user identities.
@@ -473,21 +1115,42 @@ function addressBlock() {
   const c = companyInfo;
   return `<address class="company-address"><strong>${c.name}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
 }
-function deskHead(title, intro, group = 'Help center', link = 'support', controls = '') {
-  return `<header class="desk-head"><div class="wide-frame"><nav aria-label="Breadcrumb"><a href="#home">Home</a>${group && title !== group ? `${glyph('right', 14)}<a href="#${link}">${esc(group)}</a>` : ''}${glyph('right', 14)}<span aria-current="page">${esc(title)}</span></nav>
-  <h1 data-enter>${esc(title)}</h1><p data-enter>${esc(intro)}</p>${controls ? `<div class="button-row">${controls}</div>` : ''}</div></header>`;
+function deskHead(title, intro, group = 'Help center', link = 'support', controls = '', widget = '') {
+  const page = document.body.dataset.route,
+    art = artworkFor[page];
+  const include =
+    art !== undefined &&
+    !['sitemap', 'quote', 'address-book', 'requests', 'request-inbox', 'service-notices'].includes(page);
+  return `<header class="desk-head ${include ? 'with-scene' : 'compact-head'}"><div class="wide-frame">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${group && title !== group ? `${glyph('right', 14)}<a href="#${link}">${esc(group)}</a>` : ''}${glyph('right', 14)}<span aria-current="page">${esc(title)}</span></nav>
+  <div class="topic-title"><h1>${esc(title)}</h1><p>${esc(intro)}</p>${controls ? `<div class="button-row">${controls}</div>` : ''}${widget}</div>
+  ${include ? `<div class="topic-visual">${guideArtwork(art)}</div>` : ''}</div></header>`;
 }
 function routeList(list, label = 'Useful links') {
-  return `<nav class="desk-list" aria-label="${esc(label)}">${list.map(([key, title, hint, icon]) => `<a href="#${esc(key)}">${icon ? glyph(icon, 23) : ''}<div><strong>${esc(title || pageNames[key])}</strong>${hint ? `<p>${esc(hint)}</p>` : ''}</div>${glyph('right', 18)}</a>`).join('')}</nav>`;
+  return `<nav class="desk-list" aria-label="${esc(label)}">${list.map(([key, title, hint, icon]) => `<a href="#${esc(key)}">${icon ? glyph(icon, 23) : ''}<div><strong>${esc(title || menuLabels[key] || pageNames[key])}</strong>${hint ? `<p>${esc(hint)}</p>` : ''}</div>${glyph('right', 18)}</a>`).join('')}</nav>`;
 }
 function companyBand() {
   return `<aside class="service-foot"><div class="wide-frame"><div><h2>Need help with a shipment?</h2><p>Have your tracking number handy if you already have a label.</p></div><div class="button-row">${actionLink('contact', 'Contact us', 'btn outline')}${actionLink('requests', 'Service requests')}</div></div></aside>`;
 }
 function deskSteps(steps) {
-  return `<ol class="desk-steps">${steps.map(([title, details, id, label]) => `<li><h2>${esc(title)}</h2><p>${esc(details)}</p>${id ? actionLink(id, label || pageNames[id]) : ''}</li>`).join('')}</ol>`;
+  const numbered = [
+    'pickup',
+    'labels',
+    'delivery-notice',
+    'delivery-change',
+    'measurements',
+    'packing',
+    'returns',
+    'cancel-shipment',
+    'claims',
+    'how-to-ship',
+    'business',
+  ].includes(document.body.dataset.route);
+  const list = numbered ? 'ol' : 'ul';
+  return `<${list} class="desk-steps ${numbered ? 'ordered' : 'by-topic'}">${steps.map(([title, details, id, label]) => `<li><h2>${esc(title)}</h2><p>${esc(details)}</p>${id ? actionLink(id, label || menuLabels[id] || pageNames[id]) : ''}</li>`).join('')}</${list}>`;
 }
 function deliveryLookup() {
-  return `<form class="desk-lookup" data-lookup><label>Tracking number<input autocomplete="off" maxlength="55" name="tracking" required autocapitalize="characters" spellcheck="false" placeholder="F followed by 20 characters"></label><button class="btn">Track ${glyph('arrow', 18)}</button><small role="alert"></small></form>`;
+  return `<form class="desk-lookup" data-lookup><label>Tracking number<input autocomplete="off" maxlength="55" name="tracking" required autocapitalize="characters" spellcheck="false" placeholder="Tracking number"></label><button class="btn">Track ${glyph('arrow', 18)}</button><small role="alert"></small></form>`;
 }
 app.addEventListener('submit', (event) => {
   const form = event.target;
@@ -505,7 +1168,6 @@ app.addEventListener('submit', (event) => {
 function articlePage(id) {
   const p = contentPages[id],
     photos = p.photo,
-    statusGuide = id === 'status',
     tracker = ['where-package', 'status', 'proof-help', 'delivery-notice', 'claims'].includes(id);
   const section = [
     'packing',
@@ -524,19 +1186,24 @@ function articlePage(id) {
   const consult =
     p.topic && p.action !== 'requests/' + p.topic ? actionLink('requests/' + p.topic, requestPrompt[p.topic]) : '';
   app.innerHTML =
-    deskHead(p.title, p.intro, ...section, hasForm ? '' : actionLink(p.action, p.cta, 'btn')) +
+    deskHead(
+      p.title,
+      p.intro,
+      ...section,
+      hasForm ? '' : actionLink(p.action, p.cta, 'btn'),
+      hasForm ? deliveryLookup() : '',
+    ) +
     `<div class="desk-main wide-frame"><article>
-   ${hasForm ? deliveryLookup() : ''}
    ${id === 'alerts' ? '<div data-public-alerts class="live-alerts" aria-live="polite">Checking published notices…</div>' : ''}
    ${id === 'coverage' ? coverageTool() : ''}
    ${id === 'measurements' ? '<div class="measure-guide">' + measurementArt() + '</div>' : ''}
    ${id === 'address-guide' ? '<div class="address-example"><p class="scene-label">Business mailing example</p>' + addressBlock() + '<small>For correspondence only. Confirm any drop-off with the team first.</small></div>' : ''}
    ${id === 'packing' ? packingCheck() : ''}
-   <div class="${statusGuide ? 'status-guide' : ''}">${deskSteps(p.sections)}</div>
+   <div>${deskSteps(p.sections)}</div>
    <div class="button-row">${actionLink(p.action, p.cta, 'btn outline')}${consult}</div>
   </article><aside>${photos ? `<div class="desk-thumb">${editorialImage(photos, true)}</div>` : ''}
   <h2>Related tools</h2>${routeList(
-    p.related.map((k) => [k]),
+    p.related.map((k) => [k, null, null, navNotes[k]?.[0]]),
     'Related tools',
   )}
   ${!hasForm && tracker ? deliveryLookup() : ''}
@@ -580,9 +1247,9 @@ function bindPackingCheck() {
 function companyPage() {
   const c = companyInfo;
   app.innerHTML =
-    `<section class="wide-frame about-feature"><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US parcel delivery by Artisan Mart LLC</h1>
- <p>From a first label to the final handoff, Fulfillment helps people and businesses send packages within the United States.</p>
- <p>We started our delivery service on ${c.launch}. Fulfillment is our service name. Artisan Mart LLC continues to operate the business and appears on our company records.</p>
+    `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US parcel delivery by Artisan Mart LLC</h1>
+ <p>Fulfillment is the domestic parcel service of Artisan Mart LLC. We work with people and businesses across the United States.</p>
+ <p>We began delivering packages on ${c.launch}. You’ll see Fulfillment on shipping labels and Artisan Mart LLC on company records.</p>
  <div class="button-row">${actionLink('services', 'Our services', 'btn')}${actionLink('contact', 'Contact us')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
  <section class="wide-frame desk-main company-record"><article><h2>Company information</h2><dl class="company-lines"><div><dt>Operator</dt><dd>${c.name}</dd></div><div><dt>Florida filing date</dt><dd>${c.launch}</dd></div>
  <div><dt>Florida document</dt><dd><a href="${esc(c.record)}" target="_blank" rel="noopener">${c.filing} · View state record ${glyph('outside', 15)}</a></dd></div>
@@ -592,7 +1259,7 @@ function companyPage() {
 }
 function businessPage() {
   app.innerHTML =
-    `<section class="wide-frame about-feature business-feature"><div><p class="scene-label">Business shipping</p><h1 data-enter>Keep orders and labels together</h1>
+    `<section class="wide-frame about-feature business-feature" data-entrance><div><p class="scene-label">Business shipping</p><h1 data-enter>Keep orders and labels together</h1>
  <p>Use your order number as the shipment reference. Find a label again, check a handoff or follow a return from your account.</p>
  <div class="button-row">${actionLink('ship', 'Create a shipment', 'btn')}${actionLink('requests/business', 'Plan regular pickups')}</div></div><div class="about-portrait">${editorialImage('business', true)}</div></section>
  <div class="wide-frame desk-main"><article>
@@ -797,7 +1464,7 @@ function servicesPage() {
   app.innerHTML =
     deskHead(
       'Shipping services',
-      'Choose a domestic service for each package. Confirm pickup, timing and any pending charge with the team before handoff.',
+      'Pick the service that fits your schedule. Confirm timing and any pending charge before handing over a package.',
       'Business shipping',
       'business',
     ) +
@@ -847,7 +1514,7 @@ function packagingPage() {
   app.innerHTML =
     deskHead(
       'Find your packaging',
-      'Compare the outside dimensions with your packed parcel. Selecting a format opens the shipping form. To get physical supplies, check availability with the team.',
+      'Pick a size to start shipping. If you need supplies, ask our team about availability.',
       'Shipping guide',
       'guide',
     ) +
@@ -938,28 +1605,26 @@ function supportHub() {
       ],
     ],
   ];
+  const helpBox = `<form class="help-search" role="search"><label for="support-search" class="sr-only">Search for help</label><div><input required name="help" type="search" id="support-search" autocomplete="off" maxlength="130" placeholder="Search help topics"><button class="btn">Search ${glyph('search', 18)}</button></div><div id="support-matches" hidden></div></form>`;
   app.innerHTML =
-    deskHead(
-      'Help center',
-      'Find shipping instructions, check a tracking update or ask us to review a delivery.',
-      '',
-    ) +
-    `<div class="wide-frame help-desk"><form class="help-search"><label for="support-search">Search for help</label><div><input required name="help" type="search" id="support-search" maxlength="130" placeholder="Try “change delivery” or enter a tracking number"><button class="btn">Search ${glyph('search', 18)}</button></div></form>
+    deskHead('Help center', 'Find answers about shipping, delivery and your account.', '', 'support', '', helpBox) +
+    `<div class="wide-frame help-desk">
  <div class="guide-columns">${groups.map(([icon, name, links]) => `<section><h2>${glyph(icon, 24)} ${name}</h2>${routeList(links, name)}</section>`).join('')}</div>
  <section class="desk-faq"><h2>Frequently asked questions</h2>${faqMarkup(commonFaq)}</section></div>` +
     companyBand();
-  $('.help-search').onsubmit = (e) => {
-    e.preventDefault();
-    goSearch(e.target.elements.help.value);
-  };
+  bindHelpSearch();
 }
 function trackingSupport() {
   app.innerHTML =
     deskHead(
       'Tracking help',
-      'Find your Fulfillment number on the label or in the sender’s message. You can check a package here without signing in.',
+      'Find the number on your label or in the sender’s message. You can track a package without signing in.',
+      'Help center',
+      'support',
+      '',
+      deliveryLookup(),
     ) +
-    `<div class="wide-frame desk-main"><article>${deliveryLookup()}<h2>Other ways to find a package</h2>
+    `<div class="wide-frame desk-main"><article><h2>Other ways to find a package</h2>
  ${routeList([
    [
      'track',
@@ -1105,6 +1770,10 @@ function directoryMap() {
       .join('')}</div>`;
 }
 function contentRoute(page, arg) {
+  if (page === 'status') {
+    trackingGuide(arg);
+    return true;
+  }
   if (Object.hasOwn(contentPages, page)) {
     articlePage(page);
     return true;
@@ -3540,7 +4209,19 @@ async function label(id, version) {
   await refresh();
 }
 
-// The first screen remains usable without motion or an image request.
+// Real tasks from the first screen, all keyed to the same routes as the main navigation.
+function toolIcon(key) {
+  const paths = {
+    box: '<path fill="#ffdb9d" d="M6 15 26 5l21 10-20 10Z"/><path fill="#f5b760" d="M6 15v23l21 11V25Z"/><path fill="#ffda91" d="M27 25v24l20-11V15Z"/><path fill="#fff2cf" d="m14 11 20.5 10.5v9l5-2.5v-9L19 8.5Z"/><path d="m11 28 8 4m-8 1 4 2"/>',
+    calculator:
+      '<rect x="10" y="4" width="34" height="45" rx="5" fill="#b4d6fb"/><rect x="16" y="10" width="22" height="9" rx="1" fill="white"/><path d="M17 26h2m7 0h2m7 0h2m-20 8h2m7 0h2m-11 8h2m7 0h2" stroke-width="3"/><path d="M35 34h3v8h-3Z" fill="#db1a39" stroke="#db1a39"/>',
+    calendar:
+      '<rect x="5" y="10" width="44" height="37" rx="5" fill="white"/><path d="M5 20v-5q0-5 5-5h34q5 0 5 5v5Z" fill="#f06977"/><path d="M15 5v10M39 5v10"/><path stroke-width="3.3" d="m17 33 7 6 13-12"/><path d="M11 47h32"/>',
+    label:
+      '<path d="M13 22V5h28v17" fill="white"/><path d="M18 10h14"/><rect x="4" y="16" width="46" height="23" rx="5" fill="#b4d6fb"/><path d="M10 32h34"/><path d="M13 32h28v17H13z" fill="white"/><path d="M18 38v5m3-5v5m4-5v5m6-5v5m4-5v5"/><circle cx="42" cy="23" r="2.4" fill="#df203f" stroke="none"/>',
+  };
+  return `<svg class="tool-icon" aria-hidden="true" focusable="false" width="54" height="54" viewBox="0 0 54 54" fill="none" stroke="#102f55" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${paths[key] || paths.box}</svg>`;
+}
 function home() {
   const tools = [
     ['box', 'Create a shipment', 'ship'],
@@ -3550,87 +4231,133 @@ function home() {
   ];
   const resources = [
     [
-      ['box', 'Choose your packaging', 'Check box sizes and pick the packaging that fits.', 'packaging'],
-      ['van', 'Schedule a pickup', 'Confirm your service area and arrange a handoff.', 'pickup'],
-      ['undo', 'Manage returns', 'Prepare a return and follow the shipment back.', 'returns'],
-      ['help', 'Business support', 'Get help with regular shipments and account questions.', 'business'],
+      ['pin', 'Find a missing package', 'Check the last stop and get help with the next step.', 'where-package'],
+      [
+        'camera',
+        'View a delivery photo',
+        'Find the image attached to the delivery record, if available.',
+        'proof-help',
+      ],
+      ['undo', 'Make a return', 'Prepare a parcel for its trip back to the sender.', 'returns'],
+      ['bookmark', 'Keep a watchlist', 'Save tracking numbers to check on any signed-in device.', 'watchlist'],
     ],
     [
-      ['box', 'Pack your parcel', 'Protect the contents and measure the outside of the box.', 'packing'],
-      ['pin', 'Find a package', 'Read the last update and see where to get help.', 'where-package'],
-      ['camera', 'View delivery photos', 'Find proof shared with your tracking number.', 'proof-help'],
-      ['label', 'Print your label', 'Prepare a readable label and attach it to the parcel.', 'labels'],
+      ['box', 'Choose packaging', 'Match a letter, tube, pak or box to your shipment.', 'packaging'],
+      ['file', 'Review charges', 'Understand billable weight and pending prices.', 'billing'],
+      ['user', 'Save an address', 'Keep frequent destinations in your address book.', 'address-book'],
+      ['van', 'Plan regular pickups', 'Tell the team about your routes, volumes and schedule.', 'business'],
+    ],
+  ];
+  const tasks = [
+    ['pin', 'Track', 'Track your package', 'Enter your tracking number or scan a shipping label.'],
+    ['box', 'Ship', 'Send a package', 'Choose your packaging to start a shipment in the US.'],
+    ['help', 'Help', 'How can we help?', 'Find answers about shipping, pickups and delivery.'],
+  ];
+  const tips = [
+    [
+      'Choose the right box',
+      'Allow room for padding on all sides. Seal the seams so nothing shifts in transit.',
+      'packaging',
+      'Compare packaging',
+    ],
+    [
+      'Weigh and measure',
+      'Weigh the sealed parcel. Measure the longest side first, then the width and height at their widest points.',
+      'measurements',
+      'Check size and weight',
+    ],
+    [
+      'Attach your label',
+      'Remove old barcodes. Apply your label to the largest flat surface and keep it clear of corners and seams.',
+      'labels',
+      'Print a shipping label',
     ],
   ];
   app.innerHTML = `<section class="dispatch-hero">
-   <div class="dispatch-photo"><img src="assets/doorstep-handoff.jpg" srcset="assets/doorstep-handoff-sm.jpg 960w, assets/doorstep-handoff.jpg 1680w" sizes="(max-width:740px) 100vw, (max-width:1400px) 880px, 50vw" width="1680" height="946" alt="A courier hands two parcels to a customer at her door" fetchpriority="high"></div>
-   <div class="wide-frame"><div class="dispatch-copy">
-    <p class="hero-kicker" data-enter><i></i> US domestic delivery</p>
-    <h1 data-enter>Ship a package.<br>Track its journey.</h1>
-    <div class="dispatch-tools" data-enter>
-     <div class="dispatch-tabs" aria-label="Shipping tools" role="tablist">${[
-       ['pin', 'Track'],
-       ['box', 'Ship'],
-       ['help', 'Help'],
-     ]
+   <div class="dispatch-photo" data-frame="0">
+    <img src="assets/doorstep-handoff.jpg" srcset="assets/doorstep-handoff-sm.jpg 960w, assets/doorstep-handoff.jpg 1680w" sizes="(max-width:760px) 100vw, (max-width:1400px) 880px, 54vw" width="1680" height="946" alt="A courier hands two parcels to a customer at her door" fetchpriority="high">
+    ${editorialImage('order')}${editorialImage('office')}
+   </div>
+   <div class="wide-frame"><div class="dispatch-copy" data-entrance>
+     <div class="dispatch-tabs" aria-label="Shipping tools" role="tablist">${tasks.map(([icon, name], i) => `<button role="tab" type="button" id="dispatch-${i}" aria-controls="dispatch-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${glyph(icon, 20)}${name}</button>`).join('')}<span class="task-rule" aria-hidden="true"></span></div>
+     <div class="dispatch-tools">
+     ${tasks
        .map(
-         ([icon, name], i) =>
-           `<button role="tab" type="button" id="dispatch-${i}" aria-controls="dispatch-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${glyph(icon, 20)}${name}</button>`,
+         (
+           [icon, name, title, hint],
+           i,
+         ) => `<div id="dispatch-panel-${i}" role="tabpanel" aria-labelledby="dispatch-${i}" ${i ? 'hidden inert' : ''}>
+      <h1>${title}</h1><p class="dispatch-hint">${hint}</p>
+      ${
+        i === 0
+          ? `<form id="front-track" class="front-track">
+       <div class="front-input"><label for="front-code" class="sr-only">Tracking number</label><input id="front-code" name="tracking" placeholder="Tracking number" spellcheck="false" autocomplete="off" autocapitalize="characters" required maxlength="2000" aria-describedby="front-error">
+        <button type="button" id="front-camera" title="Scan a label or choose a photo" aria-label="Scan a barcode">${glyph('camera', 23)}</button></div>
+       <button class="btn" type="submit">Track ${glyph('arrow', 19)}</button></form>
+       <p class="inline-alert" id="front-error" role="alert"></p>
+       <div class="front-more"><a href="#track">Track multiple packages</a><span></span><button id="front-reference" type="button">Track by reference</button></div>`
+          : i === 1
+            ? `<form id="front-ship" class="front-track"><div class="front-input">
+       <label for="front-box" class="sr-only">Packaging type</label>
+       <select name="box" id="front-box"><option value="own">My own packaging</option>${packageTypes.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+       <button class="btn" type="submit">Start ${glyph('arrow', 19)}</button></form>
+       <div class="front-more"><a href="#quote">Calculate a rate</a><span></span><a href="#pickup">Request a pickup</a></div>`
+            : `<form id="front-help" class="front-track"><div class="front-input"><input name="help" aria-label="Search for help" placeholder="Search help topics" maxlength="120" autocomplete="off" required></div><button class="btn">Search ${glyph('search', 19)}</button></form>
+       <div class="front-more"><a href="#where-package">Find a package</a><span></span><a href="#support">Help center</a><span></span><a href="#contact">Contact us</a></div>`
+      }
+     </div>`,
        )
-       .join('')}</div>
-     <div id="dispatch-panel-0" role="tabpanel" aria-labelledby="dispatch-0">
-      <form id="front-track" class="front-track">
-       <div class="front-input"><label for="front-code" class="sr-only">Tracking number</label><input id="front-code" name="tracking" placeholder="Tracking number" spellcheck="false" autocomplete="off" autocapitalize="characters" required maxlength="650">
-        <button type="button" id="front-camera" title="Scan a barcode" aria-label="Scan a barcode">${glyph('camera', 23)}</button></div>
-       <button class="btn" type="submit">Track ${glyph('arrow', 19)}</button>
-      </form>
-      <div class="front-more"><a href="#track">Track multiple packages</a><span></span><button id="front-reference" type="button">Track by reference</button></div>
+       .join('')}
      </div>
-     <div id="dispatch-panel-1" role="tabpanel" aria-labelledby="dispatch-1" hidden>
-       <div class="front-more">${actionLink('ship', 'Create a shipment', 'btn')}${actionLink('quote', 'Get a quote')}</div>
-       <div class="front-more">${linkTo('packaging', 'Choose packaging')}${linkTo('pickup', 'Schedule a pickup')}</div>
-     </div>
-     <div id="dispatch-panel-2" role="tabpanel" aria-labelledby="dispatch-2" hidden>
-       <form id="front-help" class="front-track"><div class="front-input"><input name="help" aria-label="Search for help" placeholder="Search help topics" maxlength="120" required></div><button class="btn">Search ${glyph('search', 19)}</button></form>
-       <div class="front-more">${linkTo('where-package', 'Find a package')}${linkTo('support', 'Help center')}${linkTo('contact', 'Contact us')}</div>
-     </div>
-    </div>
    </div></div>
   </section>
-  <nav class="quick-bar wide-frame" aria-label="Popular shipping tools">${tools.map(([icon, label, id]) => `<a href="#${id}"><span class="quick-symbol">${glyph(icon, 31)}</span><span>${label}</span>${glyph('right', 17)}</a>`).join('')}</nav>
-  <section class="wide-frame home-resources">
-    <div class="resource-head"><h2>Shipping resources</h2><div role="group" class="resource-switch" aria-label="Shipping resources"><button aria-pressed="true">Business</button><button aria-pressed="false">Personal</button></div></div>
+  <nav class="quick-bar wide-frame" aria-label="Popular shipping tools">${tools.map(([icon, label, id]) => `<a href="#${id}"><span class="quick-symbol">${toolIcon(icon)}</span><span>${label}</span>${glyph('right', 17)}</a>`).join('')}</nav>
+  <section class="wide-frame home-feature">
+   <div class="home-packing-image"><img src="assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares to seal a cardboard box at home" loading="lazy"></div>
+   <div class="home-packing-copy"><h2>Get ready for pickup</h2><p>Three checks before you hand over your parcel.</p>
+    <div class="prep-list">${tips.map(([title, detail, action, cta], i) => `<details class="journey-issue" ${i ? '' : 'open'}><summary><span>${i + 1}</span>${title}${glyph('down', 19)}</summary><div><p>${detail}</p>${actionLink(action, cta)}</div></details>`).join('')}</div>
+    ${actionLink('packing', 'Open packing checklist', 'btn outline')}</div>
+  </section>
+  <section class="home-resources"><div class="wide-frame">
+    <div class="resource-head"><h2>Shipping resources</h2><div role="group" class="resource-switch" aria-label="Shipping resources"><button aria-pressed="true">Personal</button><button aria-pressed="false">Business</button></div></div>
     <div id="resource-body" class="resource-links"></div>
-  </section>
-  <section class="wide-frame packing-feature">
-    <div class="packing-photo"><img src="assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares tape to seal a cardboard box at home" loading="lazy"></div>
-    <div class="packing-info"><p class="scene-label">Before pickup</p><h2>Get your package ready</h2>
-      <ol class="packing-stages">
-       <li><a href="#packaging">Choose the right box ${glyph('right', 18)}</a><p>Leave room for cushioning on every side.</p></li>
-       <li><a href="#measurements">Weigh and measure ${glyph('right', 18)}</a><p>Use the sealed weight and the three outside dimensions.</p></li>
-       <li><a href="#labels">Attach your label ${glyph('right', 18)}</a><p>Use a flat surface and keep the barcode clear of seams.</p></li>
-      </ol>
-      ${actionLink('packing', 'View packing tips', 'btn outline')}</div>
-  </section>
-  <section class="wide-frame home-lower"><div><h2>${session ? 'Your shipments' : 'One place for every shipment'}</h2><p>Find a label, check the latest scan and save packages to your watchlist.</p>
-    ${actionLink(session ? 'shipments' : 'register', session ? 'View my shipments' : 'Create an account', 'btn')}</div>
-    <div class="home-topic-links">${[
-      ['status', 'Understand tracking updates'],
-      ['coverage', 'Check US service coverage'],
-      ['about', 'About Fulfillment'],
-      ['contact', 'Contact support'],
-    ]
-      .map(([p, l]) => actionLink(p, l))
-      .join('')}</div>
+  </div></section>
+  <section class="wide-frame home-lower">
+    <div class="home-vehicle">${deliverySketch(2)}</div>
+    <div><h2>${session ? 'Manage your shipments' : 'Keep track of every shipment'}</h2><p>${session ? 'Open a label, follow a pickup or check the latest scan from your dashboard.' : 'Create an account to save addresses, print labels and follow deliveries across your devices.'}</p>
+    <div class="button-row">${actionLink(session ? 'shipments' : 'register', session ? 'My shipments' : 'Create an account', 'btn')}${actionLink('status', 'Explore tracking statuses')}</div></div>
   </section>`;
-  const tabs = all('.dispatch-tabs button');
-  function choose(i) {
+  const tabs = all('.dispatch-tabs button'),
+    rule = $('.task-rule'),
+    frame = $('.dispatch-photo');
+  let selectedIndex = 0;
+  function placeRule(animate = false) {
+    const b = tabs[selectedIndex],
+      end = { x: b.offsetLeft, scaleX: b.offsetWidth };
+    if (!b.isConnected) return;
+    if (!motionEngine) {
+      rule.style.transform = 'translateX(' + end.x + 'px) scaleX(' + end.scaleX + ')';
+      return;
+    }
+    if (animate && canMove())
+      motionEngine.to(rule, { ...end, ease: 'power3.out', duration: 0.25, overwrite: true });
+    else motionEngine.set(rule, { ...end, overwrite: true });
+  }
+  function choose(i, animate = true) {
+    if (i === selectedIndex) return;
+    selectedIndex = i;
     tabs.forEach((b, j) => {
       b.setAttribute('aria-selected', String(i === j));
       b.tabIndex = i === j ? 0 : -1;
-      $('#dispatch-panel-' + j).hidden = i !== j;
+      const panel = $('#dispatch-panel-' + j);
+      panel.hidden = i !== j;
+      panel.inert = i !== j;
     });
-    revealPanel($('#dispatch-panel-' + i));
+    frame.dataset.frame = String(i);
+    frame.classList.toggle('snap-mode', !canMove());
+    [...frame.children].forEach((el, j) => el.setAttribute('aria-hidden', String(j !== i)));
+    placeRule(animate);
+    if (animate) revealPanel($('#dispatch-panel-' + i));
   }
   tabs.forEach((b, i) => {
     b.onclick = () => choose(i);
@@ -3638,25 +4365,62 @@ function home() {
       const dest = { ArrowRight: (i + 1) % 3, ArrowLeft: (i + 2) % 3, Home: 0, End: 2 }[e.key];
       if (dest != null) {
         e.preventDefault();
-        choose(dest);
+        choose(dest, false);
         tabs[dest].focus();
       }
     };
   });
+  [...frame.children].forEach((el, j) => el.setAttribute('aria-hidden', String(j !== 0)));
+  const resize = new ResizeObserver(() => placeRule());
+  tabs.forEach((tab) => resize.observe(tab));
+  resize.observe($('.dispatch-tabs'));
+  routeCleanup = () => {
+    resize.disconnect();
+    motionEngine?.killTweensOf(rule);
+  };
+  placeRule();
+  const code = $('#front-code'),
+    err = $('#front-error');
+  code.oninput = () => {
+    err.textContent = '';
+    code.removeAttribute('aria-invalid');
+  };
+  code.onpaste = (e) => {
+    const raw = e.clipboardData?.getData('text') || '';
+    if (!/[\r\n]/.test(raw)) return;
+    const codes = parseTracking(raw);
+    if (codes.length > 1 && codes.every(trackingID)) {
+      e.preventDefault();
+      code.setRangeText(codes.join(', '), code.selectionStart, code.selectionEnd, 'end');
+      code.oninput();
+    }
+  };
   $('#front-track').onsubmit = (e) => {
     e.preventDefault();
-    const v = normalizeTracking(e.target.elements.tracking.value);
-    if (!v) return;
-    location.hash = 'track/' + encodeURIComponent(v);
+    const codes = parseTracking(code.value);
+    if (!codes.length || codes.length > 25 || !codes.every(trackingID)) {
+      err.textContent =
+        codes.length > 25
+          ? 'Enter up to 25 numbers at once.'
+          : 'Check your number. It starts with F, followed by 20 digits or letters A–F.';
+      code.setAttribute('aria-invalid', 'true');
+      code.focus();
+      return;
+    }
+    location.hash = 'track/' + encodeURIComponent([...new Set(codes)].join(','));
   };
   $('#front-help').onsubmit = (e) => {
     e.preventDefault();
     goSearch(e.target.elements.help.value);
   };
+  $('#front-ship').onsubmit = (e) => {
+    e.preventDefault();
+    location.hash = 'ship/' + e.target.elements.box.value;
+  };
   $('#front-reference').onclick = referenceModal;
   $('#front-camera').onclick = () => {
-    location.hash = 'track';
     openCameraOnTrack = true;
+    location.hash = 'track';
   };
   const controls = all('.resource-switch button');
   const showGroup = (index, animate = true) => {
@@ -3664,32 +4428,20 @@ function home() {
     $('#resource-body').innerHTML = resources[index]
       .map(
         ([icon, title, copy, key]) =>
-          `<a href="#${key}">${glyph(icon, 27)}<h3>${title} ${glyph('arrow', 17)}</h3><p>${copy}</p></a>`,
+          `<a href="#${key}">${glyph(icon, 26)}<div><h3>${title} ${glyph('right', 17)}</h3><p>${copy}</p></div></a>`,
       )
       .join('');
     if (animate) revealPanel($('#resource-body'));
   };
-  controls.forEach((b, i) => (b.onclick = () => showGroup(i)));
+  controls.forEach(
+    (b, i) =>
+      (b.onclick = () => {
+        if (b.getAttribute('aria-pressed') !== 'true') showGroup(i);
+      }),
+  );
   showGroup(0, false);
 }
 let openCameraOnTrack = false;
-function renderFooter() {
-  const groups = [
-    ['Support', ['support', 'tracking-support', 'where-package', 'guide', 'alerts', 'preferences']],
-    ['Fulfillment', ['about', 'services', 'business', 'coverage', 'packaging', 'sitemap']],
-    ['Shipping tools', ['ship', 'quote', 'pickup', 'shipments', 'returns', 'cancel-shipment']],
-    ['Connect with us', ['contact', 'email', 'account-help', 'account', 'requests', 'operations', 'settings']],
-  ];
-  const footer = document.querySelector('.foot');
-  footer.innerHTML = `<div class="wide-frame">
-  <div class="foot-start"><a href="#home" aria-label="Fulfillment home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a><a href="#support">${glyph('help', 19)} Help and support</a></div>
-  <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
-  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><div><a href="tel:${companyInfo.tel}">${glyph('phone', 17)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 18)} Email support</a></div></div>
-  <div class="legal-row"><span>© ${new Date().getFullYear()} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#guide">Shipping information</a></nav></div>
-  <p class="independent">US domestic service only. Contact us before sending items to our office.</p>
- </div>`;
-  updateSiteLinks();
-}
 
 function referenceModal() {
   if (!session) {
@@ -3848,7 +4600,7 @@ function liveSearch(overlay) {
     list.innerHTML = trackingID(code)
       ? `<a href="#track/${code}">${glyph('pin', 18)} Track ${esc(code)}</a>`
       : hits.length
-        ? hits.map(([k, v]) => linkTo(k, v)).join('')
+        ? hits.map(([k, v]) => `<a href="#${esc(k)}"><span>${esc(v)}</span>${glyph('right', 16)}</a>`).join('')
         : '<p>No matching topics. Try a tracking number or <a href="#support">visit help and support</a>.</p>';
     if (q && session && !trackingID(code))
       list.innerHTML += actionLink(
@@ -3872,6 +4624,60 @@ function liveSearch(overlay) {
     goSearch(input.value);
   };
 }
+function bindHelpSearch() {
+  const form = $('.help-search'),
+    input = form.elements.help,
+    panel = $('#support-matches');
+  panel.setAttribute('aria-label', 'Suggested help topics');
+  panel.setAttribute('role', 'region');
+  input.setAttribute('aria-controls', panel.id);
+  input.setAttribute('enterkeyhint', 'search');
+  const hide = () => {
+    panel.hidden = true;
+    panel.replaceChildren();
+  };
+  const draw = () => {
+    const q = input.value.trim(),
+      code = normalizeTracking(q);
+    if (q.length < 2) {
+      hide();
+      return;
+    }
+    const entries = trackingID(code) ? [['track/' + code, 'Track ' + code]] : rankedPages(q, 5);
+    panel.innerHTML = entries.length
+      ? entries
+          .map(
+            ([k, v]) =>
+              `<a href="#${esc(k)}">${glyph(navNotes[k]?.[0] || 'search', 17)}<span>${esc(v)}</span>${glyph('right', 16)}</a>`,
+          )
+          .join('')
+      : '<p>No matching topics. Try a shorter phrase.</p>';
+    panel.hidden = false;
+  };
+  input.oninput = draw;
+  input.onfocus = draw;
+  form.onfocusout = (e) => {
+    if (!form.contains(e.relatedTarget)) hide();
+  };
+  form.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      input.focus();
+      hide();
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    if (panel.hidden) draw();
+    const links = [...panel.querySelectorAll('a')];
+    if (!links.length) return;
+    e.preventDefault();
+    const i = links.indexOf(e.target);
+    (e.key === 'ArrowUp' ? (i === -1 ? links.at(-1) : links[i - 1] || input) : links[i + 1] || input).focus();
+  };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    goSearch(input.value);
+  };
+}
 function searchPage(query) {
   const q = decodeURIComponent(query || '')
     .trim()
@@ -3882,7 +4688,13 @@ function searchPage(query) {
   }
   const matches = rankedPages(q, 30);
   app.innerHTML =
-    editorialHero('Search Fulfillment', q ? 'Results for “' + esc(q) + '”' : 'Find shipping tools and answers.') +
+    deskHead(
+      'Search Fulfillment',
+      q
+        ? matches.length + ' ' + (matches.length === 1 ? 'result' : 'results') + ' for “' + q + '”'
+        : 'Find shipping tools and answers.',
+      '',
+    ) +
     `<section class="editorial-section content-width"><form id="results-search" class="search-line"><input aria-label="Search website" name="q" required maxlength="150" value="${esc(q)}"><button class="btn">Search ${glyph('search', 18)}</button></form>
     ${session && q ? actionLink((isAdmin() ? 'operations' : 'shipments') + '/' + encodeURIComponent(q.slice(0, 100)), isAdmin() ? 'Search carrier shipments' : 'Search my shipments') : ''}
     <div class="search-results">${matches.length ? matches.map(([k, v]) => `<a href="#${k}"><h2>${esc(v)} ${glyph('right', 16)}</h2>${contentPages[k]?.intro ? '<span>' + esc(contentPages[k].intro) + '</span>' : ''}</a>`).join('') : '<p>No matching topics. Try tracking, shipping, labels or <a href="#support">visit the Help Center</a>.</p>'}</div></section>`;
@@ -3905,13 +4717,75 @@ function shipmentRow(s, ops) {
   <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label voided' : s.last_location || 'Awaiting pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
   <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? (s.status === 'cancelled' ? 'View history' : 'Update status') : 'Track package', 'btn outline small-btn')}</div>
   <nav class="row-links" aria-label="Shipment actions">
+   <button class="plain quick-history" type="button" aria-expanded="false" aria-controls="latest-${esc(id)}" data-query-history="${esc(id)}">${glyph('history', 16)} Recent activity ${glyph('down', 15)}</button>
    <a href="#shipment/${id}">View details</a>
    ${ops ? `<a href="#track/${code}">Customer tracking</a>` : ''}
    <a href="#label/${id}">${s.status === 'label_created' ? 'Print label' : 'View label'}</a>
    ${s.status === 'delivered' ? `<a href="#proof/${code}">Delivery proof</a>` : ''}
    ${ops && !s.is_test && /^\d{2}-\d{5}-\d{5}$/.test(s.sender.reference || '') ? `<a href="#ebay/${code}">eBay tracking</a>` : ''}
    ${!ops && s.status === 'label_created' ? `<button type="button" class="plain" data-cancel="${id}">Cancel shipment</button>` : ''}
-  </nav></article>`;
+  </nav><section id="latest-${esc(id)}" class="row-peek" aria-label="Recent activity" hidden></section></article>`;
+}
+// On-demand history uses the same owner/admin RPC as the full shipment page.
+function bindRowHistory(list, rows, activeId) {
+  const buttons = list.querySelectorAll('[data-query-history]');
+  for (const b of buttons) {
+    const id = b.dataset.queryHistory;
+    const slot = b.closest('.parcel-row').querySelector('.row-peek');
+    const shipment = rows.find((row) => row.id === id);
+    let order = 0;
+    const load = async () => {
+      if (!shipment || !slot.isConnected) return;
+      const current = ++order;
+      slot.setAttribute('aria-busy', 'true');
+      slot.innerHTML = '<p role="status">Checking the shipment history…</p>';
+      try {
+        const data = await rpc('shipment', { p_id: id });
+        if (!slot.isConnected || current !== order) return;
+        if (data?.id !== id || data.tracking_number !== shipment.tracking_number || !Array.isArray(data.history))
+          throw Error();
+        const recent = data.history.slice(-3);
+        slot.innerHTML = `<div class="peek-title"><strong>Latest activity</strong><span>US Eastern Time</span></div>
+       ${recent.length ? eventHistory({ history: recent }) : '<p>No updates recorded.</p>'}
+       ${actionLink('track/' + shipment.tracking_number, 'Full tracking history')}`;
+        revealPanel(slot.querySelector('.event-log'));
+      } catch {
+        if (!slot.isConnected || current !== order) return;
+        slot.innerHTML =
+          '<p role="alert">Could not read the latest activity. <button type="button" class="plain">Try again</button></p>';
+        slot.querySelector('button').onclick = load;
+      } finally {
+        if (current === order) slot.removeAttribute('aria-busy');
+      }
+    };
+    const setOpen = (open, now = false) => {
+      b.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        order++;
+        slot.removeAttribute('aria-busy');
+      }
+      if (now) {
+        slot.hidden = !open;
+        if (open) load();
+        return;
+      }
+      if (open) {
+        slot.innerHTML = '<p role="status">Checking the shipment history…</p>';
+      }
+      smoothDisclosure(slot, open, () => {
+        if (open) load();
+        else slot.replaceChildren();
+      });
+    };
+    b.onclick = () => {
+      const show = b.getAttribute('aria-expanded') !== 'true';
+      if (show)
+        for (const other of buttons)
+          if (other !== b && other.getAttribute('aria-expanded') === 'true') other.click();
+      setOpen(show);
+    };
+    if (activeId === id) setOpen(true, true);
+  }
 }
 function cancelParcel(id, success) {
   const layer = modal(
@@ -3962,18 +4836,18 @@ async function shipments(version, ops = false, rawQuery = '') {
     'cancelled',
   ];
   app.innerHTML = `<section class="workspace wide-frame">
-  <div class="workspace-title"><div><p class="scene-label">${ops ? 'Carrier operations' : 'Your account'}</p><h1>${ops ? 'Manage tracking' : 'My shipments'}</h1></div>
+  <div class="workspace-title" data-entrance><div><p class="scene-label">${ops ? 'Carrier operations' : 'Your account'}</p><h1>${ops ? 'Manage tracking' : 'My shipments'}</h1></div>
    <div class="button-row">${ops ? '<a href="#ebay" class="quiet-link">eBay connection</a>' : ''}<a href="#ship" class="btn">${glyph('add', 18)} Create shipment</a></div></div>
   ${ops ? `<nav class="workspace-modes" aria-label="Shipment lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live shipments</a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial shipments</a></nav>` : ''}
   <nav class="case-tools" aria-label="Related services">${ops ? actionLink(threadRoute(true, trial), 'Support inbox') + actionLink('service-notices', 'Service notices') + actionLink('settings', 'Booking settings') : actionLink('requests', 'My requests') + actionLink('requests/pickup', 'Request a pickup') + actionLink('address-book', 'Address book')}</nav>
   ${trial ? '<div class="trial-ribbon">Private trial · Test shipments have no charge, public tracking or marketplace updates.</div>' : ''}
-  <div class="status-strip" role="group" aria-label="Filter by status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${v}</span><strong>–</strong></button>`).join('')}</div>
+  <div class="status-strip" role="group" aria-label="Filter by status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
   <form id="shipment-search" class="workspace-search">
    <label>Search shipments<span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
    <label>Status<select name="state"><option value="">All statuses</option>${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the way' : esc(status(k))}</option>`).join('')}</select></label>
    <button type="submit" class="btn outline">Search</button>
   </form>
-  <div class="list-controls"><div id="list-summary" role="status">Loading shipments…</div><button class="plain" id="refresh-list">Refresh</button></div>
+  <div class="list-controls"><div id="list-summary" role="status">Loading shipments…</div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
   <div id="shipment-list" aria-busy="true"></div>
   <div id="list-pagination" class="button-row" hidden><button class="btn outline" id="list-prev" disabled>Previous</button><button class="btn outline" id="list-next" disabled>Next</button></div>
  </section>`;
@@ -4031,22 +4905,26 @@ async function shipments(version, ops = false, rawQuery = '') {
         (data.total ? `${offset + 1}–${Math.min(data.total, offset + 25)} of ${data.total}` : '0 shipments') +
         ' · Checked ' +
         stamp;
+      const reset = $('#reset-shipment-list');
+      reset.hidden = !query && !state;
       const key = JSON.stringify([rows, !!query || !!state]);
+      const previous = list.querySelector('[data-query-history][aria-expanded="true"]')?.dataset.queryHistory;
+      const focusId = document.activeElement?.dataset?.queryHistory;
       if (last !== key) {
         last = key;
         list.innerHTML = rows.length
           ? rows.map((s) => shipmentRow(s, ops)).join('')
           : `<div class="empty-pool">${glyph('box', 38)}<h2>${query || state ? 'No matching shipments' : 'No shipments yet'}</h2>${query || state ? '<button type="button" class="text-action" id="clear-results">Clear search and filters</button>' : trial && ops ? '<p>A booking from the trial account will appear here.</p>' : actionLink('ship', 'Create a shipment')}</div>`;
+        bindRowHistory(list, rows, previous);
+        if (focusId)
+          Array.from(list.querySelectorAll('[data-query-history]'))
+            .find((b) => b.dataset.queryHistory === focusId)
+            ?.focus({ preventScroll: true });
         list
           .querySelectorAll('[data-cancel]')
           .forEach((b) => (b.onclick = () => cancelParcel(b.dataset.cancel, () => refresh(true))));
         const clear = $('#clear-results');
-        if (clear)
-          clear.onclick = () => {
-            f.elements.query.value = '';
-            f.elements.state.value = '';
-            apply();
-          };
+        if (clear) clear.onclick = resetSearch;
         revealPanel(list);
       }
       pager.hidden = data.total <= 25;
@@ -4065,6 +4943,13 @@ async function shipments(version, ops = false, rawQuery = '') {
       }
     }
   }
+  function resetSearch() {
+    f.elements.query.value = '';
+    f.elements.state.value = '';
+    f.elements.query.focus({ preventScroll: true });
+    apply();
+  }
+  $('#reset-shipment-list').onclick = resetSearch;
   function apply() {
     clearTimeout(timer);
     offset = 0;
@@ -4094,7 +4979,10 @@ async function shipments(version, ops = false, rawQuery = '') {
     offset += 25;
     refresh(true);
   };
-  $('#refresh-list').onclick = () => refresh(true);
+  $('#refresh-list').onclick = () => {
+    last = '';
+    refresh(true);
+  };
   routeCleanup = () => {
     clearTimeout(timer);
     clearTimeout(signalTimer);
@@ -4298,7 +5186,7 @@ async function shipmentDetail(id, version) {
       const back = isAdmin() && !owner ? 'operations' + (s.is_test ? '/trial' : '') : 'shipments';
       app.innerHTML = `<div class="wide-frame workspace details-main">
      <nav class="section-back"><a href="#${back}">← ${back === 'shipments' ? 'My shipments' : 'Manage tracking'}</a><a href="#ship">Create another shipment</a></nav>
-     <div class="workspace-title"><div><p class="scene-label">Fulfillment ${esc(status(s.service_code))}</p><h1>Shipment details</h1></div>${badgeFor(s.status)}</div>
+     <div class="workspace-title" data-entrance><div><p class="scene-label">Fulfillment ${esc(status(s.service_code))}</p><h1>Shipment details</h1></div>${badgeFor(s.status)}</div>
      <section class="tracking-header">
       ${testBadge(s)}<p>Tracking number</p>
       <div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
@@ -4759,7 +5647,7 @@ function accountPanel(user, admin, trial, pending) {
   const menu = admin
     ? [
         ['operations', 'van', 'Manage tracking', 'Find a parcel, record a scan or correct a delivery.'],
-        ['operations/trial', 'history', 'Trial shipments', 'Practice the full workflow in a private list.'],
+        ['operations/trial', 'history', 'Trial shipments', 'Review private test labels and updates.'],
         ['settings', 'edit', 'Carrier settings', 'Review domestic booking options.'],
       ]
     : [
@@ -4781,7 +5669,7 @@ function accountPanel(user, admin, trial, pending) {
   const shortcut = ([path, icon, label, subtitle]) =>
     `<a class="profile-action" href="#${path}">${glyph(icon, 24)}<span><strong>${esc(label)}</strong><small>${esc(subtitle)}</small></span>${glyph('right', 18)}</a>`;
   return `<section class="workspace wide-frame profile-page">
-  <div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier operations' : 'Fulfillment'}</p><h1>Your account</h1></div>
+  <div class="workspace-title" data-entrance><div><p class="scene-label">${admin ? 'Carrier operations' : 'Fulfillment'}</p><h1>Your account</h1></div>
   <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage tracking' : 'Create shipment'}</a></div>
   ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
   ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
@@ -5116,6 +6004,7 @@ function startWatchlist(version, watchOnly, codes = []) {
   function saved(key) {
     // Keep tab counters and focus stable while the status preview refreshes.
     if (!valid()) return;
+    const changed = active !== key;
     active = key;
     const list = active === 'watch',
       oldFocus = document.activeElement;
@@ -5167,6 +6056,7 @@ function startWatchlist(version, watchOnly, codes = []) {
         : null;
       host.innerHTML = html;
       host._savedView = html;
+      if (changed) revealPanel(host);
       if (!owner)
         host.querySelector('a')?.addEventListener('click', () => {
           nextAfterLogin = list ? '#watchlist' : '#track';
@@ -5326,7 +6216,8 @@ function trackingCard(s) {
   <div role="status" class="bookmark-feedback" data-bookmark-note="${esc(code)}"></div>
   <div class="tracking-main">
    <div><p class="scene-label">Fulfillment ${esc(status(s.service))}</p><h2 class="state-${esc(s.status)}">${esc(status(s.status))}</h2>
-    <p>${esc(s.status === 'label_created' ? 'Shipment details received. Awaiting carrier pickup.' : last?.note || 'Waiting for a carrier update.')}</p></div>
+    <p>${esc(s.status === 'label_created' ? 'Shipment details received. Awaiting carrier pickup.' : last?.note || 'Waiting for a carrier update.')}</p>
+    <a class="status-explanation" href="#status/${esc(s.status)}">What does this status mean?</a></div>
    <div class="track-date"><span>${delivered ? 'Delivery recorded' : 'Last update'}</span><strong>${esc(date(last?.occurred_at || s.created_at))}</strong></div>
   </div>
   ${workflowSteps(s.status)}
@@ -5354,11 +6245,10 @@ function parseTracking(value) {
 async function track(code, version, watchOnly = false) {
   const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
   const showResult = watchOnly || (codes.length > 0 && codes.length <= 25 && codes.every(trackingID));
-  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>${watchOnly ? 'Your packages' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package') + '</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
+  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}">${showResult ? `<div class="track-heading"><h1>${watchOnly ? 'Your packages' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package') + '</button>' : ''}</div>` : trackingIntro(codes.join('\n'))}<div class="tracking-body">${showResult ? `<div class="tracking-box" id="entry-box" hidden><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div>` : ''}<div id="message" role="status"></div>
  ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
- <section class="package-shelf" aria-label="Saved packages"><div class="shelf-bar"><div class="package-tabs" role="group" aria-label="Saved tracking"><button type="button" id="recent-tab">${glyph('history', 19)}Recently tracked<span aria-hidden="true"></span></button><button type="button" id="watch-tab">${glyph('bookmark', 18)}Watchlist<span aria-hidden="true"></span></button></div><div id="shelf-commands"></div></div><div id="tracking-saved"></div></section></div></section>`;
-  $('#tracking-form textarea').id = 'tracking-input';
+ <section class="package-shelf" aria-label="Saved packages"><div class="shelf-bar"><div class="package-tabs" role="group" aria-label="Saved tracking"><button type="button" id="recent-tab">${glyph('history', 19)}Recently tracked<span aria-hidden="true"></span></button><button type="button" id="watch-tab">${glyph('bookmark', 18)}Watchlist<span aria-hidden="true"></span></button></div><div id="shelf-commands"></div></div><div id="tracking-saved"></div></section>${!showResult ? trackingShortcuts() : ''}</div></section>`;
   bindTrack();
   const entry = $('#show-entry'),
     box = $('#entry-box'),
@@ -5629,6 +6519,7 @@ function scanEditor(s) {
   <label class="check-line"><input name="time_now" type="checkbox" checked>Record the current time (US Eastern)</label>
   <label id="scan-time-wrap" hidden>Actual event time (US Eastern)<input name="occurred_at" type="datetime-local" value="${easternInput()}"></label>
   <label>Customer-visible update<textarea name="note" rows="3" minlength="3" maxlength="500" required placeholder="Describe what happened. Leave out names and private details."></textarea></label>
+  <aside id="scan-draft" class="scan-draft" aria-label="Customer view before saving" hidden><span>Customer preview · Unsaved</span><h3></h3><div></div><p></p></aside>
   <div id="handoff" hidden>${methodSelect()}${proofPicker(s.is_test)}</div>
   <label class="check-line"><input name="accurate" type="checkbox" required>${s.is_test ? 'Record only on this private trial shipment.' : 'I confirm the event took place at the stated location and time.'}</label>
   <button class="btn" type="submit">Save update</button>
@@ -5642,8 +6533,20 @@ function bindScanForm(s, afterSave, setSaving) {
     picker = bindProofPicker(f),
     rid = crypto.randomUUID(),
     photoId = crypto.randomUUID();
+  const draft = f.querySelector('#scan-draft');
+  const updatePreview = () => {
+    if (!draft) return;
+    const content = fields.note.value.trim();
+    draft.hidden = !content;
+    if (draft.hidden) return;
+    draft.querySelector('h3').textContent = status(fields.status.value);
+    draft.querySelector('div').textContent = fields.location.value.trim();
+    draft.querySelector('p').textContent = content;
+  };
+  f.addEventListener('input', updatePreview);
   const place = (v) => {
     fields.location.value = cityLabel(v);
+    fields.location.dispatchEvent(new Event('input', { bubbles: true }));
     fields.location.focus();
   };
   f.querySelector('[data-origin]').onclick = () => place(s.sender);
@@ -5655,6 +6558,7 @@ function bindScanForm(s, afterSave, setSaving) {
     fields.delivery_method.disabled = !delivery;
     fields.accurate.checked = false;
     save.textContent = 'Save ' + status(fields.status.value);
+    updatePreview();
     if (delivery) revealPanel($('#handoff'));
   };
   fields.status.onchange();
@@ -5757,7 +6661,7 @@ async function scan(id, version, demo = false) {
         next = (eventTransitions[s.status] || []).length;
       app.innerHTML = `<section class="wide-frame workspace scan-work">
       <nav class="section-back"><a href="#operations${s.is_test ? '/trial' : ''}">← Manage tracking</a><a href="#shipment/${s.id}">Shipment details</a><a href="#track/${s.tracking_number}">Customer tracking ${glyph('arrow', 15)}</a></nav>
-      <div class="workspace-title"><div><h1>Update status</h1><div class="number-line"><span class="number">${esc(s.tracking_number)}</span>${copyButton(s.tracking_number)} ${testBadge(s)}</div></div>${badgeFor(s.status)}</div>
+      <div class="workspace-title" data-entrance><div><h1>Update status</h1><div class="number-line"><span class="number">${esc(s.tracking_number)}</span>${copyButton(s.tracking_number)} ${testBadge(s)}</div></div>${badgeFor(s.status)}</div>
       ${note ? `<p role="status" class="workflow-success">${esc(note)}</p>` : ''}
       <div role="alert" id="changed-elsewhere" class="trial-ribbon" hidden>Shipment updated elsewhere. <button type="button" class="plain">Reload activity</button></div>
       <div class="route-overview">
@@ -5845,7 +6749,7 @@ function followDashboard(version, admin) {
     ['exception', 'Exceptions', main + '/status~exception'],
     ['requests', admin ? 'Needs reply' : 'Active requests', admin ? 'request-inbox/pending' : 'requests/active'],
   ];
-  root.innerHTML = `<nav aria-label="${admin ? 'Live operations' : 'Shipment activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
+  root.innerHTML = `<nav aria-label="${admin ? 'Live operations' : 'Shipment activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${glyph({ ready: 'label', moving: 'van', delivered: 'check', exception: 'stop', requests: 'mail' }[id], 19)}${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
   const statusLine = root.querySelector('p');
   let pending = false,
     queued = false,
@@ -5863,8 +6767,14 @@ function followDashboard(version, admin) {
       if (!root.isConnected || version !== routeVersion) return;
       if (!data || data.scope !== (admin ? 'operations' : trialMode ? 'trial' : 'owner')) throw Error();
       if (last !== JSON.stringify(data)) {
-        for (const [id] of counters)
-          root.querySelector(`[data-count="${id}"]`).textContent = Number(data[id]).toLocaleString('en-US');
+        for (const [id] of counters) {
+          const field = root.querySelector(`[data-count="${id}"]`),
+            value = Number(data[id]).toLocaleString('en-US');
+          if (field.textContent !== value) {
+            field.textContent = value;
+            if (last) revealPanel(field);
+          }
+        }
         last = JSON.stringify(data);
       }
       statusLine.textContent =
@@ -5901,6 +6811,133 @@ function followDashboard(version, admin) {
   refresh();
 }
 
+// A schematic shared by the quote, measurement guide and booking form.
+// The business dimensions and rate calculation always come from the original inputs.
+const parcelAxes = ['length', 'width', 'height'];
+function diagramValues(values, metric = false) {
+  const supplied = values.map((x) => {
+    const n = Number(x);
+    return n > 0 && Number.isFinite(n) ? n : 0;
+  });
+  const example = [16, 11, 9],
+    unit = metric ? 'cm' : 'in';
+  const max = Math.max(...supplied) || 16;
+  const ratios = supplied.map((v, i) => (v ? v / max : example[i] / 16));
+  // Retain a legible face on flat or narrow packages, even when a value is missing.
+  const scale = Math.min(1, 229 / (108 * (ratios[0] + ratios[1]) + 76));
+  const edges = { l: (38 + 108 * ratios[0]) * scale, w: (38 + 108 * ratios[1]) * scale, h: 29 + 71 * ratios[2] };
+  const labels = supplied.map((v, i) => {
+    const name = parcelAxes[i];
+    const value = +v.toFixed(3);
+    if (i !== 2 && edges.l + edges.w < 133 && String(value).length > 3)
+      return name[0].toUpperCase() + name.slice(1);
+    return value > 0 && value <= 9999
+      ? name[0].toUpperCase() + ' ' + value + ' ' + unit
+      : name[0].toUpperCase() + name.slice(1);
+  });
+  return { edges, labels };
+}
+function parcelGeometry({ l, w, h }) {
+  // Project the three axes from the nearest bottom corner.
+  const x = 197 + (l - w) / 2,
+    y = 122 + (h + (l + w) * 0.35) / 2;
+  const pt = (a, b, c) => [+(x - a * l + b * w).toFixed(2), +(y - 0.35 * (a * l + b * w) - c * h).toFixed(2)];
+  const quad = (p, ...points) => [p, ...points].join(' ');
+  const face = (p, r, s, z) => quad(pt(p, 0, z), pt(r, 0, z), pt(r, 0, s), pt(p, 0, s));
+  const left = face(0, 1, 1, 0),
+    right = quad(pt(0, 0, 0), pt(0, 1, 0), pt(0, 1, 1), pt(0, 0, 1));
+  const lid = (start, end) => quad(pt(0, start, 1), pt(1, start, 1), pt(1, end, 1), pt(0, end, 1));
+  const mark = (a, b, start, end) => quad(pt(0, a, start), pt(0, b, start), pt(0, b, end), pt(0, a, end));
+  return {
+    parts: [
+      quad(pt(0, 0, 0), pt(1, 0, 0), pt(1, 1, 0), pt(0, 1, 0)),
+      left,
+      right,
+      lid(0, 1),
+      lid(0.41, 0.59),
+      mark(0.41, 0.59, 1, 0.73),
+      face(0.47, 0.86, 0.67, 0.21),
+      ...[0.32, 0.41, 0.5].map((v, i) => face(i === 2 ? 0.66 : 0.55, 0.79, v + 0.035, v)),
+    ],
+    dims: [
+      [x - l, y - 0.35 * l + 13, x, y + 13, x - l / 2 - 9, y - 0.175 * l + 32, -0.35],
+      [x, y + 13, x + w, y - 0.35 * w + 13, x + w / 2 + 9, y - 0.175 * w + 32, 0.35],
+      [x + w + 14, y - 0.35 * w - h, x + w + 14, y - 0.35 * w, x + w + 36, y - 0.35 * w - h / 2, 0],
+    ],
+  };
+}
+function measurementArt() {
+  const { labels, edges } = diagramValues([0, 0, 0]);
+  const { parts, dims } = parcelGeometry(edges);
+  return `<svg class="parcel-sketch" viewBox="0 0 394 266" aria-label="Package length, width and height diagram" role="img" focusable="false">
+ <g stroke-width="2" stroke-linejoin="round" stroke="#15365d">${parts.map((p, i) => `<polygon points="${p}" ${i === 0 ? 'transform="translate(4,5)"' : ''} fill="${['#cdddf0', '#f7cc86', '#d8a562', '#ffe3ad', '#fff5d7', '#f5e5c2', '#fff'][i] || '#26476e'}" ${[0, 4, 5, 7, 8, 9].includes(i) ? 'stroke="none"' : ''}/>`).join('')}</g>
+ ${dims
+   .map(
+     ([u, v, r, s, tx, ty, angle], i) => `<g data-edge="${parcelAxes[i]}">
+    <path d="${guideTicks(u, v, r, s, i)}" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <text transform="translate(${tx},${ty}) rotate(${i === 2 ? -90 : angle < 0 ? 19.29 : -19.29})" fill="currentColor" text-anchor="middle" dy=".32em">${labels[i]}</text>
+ </g>`,
+   )
+   .join('')}</svg>`;
+}
+function guideTicks(x, y, u, v, i) {
+  const tick = (a, b) => (i === 2 ? `M${a - 4} ${b}h8` : `M${a} ${b - 4}v8`);
+  return `M${x} ${y}L${u} ${v}${tick(x, y)}${tick(u, v)}`;
+}
+const parcelDrawings = new WeakMap();
+function showMeasurement(form, container, metric) {
+  const svg = container?.querySelector('.parcel-sketch');
+  if (!svg) return;
+  let state = parcelDrawings.get(svg);
+  if (!state) {
+    state = {
+      shape: diagramValues([0, 0, 0]).edges,
+      parts: [...svg.querySelectorAll('polygon')],
+      axes: [...svg.querySelectorAll('[data-edge]')],
+    };
+    parcelDrawings.set(svg, state);
+  }
+  const { edges, labels } = diagramValues(
+    parcelAxes.map((k) => form.elements.namedItem(k)?.value),
+    metric,
+  );
+  state.axes.forEach((g, i) => {
+    g.classList.toggle(
+      'highlight',
+      form.contains(document.activeElement) && document.activeElement.name === parcelAxes[i],
+    );
+    if (g.lastElementChild.textContent !== labels[i]) g.lastElementChild.textContent = labels[i];
+  });
+  const key = JSON.stringify(edges);
+  if (key === state.key) return;
+  const animate = !!state.key && canMove();
+  state.key = key;
+  const draw = () => {
+    const { parts, dims } = parcelGeometry(state.shape);
+    state.parts.forEach((polygon, i) => polygon.setAttribute('points', parts[i]));
+    state.axes.forEach((g, i) => {
+      const [x, y, u, v, tx, ty] = dims[i];
+      g.firstElementChild.setAttribute('d', guideTicks(x, y, u, v, i));
+      g.lastElementChild.setAttribute('transform', `translate(${tx},${ty}) rotate(${[19.29, -19.29, -90][i]})`);
+    });
+  };
+  state.tween?.kill();
+  if (animate)
+    state.tween = motionEngine.to(state.shape, { ...edges, duration: 0.24, onUpdate: draw, ease: 'power3.out' });
+  else {
+    Object.assign(state.shape, edges);
+    draw();
+  }
+}
+function bindDimensionDiagram(f, box, metric) {
+  const refresh = () => showMeasurement(f, box, metric());
+  for (const name of ['input', 'change', 'focusin', 'focusout'])
+    f.addEventListener(name, (e) => {
+      if (e.target.closest('#packaging-panel,#quote-form')) queueMicrotask(refresh);
+    });
+  refresh();
+}
+
 const vendorScripts = new Map();
 function loadVendor(file, globalName) {
   if (window[globalName]) return Promise.resolve();
@@ -5921,10 +6958,91 @@ function loadVendor(file, globalName) {
   vendorScripts.set(file, task);
   return task;
 }
+function shippingMap(form) {
+  const column = form.querySelector('.booking-mode');
+  const sections = [...form.querySelectorAll(':scope > .ship-panel')];
+  const titles = ['Ship from', 'Ship to', 'Packaging'];
+  if (!column || sections.length !== titles.length) return;
+  column.innerHTML = `<nav aria-label="Jump to shipping details"><h2>On this step</h2>${titles.map((name, i) => `<button type="button" data-jump="${i}"><span>${glyph(['pin', 'pin', 'box'][i], 19)}</span>${name}${glyph('down', 15)}</button>`).join('')}</nav>
+ <div class="booking-note"><strong>Shipping within the US</strong><p>We serve all 50 states and Washington, DC.</p><p>Start typing a street to see address suggestions, or choose Enter manually.</p></div>`;
+  const links = [...column.querySelectorAll('[data-jump]')];
+  let active = -1;
+  function showSection(index) {
+    if (active === index) return;
+    active = index;
+    links.forEach((link, i) =>
+      i === index ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current'),
+    );
+  }
+  sections.forEach((section, i) => {
+    if (!section.id) section.id = 'booking-' + i;
+    links[i].setAttribute('aria-controls', section.id);
+    links[i].onclick = () => {
+      const title = section.querySelector('h2');
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start', behavior: canMove() ? 'smooth' : 'instant' });
+      showSection(i);
+    };
+    section.addEventListener('focusin', () => showSection(i));
+  });
+  function countFields() {
+    sections.forEach((section, i) => {
+      const fields = [...section.querySelectorAll('input[required]:not([type="hidden"]),select[required]')];
+      const filled =
+        fields.length > 0 &&
+        fields.every(
+          (el) =>
+            el.value.trim() &&
+            el.validity.valid &&
+            (el.type !== 'tel' || validPhone(el.value)) &&
+            (!el.name.endsWith('_postal_code') || !el.value.startsWith('00000')),
+        );
+      const btn = links[i];
+      if (filled === btn.classList.contains('ready')) return;
+      btn.classList.toggle('ready', filled);
+      btn.setAttribute('aria-label', titles[i] + (filled ? ', required fields complete' : ''));
+      btn.firstElementChild.innerHTML = glyph(filled ? 'check' : i === 2 ? 'box' : 'pin', 19);
+    });
+  }
+  for (const name of ['input', 'change', 'address-picked', 'address-reset', 'focusout'])
+    form.addEventListener(name, () => queueMicrotask(countFields));
+  showSection(0);
+  queueMicrotask(countFields);
+  // Track normal scrolling as well as keyboard focus. The observer owns only this form.
+  if ('IntersectionObserver' in window) {
+    const old = routeCleanup;
+    let observer;
+    const attach = () => {
+      observer?.disconnect();
+      const band = Math.max(110, Math.round(innerHeight * 0.32));
+      observer = new IntersectionObserver(
+        (records) => {
+          if (!form.isConnected) {
+            observer.disconnect();
+            return;
+          }
+          for (const row of records) if (row.isIntersecting) showSection(sections.indexOf(row.target));
+        },
+        { rootMargin: `-${band}px 0px -${Math.max(0, innerHeight - band - 3)}px 0px` },
+      );
+      sections.forEach((section) => observer.observe(section));
+    };
+    attach();
+    window.addEventListener('resize', attach, { passive: true });
+    routeCleanup = () => {
+      observer.disconnect();
+      window.removeEventListener('resize', attach);
+      old();
+    };
+  }
+}
 function styleShippingForm() {
   const f = $('#shipping-form');
   if (!f) return;
   const panel = $('#packaging-panel');
+  shippingMap(f);
+  bindDimensionDiagram(f, panel, () => shippingUnit === 'metric');
   if (packagingMode === 'branded' && packageTypes.some((p) => p.id === location.hash.split('/')[1])) {
     const chosen = packageTypes.find((p) => p.id === packageType);
     const line = f.querySelector('.booking-mode');
@@ -5934,7 +7052,7 @@ function styleShippingForm() {
       b.className = 'plain';
       b.innerHTML = 'Packaging · ' + esc(chosen.name) + ' ' + glyph('down', 16);
       b.onclick = () => {
-        panel.scrollIntoView({ behavior: releaseMotion ? 'smooth' : 'instant', block: 'start' });
+        panel.scrollIntoView({ behavior: canMove() ? 'smooth' : 'instant', block: 'start' });
         panel.querySelector('input[name=package_type]:checked')?.focus({ preventScroll: true });
       };
       line.append(b);
@@ -5974,11 +7092,28 @@ function shippingSteps(active) {
   return `<ol class="ship-progress" aria-label="Shipping progress">${steps.map((s, i) => `<li class="${i === active ? 'active' : i < active ? 'done' : ''}" ${i === active ? 'aria-current="step"' : ''}><span>${i < active ? glyph('check', 16) : i + 1}</span><b>${s}</b></li>`).join('')}</ol>`;
 }
 function shippingShell(title, step, body) {
+  if (document.querySelector('#shipping-form')) {
+    routeCleanup();
+    routeCleanup = () => {};
+  }
   window.scrollTo(0, 0);
   document.body.classList.add('shipping-mode');
-  app.innerHTML = `<section class="shipment-page"><div class="ship-title"><p class="scene-label">Step ${step + 1} of 5</p><h1>${esc(title)}</h1>${!step ? '<p>* Required field</p>' : ''}</div>${shippingSteps(step)}${demoRibbon()}<div id="message" role="status" aria-live="polite"></div>${body}</section>`;
+  app.innerHTML = `<section class="shipment-page"><div class="ship-title" data-entrance><p class="scene-label">Step ${step + 1} of 5</p><h1>${esc(title)}</h1>${!step ? '<p>* Required fields</p>' : ''}</div>${shippingSteps(step)}${demoRibbon()}<div id="message" role="status" aria-live="polite"></div>${body}</section>`;
   const strip = $('.ship-progress');
-  if (strip) strip.querySelectorAll('li').forEach((li, i) => li.style.setProperty('--n', i));
+  if (strip) {
+    const current = strip.querySelector('li.active span');
+    if (canMove() && current)
+      motionEngine.fromTo(
+        current,
+        { scale: 0.86 },
+        { scale: 1, ease: 'power3.out', duration: 0.22, clearProps: 'transform' },
+      );
+  }
+  if (step > 0) {
+    const titleNode = app.querySelector('h1');
+    titleNode.tabIndex = -1;
+    titleNode.focus({ preventScroll: true });
+  }
 }
 function showFieldError(input) {
   const error = $('#error-' + input.name);
@@ -6129,19 +7264,20 @@ function quote() {
   app.innerHTML =
     deskHead(
       'Calculate a shipping rate',
-      'Weigh the sealed package and measure the outside edges. See how the space it takes up affects its billable weight.',
+      'Enter the weight and outside dimensions of your packed box to compare services.',
       'Shipping guide',
       'guide',
     ) +
     `<div class="wide-frame quote-grid"><form id="quote-form" class="clean-form">
  <h2>Your package</h2>
  <label>Measurements<select name="unit"><option value="imperial">Pounds and inches</option><option value="oz">Ounces and inches</option><option value="metric">Kilograms and centimeters</option></select></label>
+ <div class="measure-compact" aria-hidden="true">${measurementArt()}</div>
  <div class="pair-fields">${['weight', 'length', 'width', 'height'].map((name, index) => `<label>${status(name)} <span data-unit>${index ? '(in)' : '(lb)'}</span><input name="${name}" type="number" inputmode="decimal" step="any" min="0.001" required></label>`).join('')}</div>
  <div class="scale-hint" aria-live="polite">16 ounces = 1 pound. Measure the longest side as length.</div>
  <button type="submit" class="btn">Calculate rate ${glyph('arrow', 18)}</button><div class="inline-alert" role="alert"></div>
  <p>${linkTo('measurements', 'How to measure a parcel')} · ${linkTo('billing', 'How charges work')}</p>
- </form><div id="rates"><div class="before-rate"><div>${editorialImage('sealing', true)}</div>
- <h2>What affects your rate?</h2><p>Start with the box size, actual weight and service. If a route needs review, send us both ZIP codes to check pickup options before you book.</p>${actionLink('requests/coverage', 'Check a route')}</div></div></div>` +
+ </form><div id="rates"><div class="before-rate"><div class="measure-wide">${measurementArt()}</div>
+ <h2>What affects your rate?</h2><p>We compare scale weight with the space your package takes up. Measure the longest side first, then the width and height.</p>${actionLink('requests/coverage', 'Check a route')}</div></div></div>` +
     companyBand();
   const f = $('#quote-form'),
     out = $('#rates'),
@@ -6150,6 +7286,8 @@ function quote() {
     initial = out.innerHTML,
     err = f.querySelector('[role=alert]');
   let prev = unit.value;
+  bindDimensionDiagram(f, out, () => unit.value === 'metric');
+  bindDimensionDiagram(f, f, () => unit.value === 'metric');
   function factor(value, i) {
     return value === 'metric' ? 1 : i ? 2.54 : value === 'oz' ? 0.45359237 / 16 : 0.45359237;
   }
@@ -6161,7 +7299,7 @@ function quote() {
         : '16 ounces = 1 pound. Measure the longest side as length.';
   };
   f.oninput = () => {
-    if (out.querySelector('.rate')) out.innerHTML = initial;
+    if (!out.querySelector('.before-rate')) out.innerHTML = initial;
     err.textContent = '';
     showHint();
   };
@@ -6169,7 +7307,7 @@ function quote() {
     all('[data-unit]').forEach((el, i) => {
       el.textContent =
         unit.value === 'metric' ? (i ? '(cm)' : '(kg)') : i ? '(in)' : unit.value === 'oz' ? '(oz)' : '(lb)';
-      const field = f.elements[names[i]];
+      const field = f.elements.namedItem(names[i]);
       if (field.value)
         field.value = Number(((Number(field.value) * factor(prev, i)) / factor(unit.value, i)).toFixed(11));
     });
@@ -6359,15 +7497,6 @@ function field(name, label, type = 'text', value = '', extra = '') {
     '></label>'
   );
 }
-function trackingForm(value = '') {
-  return (
-    '<form id="tracking-form"><div class="trackinput"><div class="track-entry"><textarea aria-label="Tracking numbers" name="tracking" placeholder="Enter up to 25 tracking numbers, one per line." required maxlength="2000" autocomplete="off">' +
-    esc(value) +
-    '</textarea><button type="button" class="camera-button" aria-label="Scan barcode" id="camera-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg></button></div><button class="btn">Track ' +
-    glyph('arrow', 18) +
-    '</button></div><p class="tracking-count" id="tracking-count" aria-live="polite">0 of 25 tracking numbers entered.</p><div id="tracking-error" role="alert"></div></form><div class="tracking-tools"><button id="reference-open">Track by Reference Number</button><button id="import-open">Import Tracking Numbers</button><button id="other-open">Other Tracking Services</button><a href="#support">Help</a></div>'
-  );
-}
 
 function bindTrack() {
   const f = $('#tracking-form');
@@ -6409,10 +7538,10 @@ function bindTrack() {
   $('#reference-open').onclick = referenceModal;
   $('#other-open').onclick = () =>
     modal(
-      'Other Tracking Services',
+      'Tracking options',
       '<div class="menu-links"><a href="#shipments">View my shipments ›</a>' +
         (isAdmin() ? '<a href="#operations">Carrier operations ›</a>' : '') +
-        '<a href="#support">Tracking help ›</a></div>',
+        '<a href="#watchlist">Watchlist ›</a><a href="#status">Status guide ›</a><a href="#proof-help">Delivery photos ›</a></div>',
     );
 }
 function savedTracking(key) {
@@ -6545,34 +7674,7 @@ let packagingMode = 'standard',
   standardMeasures = {},
   packingWeight = '',
   unpackaged = false;
-function packageArt(type = 'large') {
-  const tube = type === 'tube',
-    flat = ['letter', 'pak'].includes(type);
-  return (
-    '<svg viewBox="0 0 100 90" aria-hidden="true"><ellipse cx="51" cy="76" rx="35" ry="7" fill="#000" opacity=".07"/><g transform="' +
-    (tube ? 'translate(4 24) rotate(-22 45 30)' : flat ? 'translate(15 4)' : 'translate(7 8)') +
-    '"><path d="' +
-    (tube
-      ? 'M4 28 16 15 83 15 91 28 80 41H13Z'
-      : flat
-        ? 'M10 19 59 6 69 14 69 65 20 80 10 71Z'
-        : 'M10 25 51 7 79 22 79 61 39 80 10 63Z') +
-    '" fill="#e9e6e1" stroke="#d3cec7"/><path d="' +
-    (tube ? 'M13 28h67v13H13z' : flat ? 'M20 27 69 14v51L20 80Z' : 'M39 42 79 22v39L39 80Z') +
-    '" fill="#fafafa"/><path d="' +
-    (tube ? 'M18 16h20v25H18Z' : flat ? 'M31 24 48 19v52l-17 5Z' : 'M43 40 59 32v39l-16 7Z') +
-    '" fill="#351c15"/><text x="' +
-    (tube ? '23' : flat ? '34' : '47') +
-    '" y="' +
-    (tube ? '32' : flat ? '43' : '56') +
-    '" fill="#ffc400" font-family="Arial" font-size="13" font-weight="bold">F</text><path d="' +
-    (tube ? 'M64 21h13v4H64Z' : flat ? 'M54 50l8-2v8l-8 2Z' : 'M65 43l6-3v13l-6 3Z') +
-    '" fill="#65554c"/></g></svg>'
-  );
-}
-function measurementArt() {
-  return '<svg viewBox="0 0 300 270" aria-label="Package length width and height diagram" role="img"><defs><linearGradient id="box-side"><stop stop-color="#a8782f"/><stop offset="1" stop-color="#815018"/></linearGradient></defs><path d="m40 85 96-40 95 37-95 43z" fill="#dca353"/><path d="m40 85 96 40v110l-96-43z" fill="#aa792f"/><path d="m136 125 95-43v111l-95 42z" fill="url(#box-side)"/><path d="m77 101 96-40 18 7-96 42v22l-18-8z" fill="#f3e5c9"/><path d="m14 231 85 35m63 0 96-40m19-134v108" fill="none" stroke="#aaa" stroke-dasharray="4 4"/><text x="44" y="259" font-size="16" fill="#555">L</text><text x="201" y="259" font-size="16" fill="#555">W</text><text x="271" y="153" font-size="16" fill="#555">H</text></svg>';
-}
+
 function shipFloat(name, label, value = '', type = 'text', required = false, extra = '') {
   return (
     '<label class="ship-floating"><input name="' +
@@ -6652,7 +7754,7 @@ function packagingPanel() {
     '>Fulfillment Packaging</label></div><p class="pack-description">' +
     (branded
       ? 'Choose the packaging that matches your parcel. Use Standard if your parcel has different dimensions.'
-      : 'For accurate pricing and service selection, provide all 4 measurements.') +
+      : 'Weigh the sealed parcel and measure its outside edges.') +
     '</p><div class="pack-options-row">' +
     (!branded
       ? '<label class="ship-check"><input type="checkbox" name="unpackaged" ' +
@@ -6665,7 +7767,9 @@ function packagingPanel() {
     (shippingUnit === 'metric' ? 'selected' : '') +
     '>kg / cm</option></select></label></div>' +
     (!branded
-      ? '<button type="button" class="ship-link" id="measurement-tip" aria-expanded="false" aria-controls="measurement-help">Measurement Tips ⓘ</button><aside id="measurement-help" class="measurement-tip" hidden><button type="button" aria-label="Close measurement tips">×</button><h3>What if I don’t know my package measurements?</h3><p>Weigh your packed parcel using a kitchen or bathroom scale. Measure the longest side, then the width and height. Use accurate measurements so the shipping quote reflects your package.</p></aside><div class="measure-illustration">' +
+      ? '<button type="button" class="ship-link" id="measurement-tip" aria-expanded="false" aria-controls="measurement-help">How to measure your package ' +
+        glyph('down', 16) +
+        '</button><aside id="measurement-help" class="measurement-tip" hidden><button type="button" aria-label="Close measurement tips">×</button><h3>What if I don’t know my package measurements?</h3><p>Weigh your packed parcel using a kitchen or bathroom scale. Measure the longest side, then the width and height. Use accurate measurements so the shipping quote reflects your package.</p></aside><div class="measure-illustration">' +
         measurementArt() +
         '</div>'
       : '<div class="pack-list" role="radiogroup" aria-label="Fulfillment Packaging Options">' +
@@ -6716,6 +7820,7 @@ function bindPackaging() {
         packagingMode = r.value;
         $('#packaging-panel').innerHTML = packagingPanel();
         bindPackaging();
+        $('#packaging-panel [name=packaging_mode]:checked')?.focus({ preventScroll: true });
       }),
   );
   all('[name=package_type]').forEach(
@@ -6790,7 +7895,9 @@ function ship() {
       shippingAddress('to_', 'Ship To', shipDraft?.recipient) +
       '<section class="ship-panel" id="packaging-panel">' +
       packagingPanel() +
-      '</section><div class="ship-actions"><button class="btn">Select a Service ›</button></div></form>',
+      '</section><div class="ship-actions"><button class="btn">Select a service ' +
+      glyph('arrow', 18) +
+      '</button></div></form>',
   );
   bindCountries();
   bindPackaging();
@@ -6937,14 +8044,7 @@ function addressText(a) {
 }
 function requireUser() {
   if (session) return true;
-  shell(
-    pageNames[location.hash.slice(1).split('/')[0]] || 'Your shipments, in one place',
-    '<section class="card"><h2>Log in to continue</h2><p>Create and manage shipments securely with your Fulfillment account.</p><a class="btn" href="#sign-in" data-login-return>Log in / create account ›</a></section>',
-  );
-  const resume = location.hash;
-  $('#app [data-login-return]')?.addEventListener('click', () => {
-    nextAfterLogin = resume;
-  });
+  memberEntry();
   return false;
 }
 
@@ -7041,12 +8141,8 @@ function authLayout(page, body) {
   authTimer = null;
   document.body.classList.add('auth-mode');
   document.title = authScreenNames[page] + ' | Fulfillment';
-  app.innerHTML =
-    '<section class="auth-page"><div class="auth-layout"><section class="auth-main"><a class="auth-back" href="#home">‹ Back to Fulfillment</a><h1>' +
-    authScreenNames[page] +
-    '</h1>' +
-    body +
-    '</section><aside class="auth-aside"><h2>Your deliveries.<br>One account.</h2><p>Manage your shipping details and follow your packages with Fulfillment.</p><ul><li>Create and manage shipments</li><li>Follow recorded tracking updates</li><li>Access your shipping labels</li></ul><div class="auth-help"><h3>Need a hand?</h3><p>Get help with your account or a delivery.</p><a href="#support">Contact Support ›</a></div></aside></div></section>';
+  app.innerHTML = accountScreen(page, body);
+  bindPasswordFeedback();
   app.querySelectorAll('[data-password]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -7343,6 +8439,7 @@ function authScreen(page) {
         if (form.isConnected) {
           form.elements.password.value = '';
           form.elements.confirm.value = '';
+          form.querySelector('.password-status')?.replaceChildren();
           authFeedback(form, 'Your password has been updated successfully.', 'success');
           form.querySelector('[type=submit]').hidden = true;
           form.querySelector('.auth-alternative').innerHTML = '<a href="#account">Continue to Your Account ›</a>';
@@ -7574,6 +8671,14 @@ let adminDemo = null,
 function workflowSteps(current) {
   const steps = ['label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'];
   const at = steps.indexOf(current);
+  if (at < 0)
+    return (
+      '<div class="progress-hold">' +
+      glyph('stop', 20) +
+      '<span>' +
+      esc(status(current)) +
+      ' · Check the latest event in the shipment history.</span></div>'
+    );
   return (
     '<ol class="admin-steps" aria-label="Delivery progress">' +
     steps
@@ -9129,113 +10234,114 @@ const commonFaq = [
   ],
 ];
 
-// Shared interruptible disclosure motion; native keyboard interaction is retained.
+// Retarget from the currently drawn frame when a person reverses a panel.
+// Hidden panels are removed from the keyboard sequence before their exit.
 const disclosureMotion = new WeakMap();
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-const disclosureTiming = { duration: 500, easing: 'ease-in-out' };
-function smoothDisclosure(panel, opening) {
+const panelCurve = 'cubic-bezier(0.23, 1, 0.32, 1)';
+function smoothDisclosure(panel, opening, done) {
   if (!panel) return;
-  const previous = disclosureMotion.get(panel);
-  if (previous?.open === opening) return;
-  if (!previous && panel.hidden === !opening) return;
-  const style = getComputedStyle(panel);
-  const start = {
-    height: panel.hidden ? 0 : panel.getBoundingClientRect().height,
-    paddingTop: panel.hidden ? '0px' : style.paddingTop,
-    paddingBottom: panel.hidden ? '0px' : style.paddingBottom,
-    opacity: 1,
+  const old = disclosureMotion.get(panel);
+  if (old?.open === opening) return;
+  if (!old && panel.hidden === !opening) {
+    done?.();
+    return;
+  }
+  const floats = panel.matches('.primary-panel,.account-popover,#language-options');
+  const measure = (collapsed) => {
+    if (collapsed)
+      return floats
+        ? { opacity: 0, transform: 'translateY(-4px) scale(.975)' }
+        : { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0.15 };
+    const style = getComputedStyle(panel);
+    return floats
+      ? {
+          opacity: style.opacity,
+          transform: style.transform === 'none' ? 'translateY(0) scale(1)' : style.transform,
+        }
+      : {
+          height: panel.getBoundingClientRect().height + 'px',
+          paddingTop: style.paddingTop,
+          paddingBottom: style.paddingBottom,
+          opacity: style.opacity,
+        };
   };
-  if (previous) {
-    previous.animation.onfinish = null;
-    previous.animation.cancel();
+  const start = measure(panel.hidden);
+  if (old) {
+    old.animation.onfinish = null;
+    old.animation.cancel();
   }
   panel.hidden = false;
   panel.inert = !opening;
-  const natural = getComputedStyle(panel);
-  const end = {
-    height: opening ? panel.getBoundingClientRect().height : 0,
-    paddingTop: opening ? natural.paddingTop : '0px',
-    paddingBottom: opening ? natural.paddingBottom : '0px',
-    opacity: 1,
-  };
-  if (motionPreference.matches || !panel.animate) {
-    panel.hidden = !opening;
-    panel.inert = !opening;
-    if (previous) panel.style.overflow = previous.overflow;
-    delete panel.dataset.animating;
-    disclosureMotion.delete(panel);
-    return;
-  }
-  const overflow = previous?.overflow ?? panel.style.overflow;
-  panel.style.overflow = 'hidden';
-  panel.dataset.animating = 'true';
-  const animation = panel.animate(
-    [
-      { ...start, height: start.height + 'px' },
-      { ...end, height: end.height + 'px' },
-    ],
-    disclosureTiming,
-  );
-  disclosureMotion.set(panel, { animation, open: opening, overflow });
-  animation.onfinish = () => {
-    if (disclosureMotion.get(panel)?.animation !== animation) return;
+  panel.toggleAttribute('data-closing', !opening);
+  const overflow = old?.overflow ?? panel.style.overflow;
+  const finish = () => {
     panel.hidden = !opening;
     panel.inert = !opening;
     panel.style.overflow = overflow;
+    panel.removeAttribute('data-closing');
     delete panel.dataset.animating;
     disclosureMotion.delete(panel);
+    done?.();
+  };
+  if (!canMove() || !panel.animate) {
+    finish();
+    return;
+  }
+  const end = measure(!opening);
+  if (!floats) panel.style.overflow = 'hidden';
+  panel.dataset.animating = 'true';
+  const animation = panel.animate([start, end], { duration: opening ? 200 : 160, easing: panelCurve });
+  disclosureMotion.set(panel, { animation, open: opening, overflow });
+  animation.onfinish = () => {
+    if (disclosureMotion.get(panel)?.animation === animation) finish();
   };
 }
 function smoothDetails(details) {
-  if (!details.dataset.expanded) details.dataset.expanded = String(details.open);
   let body = details.querySelector(':scope > .disclosure-body');
+  const summary = details.querySelector(':scope > summary');
   if (!body) {
     body = document.createElement('div');
     body.className = 'disclosure-body';
     const content = document.createElement('div');
     content.className = 'disclosure-content';
     Array.from(details.childNodes)
-      .filter((n) => n.nodeName !== 'SUMMARY')
-      .forEach((n) => content.append(n));
+      .filter((x) => x !== summary)
+      .forEach((item) => content.append(item));
     body.append(content);
+    body.hidden = !details.open;
     details.append(body);
-    details.dataset.expanded = String(details.open);
   }
-  const previous = disclosureMotion.get(details);
-  if (previous) clearTimeout(previous.timer);
-  const opening = details.dataset.expanded !== 'true';
-  if (!details.open) {
-    details.open = true;
-    body.getBoundingClientRect();
-  }
+  const opening = details.dataset.expanded === undefined ? !details.open : details.dataset.expanded !== 'true';
+  if (opening) details.open = true;
   details.dataset.expanded = String(opening);
-  details.querySelector('summary').setAttribute('aria-expanded', String(opening));
-  body.inert = !opening;
-  const finish = () => {
+  summary.setAttribute('aria-expanded', String(opening));
+  smoothDisclosure(body, opening, () => {
     details.open = opening;
-    delete details.dataset.animating;
-    disclosureMotion.delete(details);
-  };
-  if (motionPreference.matches) {
-    finish();
-    return;
-  }
-  details.dataset.animating = 'true';
-  const timer = setTimeout(finish, 500);
-  disclosureMotion.set(details, { open: opening, timer });
+    delete details.dataset.expanded;
+  });
 }
-document.addEventListener('click', (event) => {
-  const summary = event.target.closest('summary');
-  if (!summary || !summary.parentElement.matches('details') || event.target.closest('a,button,input')) return;
-  event.preventDefault();
+document.addEventListener('click', (e) => {
+  const summary = e.target.closest('summary');
+  if (!summary || !summary.parentElement.matches('details') || e.target.closest('button,a,input,select')) return;
+  e.preventDefault();
   smoothDetails(summary.parentElement);
 });
+
 function retireSiteOverlay(overlay, immediate = false) {
   if (!overlay) return;
   overlay.inert = true;
   overlay.setAttribute('aria-hidden', 'true');
   overlay.removeAttribute('id');
-  if (!immediate && releaseMotion) {
+  if (!immediate && canMove()) {
+    const panel = overlay.querySelector('.site-drawer');
+    if (panel)
+      motionEngine.to(panel, {
+        [panel.matches('.search-drawer') ? 'y' : 'x']: panel.matches('.search-drawer') ? -8 : 18,
+        ease: 'power3.out',
+        duration: 0.15,
+        overwrite: 'auto',
+      });
     motionEngine.to(overlay, {
       opacity: 0,
       duration: 0.15,
@@ -9390,6 +10496,7 @@ function openSitePanel(kind) {
           .map((id) => linkTo(id))
           .join('') +
         '</div></form></section>';
+  polishDrawer(overlay);
   document.body.appendChild(overlay);
   animateDrawer(overlay.querySelector('.site-drawer'));
   document.body.classList.add('drawer-open');
@@ -9474,6 +10581,7 @@ document
     (a) =>
       (a.textContent = menuLabels[a.dataset.pageLabel] || pageNames[a.dataset.pageLabel] || a.dataset.pageLabel),
   );
+enrichNavigation();
 const primaryGroups = [...document.querySelectorAll('.primary-group')];
 // One group owns a delayed hover at a time. A mouseleave timer must never close another group.
 const primaryState = new Map();
@@ -9500,7 +10608,9 @@ primaryGroups.forEach((g, order) => {
     clearTimeout(item.timer);
     closePrimary(g);
     closeAccountMenu();
+    closeLanguage();
     closeSitePanel();
+    p.style.transformOrigin = b.getBoundingClientRect().left + b.offsetWidth / 2 + 'px top';
     item.hover = hover;
     b.setAttribute('aria-expanded', 'true');
     smoothDisclosure(p, true);
@@ -9511,14 +10621,19 @@ primaryGroups.forEach((g, order) => {
     else closeGroup(g);
   };
   g.addEventListener('pointerenter', (e) => {
-    if (e.pointerType !== 'mouse' || !matchMedia('(min-width:1100px)').matches) return;
+    if (
+      e.pointerType !== 'mouse' ||
+      !matchMedia('(hover:hover) and (pointer:fine)').matches ||
+      !matchMedia('(min-width:1100px)').matches
+    )
+      return;
     clearTimeout(item.timer);
     if (!expanded()) item.timer = setTimeout(() => open(true), 160);
   });
   g.addEventListener('pointerleave', () => {
     clearTimeout(item.timer);
     item.timer = setTimeout(() => {
-      if (item.hover || !g.contains(document.activeElement)) closeGroup(g);
+      if ((item.hover && !p.contains(document.activeElement)) || !g.contains(document.activeElement)) closeGroup(g);
     }, 150);
   });
   g.addEventListener('focusout', (e) => {
@@ -9561,6 +10676,15 @@ primaryGroups.forEach((g, order) => {
   });
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && [...primaryState.values()].some(({ b }) => b.getAttribute('aria-expanded') === 'true'))
+    closePrimary();
+});
+matchMedia('(min-width:1100px)').addEventListener('change', (e) => {
+  closePrimary();
+  if (e.matches && openPanel === 'menu') closeSitePanel();
+});
+
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.primary-group')) closePrimary();
 });
@@ -9574,38 +10698,15 @@ const languageToggle = document.getElementById('language-toggle'),
   languageOptions = document.getElementById('language-options'),
   languagePicker = languageToggle.parentElement;
 const languageNames = { en: 'English', es: 'Español', zh: '简体中文' };
-let languageCloseTimer, languageOpenTimer, languageMotion;
+let languageCloseTimer,
+  languageOpenTimer,
+  languageHover = false;
 function animateLanguage(open) {
-  languageMotion?.cancel();
-  languageMotion = null;
   languageToggle.setAttribute('aria-expanded', String(open));
-  languageOptions.inert = !open;
-  if (open) languageOptions.hidden = false;
-  if (languageOptions.hidden) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    languageOptions.hidden = !open;
-    return;
-  }
-  const animation = languageOptions.animate(
-    open
-      ? [
-          { opacity: 0, transform: 'translateY(-4px)' },
-          { opacity: 1, transform: 'translateY(0)' },
-        ]
-      : [
-          { opacity: 1, transform: 'translateY(0)' },
-          { opacity: 0, transform: 'translateY(-3px)' },
-        ],
-    { duration: open ? 220 : 160, easing: 'cubic-bezier(.22,1,.36,1)' },
-  );
-  languageMotion = animation;
-  animation.onfinish = () => {
-    if (languageMotion !== animation) return;
-    languageOptions.hidden = !open;
-    languageMotion = null;
-  };
+  smoothDisclosure(languageOptions, open);
 }
 function closeLanguage() {
+  languageHover = false;
   clearTimeout(languageOpenTimer);
   clearTimeout(languageCloseTimer);
   animateLanguage(false);
@@ -9636,12 +10737,20 @@ try {
 chooseLanguage(initialLanguage);
 languageToggle.onclick = () => {
   clearTimeout(languageOpenTimer);
-  languageToggle.getAttribute('aria-expanded') === 'true' ? closeLanguage() : openLanguage();
+  if (languageHover) {
+    languageHover = false;
+    openLanguage();
+  } else if (languageToggle.getAttribute('aria-expanded') === 'true') closeLanguage();
+  else openLanguage();
 };
 languagePicker.addEventListener('pointerenter', (e) => {
   if (e.pointerType === 'mouse') {
     clearTimeout(languageCloseTimer);
-    languageOpenTimer = setTimeout(openLanguage, 120);
+    if (languageToggle.getAttribute('aria-expanded') !== 'true')
+      languageOpenTimer = setTimeout(() => {
+        languageHover = true;
+        openLanguage();
+      }, 120);
   }
 });
 languagePicker.addEventListener('pointerleave', () => {
