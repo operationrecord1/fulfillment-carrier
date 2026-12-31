@@ -1,0 +1,118 @@
+// Run with Node >= 22. Exercises the actual deployed functions without a browser,
+// account, service credentials, backend writes or third-party I/O.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {dirname,resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import {runInNewContext} from 'node:vm';
+const dir=dirname(fileURLToPath(import.meta.url));
+const root=existsSync(resolve(dir,'site/index.html'))?resolve(dir,'site'):resolve(dir,'../..');
+const load=path=>readFileSync(resolve(root,path),'utf8').replaceAll('\r\n','\n');
+const js=load('assets/portal.js'), html=load('index.html'), css=load('assets/portal.css');
+function part(start,stop) {
+ const a=js.indexOf(start),b=js.indexOf(stop,a+start.length);
+ if(a<0||b<a)throw Error('Missing '+start+' in release');
+ return js.slice(a,b);
+}
+function fn(k){return part('function '+k+'(', '\n}')+'\n}\n'}
+function literal(k){return part('const '+k+' = {','\n};')+'\n};\n'}
+const src=[
+ part('const esc =','const $ ='),
+ literal('symbolPaths'),literal('extraWords'),literal('contentPages'),literal('pageNames'),
+ literal('eventTransitions'),part('const packageTypes = [','\n];')+'\n];',
+ part('const photoTypes =','function validateProof'),
+ "let session=null,role=null,shippingUnit='imperial',packageType='letter',packagingMode='standard';",
+ "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
+ ...['validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
+ 'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
+ 'eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
+].join('\n');
+const run=(expr,vars={})=>runInNewContext(src+'\n'+expr,vars,{timeout:1200});
+const num='F'+'AB12'.repeat(5), ts='2026-12-30T07:11:22Z';
+const fixture={tracking_number:num,id:'anon',service:'express',status:'delivered',is_test:true,events:[
+ {status:'label_created',location:'City',occurred_at:ts},
+ {status:'delivered',location:'<svg/onload=x>',note:'<b>visible</b>',delivery_method:'Handed to recipient',occurred_at:ts}
+],origin:{city:'Origin',state:'NY'},destination:{city:'Destination',state:'NY'}};
+test('Versioned local assets and fonts are present',()=>{
+ for(const [path,data] of [['assets/portal.js',js],['assets/portal.css',css]]){
+  assert.ok(html.includes(path+'?v='+createHash('sha256').update(data).digest('hex').slice(0,12)));
+ }
+ for(const path of [...html.matchAll(/(?:src|href)="(assets\/[^"?]+)(?:\?[^"]*)?"/g)].map(a=>a[1]))
+  assert.ok(existsSync(resolve(root,path)),path);
+ assert.equal(js.includes('https://esm.sh/'),false);
+ assert.ok(css.includes('prefers-reduced-motion'));
+});
+test('ASCII tracking codes only, whitespace, copy separators and mixed case',()=>{
+ for(const [v,ok] of [[num,true],[num.slice(1),false],[num+'A',false],['0'+num.slice(1),false],['F'+'X'.repeat(20),false],['',false]])assert.equal(run('trackingID(v)',{v}),ok);
+ assert.equal(run('parseTracking(v).join("|")',{v:' f-ab12-ab12-ab12-ab12-ab12 \n,'+num.toLowerCase()+';'}),num+'|'+num);
+ assert.ok(js.includes('codes.length > 25'));
+});
+test('Winter and summer use Eastern offsets irrespective of device time zone',()=>{
+ assert.equal(run("easternInstant('2026-12-30T12:22')"),'2026-12-30T17:22:00.000Z');
+ assert.equal(run("easternInstant('2026-07-01T12:22')"),'2026-07-01T16:22:00.000Z');
+ assert.equal(run("easternInput(new Date('2026-12-31T02:01:33Z'))"),'2026-12-30T21:01');
+});
+test('Invalid and ambiguous wall times cannot be guessed',()=>{
+ for(const v of ['2026-03-08T02:30','2026-11-01T01:30','2026-02-31T02:00','noon'])assert.throws(()=>run('easternInstant(v)',{v}));
+});
+test('Guest and customer search avoid management and incomplete deep links',()=>{
+ for(const q of ['tracking','admin','photo','status','shipment','proof','pricing','settings']){
+  assert.ok(run('rankedPages(q,99).every(([k])=>!["proof","scan","operations","shipment","settings","ebay"].includes(k))',{q}));
+ }
+ assert.equal(run("rankedPages('delivery photo')[0][0]"),'proof-help');
+ assert.ok(run("session={};role='admin';rankedPages('admin').some(([k])=>k==='operations')"));
+});
+test('Help topics and all related links resolve',()=>{
+ assert.equal(run('Object.values(contentPages).filter(p=>!p.sections?.length||!p.related?.length||p.related.some(k=>!pageNames[k])).map(p=>p.title).join(",")'),'');
+});
+test('Correct public history escapes locations and notes and has no operator controls',()=>{
+ const page=run('trackingCard(s)',{s:fixture});
+ assert.ok(page.includes('&lt;b&gt;visible&lt;/b&gt;')&&page.includes('&lt;svg/onload=x&gt;'));
+ assert.ok(page.includes('#proof/'+num)&&page.includes('Private trial'));
+ for(const unexpected of ['data-withdraw','data-adjust','<svg/onload=x>','<b>visible</b>'])assert.equal(page.includes(unexpected),false);
+});
+test('Only delivered shipments surface confirmation',()=>{
+ const page=run('trackingCard(s)',{s:{...fixture,status:'out_for_delivery',events:fixture.events.slice(0,1)}});
+ assert.equal(page.includes('View delivery proof'),false);
+ assert.equal(page.includes('proof-gallery'),false);
+});
+test('One current indicator per round and no direct move from Label Created to Delivered',()=>{
+ for(const status of ['label_created','picked_up','in_transit','out_for_delivery','delivered']){
+  assert.equal(run('workflowSteps(s)',{s:status}).match(/aria-current="step"/g)?.length,1);
+ }
+ assert.equal(run('eventTransitions.label_created.includes("delivered")'),false);
+ assert.equal(run('eventTransitions.delivered'),undefined);
+ for(let i=0;i<5;i++)assert.equal(run('shippingSteps(i)',{i}).match(/aria-current="step"/g)?.length,1);
+});
+test('Packaging templates use inch and centimeter dimensions correctly',()=>{
+ for(const [type,dims] of [['letter',null],['tube',[39,7,7]],['pak',[17,13,1]],['small',[13,12,3]],['medium',[16,12,4]],['large',[19,13,4]]]){
+  for(const unit of ['metric','imperial'])assert.equal(run("packagingMode='branded';shippingUnit=unit;packageType=type;JSON.stringify(packageDimensions())",{type,unit}),JSON.stringify(dims?.map(n=>unit==='metric'?Number((n*2.54).toFixed(3)):n)||null));
+ }
+});
+test('Billable charge and actual measurement labels stay distinct',()=>{
+ const s={weight_kg:1.133981,length_cm:30.48,width_cm:22.86,height_cm:15.24};
+ assert.equal(run('shipmentMeasurements(s)',{s}),'2.5 lb · 12 × 9 × 6 in');
+ assert.equal(run('shipmentCharge(s)',{s}),'Shipping charge awaiting confirmation');
+ assert.match(run('shipmentCharge({is_test:true})'),/no charge/);
+});
+test('Photo is optional at delivery. Sharing is off by default and unavailable in trials',()=>{
+ const trial=run('proofPicker(true)'),live=run('proofPicker(false)');
+ assert.doesNotMatch(trial,/name="publish"|name="photo"[^>]*required/);
+ assert.match(live,/name="publish" disabled/);
+ assert.doesNotMatch(live,/name="publish"[^>]*checked/);
+ assert.match(run('proofPicker(true,true)'),/name="photo"[^>]*required/);
+});
+test('Reject empty, oversized or unsupported delivery images',()=>{
+ for(const f of [null,{type:'image/png',size:0},{type:'image/jpeg',size:5242881},{type:'image/svg+xml',size:200}])assert.throws(()=>run('validateProof(f)',{f}));
+ for(const type of ['image/jpeg','image/png','image/webp'])run('validateProof(f)',{f:{type,size:5242880}});
+});
+test('Private trial rows never offer a marketplace write or linking action',()=>{
+ const s={...fixture,created_at:ts,recipient:{name:'Sample',city:'Sample'},sender:{reference:'00-00000-00000'}};
+ assert.doesNotMatch(run('shipmentRow(s,true)',{s}),/#ebay/);
+ assert.doesNotMatch(run('shipmentRow(s,false)',{s}),/#scan|Update status/);
+});
+test('No trial-account credentials, service key or session token in the release',()=>{
+ assert.equal(/sb[_]secret[_]|-----BEGIN (?:RSA |EC )?PRIVATE|@(?:guerrilla)?mailblock|eyJ[\w-]{32}\./.test(js+html),false);
+});

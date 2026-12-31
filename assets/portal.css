@@ -549,7 +549,7 @@ body.auth-mode > .nav {
   z-index: 80;
   justify-content: space-between;
 }
-body .utility :is(#language-toggle, .utility-support, .utility-account, .admin-dashboard-link) {
+body .utility :is(.utility-language, .utility-support, .utility-account, .admin-dashboard-link) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -789,9 +789,17 @@ body .nav .auth-header-support {
     min-height: 68px;
     gap: 10px;
   }
-  body.admin-session .utility .admin-dashboard-link {
-    display: flex;
-    font-weight: 670;
+  body.admin-session:not(.auth-mode) .nav #mobile-operations {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    white-space: nowrap;
+    flex: 0 0 auto;
+    padding: 0 9px;
+    font: 680 14px/1.15 var(--font);
+    color: var(--navy);
   }
 }
 body .site-overlay {
@@ -960,7 +968,7 @@ body .foot-start {
     gap: 14px;
     justify-content: flex-end;
   }
-  body .utility :is(#language-toggle, .utility-account, .utility-support, .admin-dashboard-link) {
+  body .utility :is(.utility-language, .utility-account, .utility-support, .admin-dashboard-link) {
     font-size: 12px;
     gap: 5px;
   }
@@ -1021,7 +1029,7 @@ body .foot-start {
   body .utility .account-menu {
     flex: 0 1 auto;
   }
-  body .utility :is(#language-toggle, .utility-support, .utility-account) {
+  body .utility :is(.utility-language, .utility-support, .utility-account) {
     font-size: 11px;
   }
   body .utility .utility-account {
@@ -1086,7 +1094,7 @@ body .foot-start {
     max-width: 100%;
     height: 31px;
   }
-  body .utility :is(.utility-account, #language-toggle, .utility-support) {
+  body .utility :is(.utility-account, .utility-language, .utility-support) {
     font-size: 12px;
     min-height: 29px;
   }
@@ -1130,6 +1138,61 @@ body .nav #menu-open {
   body .nav #menu-open,
   body.shipping-mode .nav #menu-open {
     display: none;
+  }
+}
+
+body #mobile-operations,
+body .utility #admin-dashboard-link {
+  display: none;
+}
+body .utility #account-link {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body .utility .account-menu {
+  overflow: visible;
+}
+@media (max-width: 520px) {
+  body.admin-session:not(.auth-mode) .nav #mobile-operations {
+    padding: 0;
+    width: 38px;
+  }
+  body .nav #mobile-operations span {
+    display: none;
+  }
+}
+@media (max-width: 310px) {
+  body.admin-session:not(.auth-mode) .nav #mobile-operations {
+    display: none;
+  }
+  body.admin-session .utility #admin-dashboard-link {
+    display: flex;
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    padding: 0;
+    font-size: 11px;
+    min-height: 31px;
+    max-width: 100%;
+    font-weight: 650;
+    overflow: hidden;
+  }
+  body.admin-session .utility .account-menu {
+    grid-column: 2;
+    grid-row: 2;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  body.admin-session .utility .account-menu #account-link {
+    font-size: 11px;
+  }
+  body.admin-session .utility {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 12px;
   }
 }
 
@@ -2415,6 +2478,77 @@ body .manage-proof .resource-head button {
   display: inline-flex;
 }
 
+body .modal.wide-label {
+  width: min(735px, 100%);
+  max-width: 100%;
+}
+body .label-editor fieldset {
+  padding: 20px 0 28px;
+  min-width: 0;
+  margin: 10px 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+body .label-editor legend {
+  font: 750 20px/1.25 var(--display);
+  color: var(--navy);
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+body .label-editor label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  margin: 0 0 14px;
+}
+body .label-editor label.check-line {
+  flex-direction: row;
+  align-items: start;
+}
+body .label-editor .address-trio {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.8fr;
+  gap: 12px;
+}
+body .label-editor .pair-fields {
+  margin: 0;
+  row-gap: 0;
+}
+body .modal.wide-label input[readonly] {
+  color: var(--secondary);
+  background-color: var(--fog);
+}
+#app .edit-label-hint {
+  margin: 0 0 20px;
+}
+#app .edit-label-hint a {
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+#app #edit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+#app #copy-result.workflow-success {
+  display: block;
+}
+@media (max-width: 650px) {
+  body .label-editor .address-trio,
+  body .label-editor .pair-fields {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  body .label-editor fieldset {
+    padding-block: 15px;
+  }
+}
+
 /* Shared charge, packaging and booking form. */
 #app .shipment-page {
   max-width: 1060px;
@@ -2941,6 +3075,19 @@ body .manage-proof .resource-head button {
   #app .shipment-page .ship-measurements {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+#packaging-panel {
+  scroll-margin-top: 90px;
+}
+#app .booking-mode button.plain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding-top: 9px;
+  text-align: left;
+  white-space: normal;
 }
 
 /* Tracking, help articles and account surfaces */

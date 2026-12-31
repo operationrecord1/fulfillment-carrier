@@ -291,6 +291,17 @@ app.addEventListener('click', async (e) => {
   }
 });
 function updateSiteLinks() {
+  let mobile = document.getElementById('mobile-operations');
+  if (!mobile) {
+    mobile = document.createElement('a');
+    mobile.id = 'mobile-operations';
+    mobile.href = '#operations';
+    mobile.setAttribute('aria-label', 'Manage tracking');
+    mobile.title = 'Manage tracking';
+    mobile.innerHTML = glyph('van', 22) + '<span>Manage tracking</span>';
+    document.getElementById('search-open')?.before(mobile);
+  }
+  mobile.hidden = !isAdmin();
   document.querySelectorAll('[data-admin-only]').forEach((a) => (a.hidden = !isAdmin()));
   document.body.classList.toggle('admin-session', !!isAdmin());
   const nav = document.querySelector('.utility');
@@ -869,6 +880,97 @@ async function shipments(version, ops = false, rawQuery = '') {
   await refresh();
 }
 
+// Amend the original label only. Never redirect a parcel that has been picked up.
+function labelEditor(s, afterSave) {
+  if (!isAdmin() || s.status !== 'label_created') return;
+  const locked = !!(s.price != null);
+  function addressBlock(who, title) {
+    const source = s[who];
+    const field = (k, text, type = 'text', required = false, attrs = '') => `<label>${text}${required ? ' *' : ''}
+   <input type="${type}" name="${who}.${k}" value="${esc(source[k])}" maxlength="${k === 'city' ? 100 : 300}" ${required ? 'required' : ''} ${attrs}></label>`;
+    return `<fieldset><legend>${title}</legend>
+   <div class="pair-fields">${field('name', 'Name or company', 'text', true)}${field('contact_name', 'Contact name')}
+    ${field('phone', 'Phone', 'tel', true)}${field('email', 'Email', 'email', who === 'sender' && !!source.email)}</div>
+   ${
+     locked
+       ? `<p>${esc([source.address, source.address2, source.city, source.region, source.postal_code].filter(Boolean).join(', '))}</p>`
+       : `${field('address', 'Street address', 'text', true)}${field('address2', 'Apt, suite, unit')}
+    <div class="address-trio">${field('city', 'City', 'text', true)}
+    <label>State *<select name="${who}.region" required>${usStates.map(([id, name]) => `<option value="${id}" ${source.region === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
+    ${field('postal_code', 'ZIP code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>`
+   }
+  </fieldset>`;
+  }
+  const order = s.sender.reference || '',
+    linked = /^\d{2}-\d{5}-\d{5}$/.test(order);
+  const layer = modal(
+    'Correct label details',
+    `<p class="number">${esc(s.tracking_number)}</p>
+ <p>Update an uncollected package and reprint its label. The tracking number and creation time stay the same.</p>
+ ${locked ? '<p class="notice">A shipping charge was quoted. Address changes require a new label.</p>' : ''}
+ <form class="clean-form label-editor">
+  ${addressBlock('sender', 'Ship from')}${addressBlock('recipient', 'Ship to')}
+  <fieldset><legend>Shipment information</legend>
+    <label>Reference<input name="sender.reference" value="${esc(order)}" maxlength="300" ${linked ? 'readonly' : ''}></label>
+    ${linked ? '<small>Marketplace order numbers are fixed.</small>' : ''}
+    <label>Delivery instructions<textarea name="sender.delivery_instructions" rows="2" maxlength="500">${esc(s.sender.delivery_instructions)}</textarea></label>
+  </fieldset>
+  <label>Reason for correction (admin only)<textarea name="reason" minlength="3" maxlength="300" rows="2" required></textarea></label>
+  <label class="check-line"><input type="checkbox" required>${s.is_test ? 'Apply to this trial label only.' : 'The sender confirmed these details and the package has not been collected.'}</label>
+  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button class="btn" type="submit">Save label changes</button></div>
+  <div class="inline-alert" role="alert"></div>
+ </form>`,
+  );
+  layer.querySelector('.modal').classList.add('wide-label');
+  const form = layer.querySelector('form'),
+    err = form.querySelector('[role="alert"]'),
+    key = crypto.randomUUID();
+  form.querySelector('[data-back]').onclick = closeModal;
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    if (form.getAttribute('aria-busy') === 'true') return;
+    err.textContent = '';
+    const fields = new FormData(form);
+    const patch = { sender: {}, recipient: {} };
+    for (const [n, v] of fields) {
+      const [who, k] = n.split('.');
+      if (k && Object.hasOwn(patch, who) && v.trim() !== String(s[who][k] || '')) patch[who][k] = v.trim();
+    }
+    if (!Object.keys(patch.sender).length && !Object.keys(patch.recipient).length) {
+      err.textContent = 'Change at least one label detail.';
+      return;
+    }
+    form.setAttribute('aria-busy', 'true');
+    busy(form, true);
+    try {
+      await rpc('amend_label', {
+        p_shipment: s.id,
+        p_last: s.history.at(-1).id,
+        p_updated_at: s.updated_at,
+        p_sender: patch.sender,
+        p_recipient: patch.recipient,
+        p_reason: fields.get('reason').trim(),
+        p_request_id: key,
+      });
+      if (!form.isConnected) return;
+      closeModal();
+      await afterSave();
+      if (!app.querySelector('.tracking-header') || !app.innerText.includes(s.tracking_number)) return;
+      const message = $('#copy-result');
+      if (message) {
+        message.className = 'workflow-success';
+        message.textContent = 'Label corrected. Print the updated label before pickup.';
+        message.scrollIntoView({ block: 'nearest' });
+      }
+    } catch (e) {
+      err.textContent = e.message;
+      busy(form, false);
+    } finally {
+      form.removeAttribute('aria-busy');
+    }
+  };
+}
+
 function confirmQuote(s, refresh) {
   const m = modal(
     'Confirm shipping charge',
@@ -927,6 +1029,7 @@ async function shipmentDetail(id, version) {
       <div class="button-row">${actionLink('track/' + s.tracking_number, 'Track package', 'btn')}
        <a class="btn outline" href="#label/${id}">${glyph('label', 18)} Print label</a>
        ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy tracking link</button>' : ''}
+       ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct label details</button>' : ''}
        ${isAdmin() ? actionLink('scan/' + s.id, 'Update status') : ''}</div><span role="status" id="copy-result"></span>
       ${s.status === 'label_created' && !s.is_test ? '<p class="field-hint">Your label is ready. <a href="#pickup">Arrange pickup with Fulfillment</a> to hand over the parcel.</p>' : ''}
      </section>
@@ -951,6 +1054,7 @@ async function shipmentDetail(id, version) {
             feedback.textContent = link;
           }
         };
+      if ($('#edit-label')) $('#edit-label').onclick = () => labelEditor(s, refresh);
       if ($('#pricing')) $('#pricing').onclick = () => confirmQuote(s, refresh);
       if ($('#cancel-package')) $('#cancel-package').onclick = () => cancelParcel(s.id, refresh);
       if ($('#detail-photos')) proofGallery(id, $('#detail-photos'));
@@ -1056,19 +1160,50 @@ function bindProofPicker(form) {
     },
   };
 }
-function openProofViewer(img, caption) {
+let openProof = null;
+async function openProofViewer(img, caption, path) {
   const layer = modal(
     'Delivery photo',
-    '<div class="proof-viewer"><img alt="Delivery photo in full"><p></p></div>',
+    '<div class="proof-viewer"><img alt="Delivery photo in full" hidden><p role="status">Opening photo…</p></div>',
   );
   layer.querySelector('.modal').classList.add('large-photo');
-  layer.querySelector('img').src = img.currentSrc || img.src;
-  layer.querySelector('p').textContent = caption;
+  const gallery = img.closest('.proof-gallery');
+  const full = layer.querySelector('img'),
+    line = layer.querySelector('p');
+  openProof = { gallery, path };
+  // Close a stale full-size image on correction, removal, sign-out or withdrawal.
+  const observe = new MutationObserver(() => {
+    if (!gallery?.isConnected && layer.isConnected) closeModal();
+  });
+  observe.observe(app, { childList: true, subtree: true });
+  layer.addEventListener(
+    'modalclose',
+    () => {
+      observe.disconnect();
+      openProof = null;
+      full.removeAttribute('src');
+    },
+    { once: true },
+  );
+  try {
+    const { data, error } = await db.storage.from('delivery-proof').createSignedUrl(path, 60);
+    if (error) throw error;
+    if (!layer.isConnected || !gallery?.isConnected) return;
+    full.src = data.signedUrl;
+    await full.decode();
+    if (layer.isConnected) {
+      full.hidden = false;
+      line.textContent = caption;
+    }
+  } catch {
+    line.textContent = 'This photo is unavailable. Close this view and refresh the shipment.';
+  }
 }
 async function drawProofGallery(target, photos, s = null, afterSave = null) {
   if (!target?.isConnected) return;
   const ticket = crypto.randomUUID();
   target.dataset.read = ticket;
+  if (openProof?.gallery === target && !photos.some((p) => p.path === openProof.path)) closeModal();
   const signature = JSON.stringify(photos);
   if (target.dataset.signature === signature && Date.now() - Number(target.dataset.loadedAt) < 44000) return;
   if (target.dataset.signature !== signature) {
@@ -1087,8 +1222,15 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
     const dated = 'Added ' + date(p.created_at);
     card.innerHTML = `<button class="photo-open" type="button" aria-label="Enlarge delivery photo"><img alt="Delivery photo"><span>Enlarge</span></button><figcaption>${esc(dated)}<br>${esc(label)}</figcaption>`;
     const img = card.querySelector('img');
+    img.decoding = 'async';
+    img.onerror = () => {
+      if (!img.isConnected) return;
+      target.removeAttribute('data-signature');
+      card.querySelector('.photo-open span').textContent = 'Retry photo';
+      img.alt = 'Photo unavailable';
+    };
     img.src = data.signedUrl;
-    card.querySelector('button').onclick = () => openProofViewer(img, dated + ' · ' + label);
+    card.querySelector('button').onclick = () => openProofViewer(img, dated + ' · ' + label, p.path);
     if (controls) {
       const nav = document.createElement('div');
       nav.className = 'row-links';
@@ -1184,7 +1326,8 @@ function photoDialog(s, action, photo, afterSave) {
       form.querySelector(':scope>.inline-alert').textContent = 'Enter a reason with at least 3 characters.';
       return;
     }
-    busy(form, true);
+    const active = [...form.elements].filter((el) => !el.disabled);
+    active.forEach((el) => (el.disabled = true));
     form.setAttribute('aria-busy', 'true');
     try {
       const path = picker ? await picker.path(s.id) : null;
@@ -1204,7 +1347,7 @@ function photoDialog(s, action, photo, afterSave) {
       await afterSave('Delivery photos updated.');
     } catch (err) {
       form.querySelector(':scope>.inline-alert').textContent = err.message;
-      busy(form, false);
+      active.forEach((el) => (el.disabled = false));
     } finally {
       form.removeAttribute('aria-busy');
     }
@@ -1310,7 +1453,7 @@ function parseTracking(value) {
     .filter(Boolean);
 }
 async function track(code, version) {
-  const codes = Array.from(new Set(parseTracking(code)));
+  const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
   app.innerHTML = `<section class="tracking-page"><h1>Track a package</h1><div class="tracking-body"><div class="tracking-box"><label for="tracking-input">Tracking number</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
  ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
@@ -1397,7 +1540,8 @@ async function track(code, version) {
         }
       }
       if (html && markup.get(slot) !== html) {
-        const closed = slot.querySelector('details')?.open === false;
+        const previous = slot.querySelector('details');
+        const closed = previous && (previous.dataset.expanded === 'false' || !previous.open);
         slot.innerHTML = html;
         markup.set(slot, html);
         if (closed) slot.querySelector('details')?.removeAttribute('open');
@@ -1559,9 +1703,9 @@ async function showRevisions(id, target) {
       ? `<ol class="revision-list">${data
           .map(
             (r) => `<li>
-  <strong>${esc(actions[r.action] || r.action)}${r.action === 'withdraw' ? ' (' + Number(r.affected) + ')' : ''}</strong>
+  <strong>${r.fields?.length ? 'Corrected label' : esc(actions[r.action] || r.action)}${r.action === 'withdraw' ? ' (' + Number(r.affected) + ')' : ''}</strong>
   <div>${esc(r.reviewer)} · ${esc(date(r.changed_at))}</div>
-  <p>${esc(r.reason)}</p>
+  <p>${esc(r.reason)}</p>${r.fields?.length ? '<p>Changed ' + r.fields.map((k) => esc(k.replaceAll('_', ' ').replace('.', ' · '))).join(', ') + '</p>' : ''}
   ${r.old_time ? `<small>Original · ${esc(status(r.old_status))} · ${esc(date(r.old_time))}<br>${esc(r.old_location)} · ${esc(r.old_note)} ${esc(r.old_method || '')}</small>` : ''}
   </li>`,
           )
@@ -1647,9 +1791,7 @@ function bindScanForm(s, afterSave, setSaving) {
     setSaving(true);
     f.setAttribute('aria-busy', 'true');
     try {
-      values.p_occurred_at = fields.time_now.checked
-        ? new Date().toISOString()
-        : easternInstant(fields.occurred_at.value);
+      values.p_occurred_at = fields.time_now.checked ? null : easternInstant(fields.occurred_at.value);
       values.p_upload = delivery ? await picker.path(s.id) : null;
       if (!f.isConnected) return;
       await rpc('submit_event', values);
@@ -1723,6 +1865,7 @@ async function scan(id, version, demo = false) {
       ${workflowSteps(s.status)}
       <div class="event-columns">
        <div class="operator-form">
+        ${s.status === 'label_created' ? '<p class="edit-label-hint"><a href="#shipment/' + s.id + '">Review addresses or correct the label ' + glyph('right', 16) + '</a></p>' : ''}
         ${scanEditor(s)}
         ${s.status === 'delivered' ? `<div class="manage-proof"><div class="resource-head"><h2>Delivery photos</h2><button type="button" data-add-photo class="plain">${glyph('add', 16)} Add photo</button></div><div class="proof-gallery" id="proof-gallery">Loading photos…</div></div>` : ''}
         ${s.history.length > 1 ? `<div class="latest-undo"><h3>Saved the wrong update?</h3><button class="plain" data-last-undo type="button">${glyph('undo', 17)} Undo ${esc(status(s.status))}</button></div>` : ''}
@@ -1808,6 +1951,24 @@ function loadVendor(file, globalName) {
 function styleShippingForm() {
   const f = $('#shipping-form');
   if (!f) return;
+  const panel = $('#packaging-panel');
+  if (packagingMode === 'branded' && packageTypes.some((p) => p.id === location.hash.split('/')[1])) {
+    const chosen = packageTypes.find((p) => p.id === packageType);
+    const line = f.querySelector('.booking-mode');
+    if (chosen && line) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'plain';
+      b.innerHTML = 'Packaging · ' + esc(chosen.name) + ' ' + glyph('down', 16);
+      b.onclick = () => {
+        panel.scrollIntoView({ behavior: releaseMotion ? 'smooth' : 'instant', block: 'start' });
+        panel.querySelector('input[name=package_type]:checked')?.focus({ preventScroll: true });
+      };
+      line.append(b);
+      panel.addEventListener('change', () => b.remove(), { once: true });
+    }
+  }
+
   const blocks = [...f.querySelectorAll('.ship-address-grid')];
   for (const [index, block] of blocks.entries()) {
     const key = index ? 'to_' : 'from_',
@@ -2282,89 +2443,7 @@ function shipFloat(name, label, value = '', type = 'text', required = false, ext
   );
 }
 
-function bindCountries() {
-  document.onclick = (e) => {
-    if (!e.target.closest('.country-wrap')) {
-      all('.country-pop').forEach((x) => (x.hidden = true));
-      all('[data-country]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
-    }
-  };
-  const names = new Intl.DisplayNames(['en'], { type: 'region' });
-  const codes =
-    'AR AU AT BD BE BR CA CN CO CR CZ DK DO FI FR DE GR HK HU IN ID IE IT JP KR LU MO MY MX NP NL NZ NO PK PH PL PT PR QA RO SA SG ZA ES LK SE CH TW TH AE GB US VN'.split(
-      ' ',
-    );
-  const countries = codes.map((c) => names.of(c)).sort();
-  all('[data-country]').forEach((b) => {
-    const prefix = b.dataset.country,
-      pop = $('#' + prefix + 'countries'),
-      search = pop.querySelector('input'),
-      list = pop.querySelector('.country-options'),
-      value = $('[name="' + prefix + 'country"]');
-    const render = () => {
-      const options = [...new Set([value.value, ...countries])]
-        .filter((c) => c.toLowerCase().includes(search.value.toLowerCase()))
-        .sort();
-      list.innerHTML =
-        options
-          .map(
-            (c) =>
-              '<button type="button" role="option" aria-selected="' +
-              (c === value.value) +
-              '" data-value="' +
-              esc(c) +
-              '">' +
-              esc(c) +
-              '</button>',
-          )
-          .join('') || '<p style="padding:14px">No matching country.</p>';
-      list.querySelectorAll('button').forEach(
-        (o) =>
-          (o.onclick = () => {
-            value.value = o.dataset.value;
-            b.querySelector('span').textContent = value.value;
-            pop.hidden = true;
-            b.setAttribute('aria-expanded', 'false');
-            b.focus();
-          }),
-      );
-    };
-    b.onclick = () => {
-      const opening = pop.hidden;
-      all('.country-pop').forEach((x) => (x.hidden = true));
-      all('[data-country]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
-      pop.hidden = !opening;
-      b.setAttribute('aria-expanded', String(opening));
-      if (opening) {
-        search.value = '';
-        render();
-        search.focus();
-      }
-    };
-    search.oninput = render;
-    pop.onkeydown = (e) => {
-      if (e.key === 'Escape') {
-        pop.hidden = true;
-        b.setAttribute('aria-expanded', 'false');
-        b.focus();
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const opts = [...list.querySelectorAll('button')],
-          at = opts.indexOf(document.activeElement);
-        opts[(at + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length]?.focus();
-      }
-    };
-  });
-  all('[data-address-extra]').forEach(
-    (b) =>
-      (b.onclick = () => {
-        const target = $('#' + b.dataset.addressExtra + 'address-extra');
-        target.hidden = !target.hidden;
-        if (!target.hidden) target.querySelector('input').focus();
-      }),
-  );
-}
+function bindCountries() {}
 function packageDimensions() {
   const p = packageTypes.find((p) => p.id === packageType);
   return packagingMode === 'branded' && p?.dims
@@ -2439,7 +2518,13 @@ function packagingPanel() {
               '><span class="pack-copy"><b>' +
               esc(p.name) +
               '</b>' +
-              (p.dims ? '<small>' + p.dims.join(' x ') + ' in</small>' : '') +
+              (p.dims
+                ? '<small>' +
+                  (shippingUnit === 'imperial'
+                    ? p.dims.join(' × ') + ' in'
+                    : p.dims.map((n) => Number((n * 2.54).toFixed(2))).join(' × ') + ' cm') +
+                  '</small>'
+                : '') +
               '</span>' +
               packageArt(p.id) +
               '</label>',
@@ -2498,17 +2583,26 @@ function bindPackaging() {
     for (const n of ['length', 'width', 'height'])
       standardMeasures[n] = convert(standardMeasures[n] ?? '', old === 'imperial' ? 2.54 : 1 / 2.54);
     $('#package-measurements').innerHTML = packageMeasurements();
+    all('.pack-card').forEach((card, index) => {
+      const d = packageTypes[index]?.dims;
+      if (d && card.querySelector('small'))
+        card.querySelector('small').textContent =
+          shippingUnit === 'imperial'
+            ? d.join(' × ') + ' in'
+            : d.map((n) => Number((n * 2.54).toFixed(2))).join(' × ') + ' cm';
+    });
     bindFieldValidation();
   };
   if ($('#measurement-tip')) {
     const tip = $('#measurement-tip'),
       panel = $('#measurement-help');
     tip.onclick = () => {
-      panel.hidden = !panel.hidden;
-      tip.setAttribute('aria-expanded', String(!panel.hidden));
+      const open = tip.getAttribute('aria-expanded') !== 'true';
+      smoothDisclosure(panel, open);
+      tip.setAttribute('aria-expanded', String(open));
     };
     panel.querySelector('button').onclick = () => {
-      panel.hidden = true;
+      smoothDisclosure(panel, false);
       tip.setAttribute('aria-expanded', 'false');
       tip.focus();
     };
@@ -2585,7 +2679,12 @@ function ship() {
       height: Number((+d.height * factor).toFixed(6)),
     };
     if (measurements.weight > 1000 || ['length', 'width', 'height'].some((k) => measurements[k] > 500)) {
-      message('Maximum supported weight is 1,000 kg and each dimension must be 500 cm or less.');
+      message(
+        shippingUnit === 'imperial'
+          ? 'Maximum weight is 2,204 lb. Each dimension must be 196.85 inches or less.'
+          : 'Maximum weight is 1,000 kg. Each dimension must be 500 cm or less.',
+      );
+      $('#message').scrollIntoView({ block: 'center' });
       return;
     }
     shipDraft = {
@@ -3359,12 +3458,16 @@ function paymentShipping() {
           ? 'Shipping charge awaiting confirmation'
           : money(q.amount, q.currency)) +
       '</p><p>No payment is collected on this website. Creating a tracking number does not confirm a pickup or a delivery date.</p>' +
-      (q.amount == null
+      (!shipDraft.is_test && q.amount == null
         ? '<p>Contact Fulfillment to confirm the shipping charge and handover arrangements.</p>'
         : '') +
       '<label class="ship-check"><input type="checkbox" id="payment-ack" ' +
       (shipDraft.sender.payment_ack ? 'checked' : '') +
-      '>I understand that payment and pickup must be arranged with Fulfillment.</label></section><div class="ship-actions"><button id="payment-back" class="btn outline">‹ Additional Details</button><button id="payment-next" class="btn">Review Shipment ›</button></div>',
+      '>' +
+      (shipDraft.is_test
+        ? 'I understand this creates a private test shipment only.'
+        : 'I understand that payment and pickup must be arranged with Fulfillment.') +
+      '</label></section><div class="ship-actions"><button id="payment-back" class="btn outline">‹ Additional Details</button><button id="payment-next" class="btn">Review Shipment ›</button></div>',
   );
   $('#payment-back').onclick = additionalShipping;
   $('#payment-next').onclick = () => {
@@ -4548,6 +4651,11 @@ async function route() {
         quote();
         break;
       case 'ship':
+        if (arg && packageTypes.some((p) => p.id === arg)) {
+          packagingMode = 'branded';
+          packageType = arg;
+          unpackaged = false;
+        }
         ship();
         break;
       case 'resume':
@@ -4842,7 +4950,7 @@ const contentPages = {
       ],
       [
         'Check before creating the label',
-        'Review spelling, postal codes and both phone numbers. A country in the address selector does not mean that route is available.',
+        'Review spelling, postal codes and both phone numbers. Confirm the state and ZIP code for both US addresses.',
       ],
     ],
     related: ['ship', 'coverage', 'labels'],
@@ -5436,7 +5544,9 @@ function packagingPage() {
           (p.dims
             ? p.dims.join(' × ') + ' in. Enter the actual packed weight.'
             : 'Enter the actual envelope dimensions and weight.') +
-          '</p><a href="#ship">Use in Shipping Form ›</a></article>',
+          '</p><a href="#ship/' +
+          p.id +
+          '">Use in Shipping Form ›</a></article>',
       )
       .join('') +
     '</div></section>' +
@@ -6070,5 +6180,13 @@ if (initialAuthError) {
   history.replaceState(null, '', location.pathname + location.search + '#reset-password');
 } else if (initialAuthType === 'signup' && session) {
   history.replaceState(null, '', location.pathname + location.search + '#auth-confirmed');
+}
+if (!location.hash && !initialAuthType && !initialAuthError) {
+  const q = new URLSearchParams(location.search),
+    t = normalizeTracking(q.get('tracking'));
+  if (trackingID(t)) {
+    q.delete('tracking');
+    history.replaceState(null, '', location.pathname + (q.size ? '?' + q.toString() : '') + '#track/' + t);
+  }
 }
 await route();
