@@ -390,6 +390,106 @@ function detachDialog(layer) {
   });
 }
 
+function scanCode(text) {
+  const value = String(text || '').trim(),
+    prefix = 'https://fulfilment.site/#track/';
+  return normalizeTracking(value.startsWith(prefix) ? value.slice(prefix.length) : value);
+}
+function sampleScanRow(image, width, height, center) {
+  const line = new Float32Array(width),
+    lo = Math.max(0, center - 4),
+    hi = Math.min(height, center + 5);
+  for (let y = lo; y < hi; y++) {
+    let offset = 4 * y * width;
+    for (let i = 0; i < width; i++, offset += 4) {
+      line[i] += (image[offset] + 2 * image[offset + 1] + image[offset + 2]) / (4 * (hi - lo));
+    }
+  }
+  return line;
+}
+// Downscaled screenshots sometimes render one bar module per pixel. Find the
+// clear margins, align the sample grid to Code 128's 11-module symbol width, and
+// return only a complete, checksum-validated ZXing result. No OCR or corrections
+// to decoded characters. This fallback never submits a number.
+function readNarrowCode(line, read) {
+  const threshold = 128;
+  let first = -1,
+    last = -1,
+    bestStart = 0,
+    bestEnd = 0;
+  function keep() {
+    if (last - first > bestEnd - bestStart) {
+      bestStart = first;
+      bestEnd = last + 1;
+    }
+  }
+  for (let i = 0; i < line.length; i++)
+    if (line[i] < threshold) {
+      if (first < 0 || i - last > 10) {
+        keep();
+        first = i;
+      }
+      last = i;
+    }
+  keep();
+  const span = bestEnd - bestStart;
+  if (span < 160 || span > 434 || bestStart < 3 || line.length - bestEnd < 3) return '';
+  const lum = new Float32Array(line.length);
+  for (let i = 1; i + 1 < line.length; i++) lum[i] = line[i] + (2 * (2 * line[i] - line[i - 1] - line[i + 1])) / 3;
+  // 21 alphanumeric characters with optional digit pairs, plus start, check and stop.
+  const widths = Array.from({ length: 10 }, (_, i) => 11 * (i + 15) + 2).sort(
+    (a, b) => Math.abs(span - a) - Math.abs(span - b),
+  );
+  for (const width of widths) {
+    if (span / width < 0.93 || span / width > 1.66) continue;
+    for (const [dx, dy] of [
+      [0, 0],
+      [-0.25, 0],
+      [0, 0.25],
+      [-0.5, 0],
+      [0, 0.5],
+      [-0.25, 0.25],
+      [0.25, 0],
+      [0, -0.25],
+    ]) {
+      const pitch = (span + dy - dx) / width,
+        values = new Uint8ClampedArray(width);
+      let changes = 0,
+        lastBlack = false;
+      for (let i = 0; i < width; i++) {
+        const x = bestStart + dx + pitch * (i + 0.5) - 0.5,
+          left = Math.floor(x),
+          f = x - left;
+        values[i] = lum[left] * (1 - f) + lum[left + 1] * f;
+        const black = values[i] < threshold;
+        if (black !== lastBlack) changes++;
+        lastBlack = black;
+      }
+      // A valid Code 128 contains six transitions per symbol plus the last stop bar.
+      if (changes !== 6 * ((width - 2) / 11) + 1) continue;
+      const result = read(values, threshold);
+      if (trackingID(result)) return result;
+    }
+  }
+  return '';
+}
+function readScanBand(reader, line) {
+  const target = document.createElement('canvas');
+  target.height = 40;
+  const ctx = target.getContext('2d', { willReadFrequently: true });
+  function decode(row, threshold) {
+    target.width = row.length + 48;
+    const frame = ctx.createImageData(target.width, target.height);
+    const first = new Uint8ClampedArray(4 * target.width).fill(255);
+    for (let i = 0; i < row.length; i++) if (row[i] < threshold) first.fill(0, (i + 24) * 4, (i + 24) * 4 + 3);
+    for (let y = 0; y < target.height; y++) frame.data.set(first, first.length * y);
+    ctx.putImageData(frame, 0, 0);
+    return tryBarcode(reader, target);
+  }
+  const direct = decode(line, 128);
+  return trackingID(direct) ? direct : readNarrowCode(line, decode);
+}
+
 // A full label often places its Code 128 well below the center of the picture.
 // Locate continuous bands of dark/light transitions, then try the middle of each
 // band in both orientations. Decoding and image processing stay on this device.
@@ -433,7 +533,7 @@ function labelScanBands(data, width, height) {
 }
 function tryBarcode(reader, canvas) {
   try {
-    return normalizeTracking(reader.decodeFromCanvas(canvas).getText());
+    return scanCode(reader.decodeFromCanvas(canvas).getText());
   } catch {
     return '';
   }
@@ -447,7 +547,7 @@ async function scanLabelFile(reader, file, cancelled) {
     if (cancelled()) return '';
     const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
     if (!longer) return '';
-    const scale = Math.min(2, Math.min(2600, Math.max(1200, longer)) / longer);
+    const scale = Math.min(1, 2600 / longer);
     const w = Math.max(1, Math.round(picture.naturalWidth * scale)),
       h = Math.max(1, Math.round(picture.naturalHeight * scale));
     const frame = document.createElement('canvas'),
@@ -467,7 +567,8 @@ async function scanLabelFile(reader, file, cancelled) {
       }
       ctx.drawImage(picture, 0, 0, w, h);
       ctx.restore();
-      const rows = labelScanBands(ctx.getImageData(0, 0, cw, ch).data, cw, ch);
+      const pixels = ctx.getImageData(0, 0, cw, ch).data,
+        rows = labelScanBands(pixels, cw, ch);
       band.width = cw + 64;
       band.height = 48;
       const bc = band.getContext('2d', { willReadFrequently: true });
@@ -480,6 +581,10 @@ async function scanLabelFile(reader, file, cancelled) {
         const found = tryBarcode(reader, band);
         if (trackingID(found)) return found;
         if (found) different = true;
+        if (row === rows[0] || row === rows[1]) {
+          const narrow = readScanBand(reader, sampleScanRow(pixels, cw, ch, row));
+          if (trackingID(narrow)) return narrow;
+        }
       }
       const found = tryBarcode(reader, frame);
       if (trackingID(found)) return found;
@@ -493,16 +598,15 @@ async function scanLabelFile(reader, file, cancelled) {
   }
 }
 function addScan(existing, incoming) {
-  const codes = [...new Set([...parseTracking(existing), normalizeTracking(incoming)])];
-  if (!trackingID(normalizeTracking(incoming)))
-    return { error: 'This barcode is not a Fulfillment tracking number.' };
+  const codes = [...new Set([...parseTracking(existing), scanCode(incoming)])];
+  if (!trackingID(scanCode(incoming))) return { error: 'This barcode is not a Fulfillment tracking number.' };
   if (codes.length > 25) return { error: 'Your list already contains 25 numbers. Track these packages first.' };
   return { value: codes.join('\n') };
 }
 function scanCamera() {
   const m = modal(
     'Scan a barcode',
-    `<p>Use the barcode on your Fulfillment label. Choose a photo or start your camera.</p>
+    `<p>Use the barcode or QR code on your Fulfillment label. Choose a photo or start your camera.</p>
   <video id="scan-video" playsinline muted hidden></video>
   <div id="scan-status" role="status">Loading scanner…</div>
   <button class="btn" id="scan-start">${glyph('camera', 19)} Start camera</button>
@@ -690,6 +794,32 @@ function importNumbers() {
   };
 }
 
+function drawTrackingQR(el, number) {
+  if (!el || !trackingID(number) || !window.qrcode) return;
+  const qr = window.qrcode(0, 'M');
+  qr.addData('https://fulfilment.site/#track/' + number, 'Byte');
+  qr.make();
+  const count = qr.getModuleCount(),
+    margin = 4,
+    side = count + 2 * margin;
+  const path = [];
+  for (let y = 0; y < count; y++)
+    for (let x = 0; x < count; x++) {
+      if (qr.isDark(y, x)) path.push('M' + (margin + x) + ' ' + (margin + y) + 'h1v1h-1z');
+    }
+  el.innerHTML =
+    '<svg viewBox="0 0 ' +
+    side +
+    ' ' +
+    side +
+    '" xmlns="http://www.w3.org/2000/svg" aria-label="QR code for package tracking" role="img" shape-rendering="crispEdges"><rect width="' +
+    side +
+    '" height="' +
+    side +
+    '" fill="white"/><path d="' +
+    path.join('') +
+    '" fill="black"/></svg>';
+}
 // Render only a server-authorized shipment. Check the current revision immediately
 // before printing so an old, corrected or cancelled label is not printed by mistake.
 function labelMarkup(s) {
@@ -724,7 +854,7 @@ function labelMarkup(s) {
     <div class="label-banner"><img class="fulfillment-logo" src="assets/fulfillment.svg" alt="Fulfillment" width="1220" height="162"><strong>${esc(status(s.service_code))}</strong></div>
     ${banner ? '<div class="stamp">' + esc(banner) + '</div>' : ''}
     <div class="paper-origin"><small>From</small>${person(s.sender)}</div>
-    <div class="paper-dest"><small>Ship to</small>${person(s.recipient)}</div>
+    <div class="paper-dest"><div><small>Ship to</small>${person(s.recipient)}</div>${active ? '<div class="label-qr"></div>' : ''}</div>
     <div class="paper-package"><span>${esc(shipmentMeasurements(s))}</span><span>US Domestic</span></div>
     <div class="paper-code">${active ? '<svg id="barcode" role="img" aria-label="Tracking barcode"></svg>' : ''}
      <strong class="mono">${esc(s.tracking_number)}</strong>
@@ -748,7 +878,10 @@ async function label(id, version) {
     const button = $('#print'),
       note = $('#label-state');
     try {
-      await loadVendor('label-code128.min.js', 'JsBarcode');
+      await Promise.all([
+        loadVendor('label-code128.min.js', 'JsBarcode'),
+        loadVendor('label-qr.js', 'qrcode').catch(() => {}),
+      ]);
       if (version !== routeVersion || !button.isConnected) return;
       window.JsBarcode('#barcode', s.tracking_number, {
         format: 'CODE128',
@@ -759,6 +892,11 @@ async function label(id, version) {
         marginRight: 24,
         width: 2,
       });
+      try {
+        drawTrackingQR(app.querySelector('.label-qr'), s.tracking_number);
+      } catch {
+        /* Code 128 is independently usable. */
+      }
       button.disabled = false;
       ready = true;
       button.onclick = async () => {
@@ -1081,7 +1219,7 @@ function rankedPages(query, limit = 12) {
     );
   const terms = words.length ? words : [q];
   return Object.entries(pageNames)
-    .filter(([k]) => canSeePage(k) && !['proof', 'shipment', 'scan'].includes(k))
+    .filter(([k]) => canSeePage(k) && !['proof', 'shipment', 'scan', 'label'].includes(k))
     .map(([k, v]) => {
       const page = contentPages[k],
         title = v.toLowerCase(),
@@ -1109,6 +1247,8 @@ function liveSearch(overlay) {
   const input = overlay.querySelector('input'),
     list = overlay.querySelector('.search-suggestions');
   input.maxLength = 150;
+  input.type = 'search';
+  input.setAttribute('enterkeyhint', 'search');
   input.setAttribute('aria-controls', 'search-matches');
   list.id = 'search-matches';
   list.setAttribute('aria-live', 'polite');
@@ -1116,6 +1256,7 @@ function liveSearch(overlay) {
     const q = input.value.trim(),
       code = normalizeTracking(q),
       hits = rankedPages(q, 6);
+    list.dataset.caption = trackingID(code) ? 'Tracking number' : q ? 'Suggested results' : 'Popular topics';
     list.innerHTML = trackingID(code)
       ? `<a href="#track/${code}">${glyph('pin', 18)} Track ${esc(code)}</a>`
       : hits.length
@@ -1129,6 +1270,15 @@ function liveSearch(overlay) {
   }
   input.oninput = draw;
   draw();
+  overlay.addEventListener('keydown', (event) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const links = [...list.querySelectorAll('a')],
+      index = links.indexOf(event.target);
+    if (!links.length || (event.target !== input && index < 0)) return;
+    event.preventDefault();
+    if (event.key === 'ArrowDown') (links[index + 1] || input).focus();
+    else (index < 0 ? links.at(-1) : links[index - 1] || input).focus();
+  });
   overlay.querySelector('form').onsubmit = (e) => {
     e.preventDefault();
     goSearch(input.value);
@@ -1169,7 +1319,7 @@ function shipmentRow(s, ops) {
   <nav class="row-links" aria-label="Shipment actions">
    <a href="#shipment/${id}">View details</a>
    ${ops ? `<a href="#track/${code}">Customer tracking</a>` : ''}
-   <a href="#label/${id}">Print label</a>
+   <a href="#label/${id}">${s.status === 'label_created' ? 'Print label' : 'View label'}</a>
    ${s.status === 'delivered' ? `<a href="#proof/${code}">Delivery proof</a>` : ''}
    ${ops && !s.is_test && /^\d{2}-\d{5}-\d{5}$/.test(s.sender.reference || '') ? `<a href="#ebay/${code}">eBay tracking</a>` : ''}
    ${!ops && s.status === 'label_created' ? `<button type="button" class="plain" data-cancel="${id}">Cancel shipment</button>` : ''}
@@ -1523,7 +1673,7 @@ async function shipmentDetail(id, version) {
       <div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
       <p>Created ${esc(date(s.created_at))}</p>
       <div class="button-row">${actionLink('track/' + s.tracking_number, 'Track package', 'btn')}
-       <a class="btn outline" href="#label/${id}">${glyph('label', 18)} Print label</a>
+       <a class="btn outline" href="#label/${id}">${glyph('label', 18)} ${s.status === 'label_created' ? 'Print label' : 'View label'}</a>
        ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy tracking link</button>' : ''}
        ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct label details</button>' : ''}
        ${isAdmin() ? actionLink('scan/' + s.id, 'Update status') : ''}</div><span role="status" id="copy-result"></span>
@@ -6005,7 +6155,7 @@ function contentRoute(page, arg) {
         editorialHero('Fulfillment Site Map', 'Find shipping tools, support topics and account pages.') +
         '<section class="editorial-section content-width site-map">' +
         Object.keys(pageNames)
-          .filter((k) => k !== 'sitemap' && canSeePage(k) && !['proof', 'shipment', 'scan'].includes(k))
+          .filter((k) => k !== 'sitemap' && canSeePage(k) && !['proof', 'shipment', 'scan', 'label'].includes(k))
           .map((k) => linkTo(k))
           .join('') +
         '</section>';
@@ -6264,7 +6414,9 @@ function openSitePanel(kind) {
           .join('') +
         (session && role === 'admin' ? '<a class="drawer-direct" href="#operations">Manage Tracking</a>' : '') +
         '<a class="drawer-direct" href="#support">Support</a><p class="drawer-locale">United States · English</p></nav>'
-      : '<section class="site-drawer search-drawer" aria-label="Website search"><button class="close-search" aria-label="Close search">×</button><form><label for="global-search">What are you looking for?</label><div class="search-line"><input id="global-search" aria-label="Track a package or search" name="query" required placeholder="Track a package or search" autocomplete="off"><button class="btn">Search ›</button></div><div class="search-suggestions">' +
+      : '<section class="site-drawer search-drawer" aria-label="Website search"><button class="close-search" aria-label="Close search">×</button><form><label for="global-search">What are you looking for?</label><div class="search-line"><input id="global-search" aria-label="Track a package or search" name="query" required placeholder="Track a package or search" autocomplete="off"><button class="btn">Search ' +
+        glyph('search', 17) +
+        '</button></div><div class="search-suggestions">' +
         ['track', 'packaging', 'contact', 'delivery-change', 'claims', 'pickup', 'returns', 'account-help']
           .map((id) => linkTo(id))
           .join('') +

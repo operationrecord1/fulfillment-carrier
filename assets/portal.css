@@ -1245,6 +1245,137 @@ body .utility .account-menu {
   }
 }
 
+/* Both drawers start directly underneath the measured sticky header. */
+body .site-overlay.search-overlay {
+  pointer-events: auto;
+  inset: var(--nav-bottom, 110px) 0 0;
+  z-index: 75;
+  background: #061b3a66;
+  overflow: hidden;
+}
+body .site-overlay.search-overlay .site-drawer.search-drawer {
+  position: absolute;
+  inset: 0 0 auto auto;
+  max-height: 100%;
+  width: min(100%, 600px);
+  padding: clamp(22px, 3vw, 35px) clamp(17px, 3.5vw, 36px) 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  box-shadow: -5px 10px 24px #0819361a;
+}
+body .search-overlay .search-drawer .close-search {
+  display: grid;
+  place-items: center;
+  right: 15px;
+  top: 15px;
+  box-shadow: none;
+  border: 0;
+  width: 40px;
+  height: 40px;
+  min-width: 0;
+  line-height: 1;
+  padding: 0;
+  font-size: 28px;
+  border-radius: 8px;
+  float: none;
+  color: var(--navy);
+  background: transparent;
+}
+body .search-overlay .search-drawer form > label {
+  display: block;
+  margin: 0 34px 15px 0;
+  font: 735 clamp(20px, 1.7vw, 24px) / 1.28 var(--display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+body .search-overlay .search-drawer .search-line {
+  padding: 0;
+  background: transparent;
+  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+body .search-overlay .search-drawer .search-line .btn {
+  padding: 12px 23px;
+  min-height: 46px;
+  margin: 0;
+  white-space: normal;
+  font: 625 15px/1.35 var(--font);
+}
+body .search-overlay .search-drawer .search-line input {
+  font-size: 16px;
+  width: 100%;
+  max-width: 100%;
+}
+body .search-overlay .search-drawer .search-suggestions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: none;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  margin: 22px 0 0;
+  background: white;
+  box-shadow: none;
+  overflow: visible;
+}
+body .search-overlay .search-drawer .search-suggestions::before {
+  content: attr(data-caption);
+  color: var(--secondary);
+  font: 650 13px/1.45 var(--font);
+  padding: 0 0 6px;
+}
+body .search-overlay .search-drawer .search-suggestions a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 13px 0;
+  color: var(--navy);
+  font-size: 15px;
+  line-height: 1.42;
+  min-width: 0;
+  gap: 10px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+body .search-suggestions a .f-icon {
+  flex-shrink: 0;
+}
+body .search-overlay .search-drawer .search-suggestions a:focus-visible {
+  outline-offset: -2px;
+}
+body .search-overlay .search-drawer .search-suggestions a:last-child {
+  border-bottom: none;
+}
+@media (max-width: 490px) {
+  body .search-overlay .search-drawer .search-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body .site-overlay.search-overlay .site-drawer.search-drawer {
+    padding: 22px var(--gutter);
+  }
+  body .search-overlay .search-drawer .close-search {
+    right: 6px;
+    top: 13px;
+  }
+  body .search-overlay .search-drawer form > label {
+    text-wrap: pretty;
+  }
+}
+@media (max-height: 440px) {
+  body .site-overlay.search-overlay .site-drawer.search-drawer {
+    padding-top: 14px;
+  }
+  body .search-overlay .search-drawer .close-search {
+    top: 7px;
+  }
+  body .search-overlay .search-drawer .search-suggestions {
+    margin-top: 14px;
+  }
+}
+
 .dispatch-hero {
   display: grid;
   isolation: isolate;
@@ -3364,6 +3495,48 @@ body .modal.wide-label input[readonly] {
   }
   #app .labelsheet #barcode {
     min-height: 0;
+  }
+}
+
+#app .labelsheet .paper-dest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+#app .label-qr:empty {
+  display: none;
+}
+#app .label-qr svg {
+  display: block;
+  width: 123px;
+  height: 123px;
+}
+@media (max-width: 525px) {
+  #app .labelsheet .paper-dest {
+    font-size: 1.06em;
+  }
+  #app .label-qr svg {
+    width: 105px;
+    height: 105px;
+  }
+}
+@media (max-width: 395px) {
+  #app .labelsheet .paper-dest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .label-qr svg {
+    width: 123px;
+    height: 123px;
+  }
+}
+@media print {
+  #app .labelsheet .paper-dest {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #app .label-qr svg {
+    width: 24mm;
+    height: 24mm;
   }
 }
 

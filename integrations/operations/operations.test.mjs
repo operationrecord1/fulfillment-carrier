@@ -25,7 +25,7 @@ const src=[
  part('const photoTypes =','function validateProof'),
  "let session=null,role=null,shippingUnit='imperial',packageType='letter',packagingMode='standard';",
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
- ...['labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
+ ...['drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
  'eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
@@ -148,4 +148,27 @@ test('Only an active label includes barcode and print controls. Never print deli
    assert.equal(page.includes('id="barcode"'),status==='label_created');
    assert.equal(page.includes('id="print"'),status==='label_created');
  }
+});
+
+test('Only an exact Fulfillment tracking URL or a complete code is accepted from a QR',()=>{
+ const open='https://fulfilment.site/#track/'+num;
+ assert.equal(run('addScan("",v).value',{v:open}),num);
+ for(const v of [open+'?ignore',open.replace('site/','site.invalid/'),'javascript:void(0)',open.replace('https','http')])assert.ok(run('addScan("",v).error',{v}));
+ const encoded=runInNewContext(load('assets/label-qr.js')+'\n'+fn('trackingID')+fn('drawTrackingQR')+'\nlet el={}; drawTrackingQR(el,num);el.innerHTML',{window:{},num});
+ assert.equal(encoded,undefined);
+ const env={num};env.window=env;
+ const rendered=runInNewContext(load('assets/label-qr.js')+'\n'+fn('trackingID')+fn('drawTrackingQR')+'\nlet el={};drawTrackingQR(el,num);el.innerHTML',env);
+ assert.match(rendered,/QR code for package tracking/);
+ assert.match(rendered,/shape-rendering="crispEdges"/);
+ assert.ok(!rendered.includes('http://fulfilment')&&!rendered.includes('href='));
+});
+test('Blank or low-information scan rows are ignored',()=>{
+ assert.equal(run('readNarrowCode(line,()=>{throw Error("decoder called")})',{line:new Float32Array(500).fill(255)}),'');
+ assert.equal(run('readNarrowCode(line,()=>{throw Error("decoder called")})',{line:new Float32Array(500).fill(0)}),'');
+});
+
+test('Search links never open a label or tracking detail page without a shipment ID',()=>{
+ const items=run("rankedPages('shipping label',100).map(([id])=>id)");
+ assert.ok(items.includes('labels'));
+ assert.equal(items.some(k=>['label','shipment','scan','proof'].includes(k)),false);
 });
