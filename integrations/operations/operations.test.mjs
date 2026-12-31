@@ -25,7 +25,7 @@ const src=[
  part('const photoTypes =','function validateProof'),
  "let session=null,role=null,shippingUnit='imperial',packageType='letter',packagingMode='standard';",
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
- ...['validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
+ ...['labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
  'eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
@@ -115,4 +115,37 @@ test('Private trial rows never offer a marketplace write or linking action',()=>
 });
 test('No trial-account credentials, service key or session token in the release',()=>{
  assert.equal(/sb[_]secret[_]|-----BEGIN (?:RSA |EC )?PRIVATE|@(?:guerrilla)?mailblock|eyJ[\w-]{32}\./.test(js+html),false);
+});
+
+test('Import preserves order, checks the limit and isolates a malformed row',()=>{
+ const nums=Array.from({length:26},(_,i)=>'F'+i.toString(16).toUpperCase().padStart(20,'0'));
+ const read=v=>run('validateImport(v)',{v});
+ assert.equal(read('\ufeff"'+nums[1]+'"\r\n'+nums[0]+'\n'+nums[0]).value,nums[1]+'\n'+nums[0]);
+ assert.equal(read(nums.slice(0,25).join('\r\n')).value,nums.slice(0,25).join('\n'));
+ assert.match(read(nums.join('\n')).error,/1 and 25/);
+ assert.match(read(nums[0]+'\n=SUM(A1:A2)').error,/entry 2/);
+});
+test('Barcode input is duplicate safe and does not submit or replace other numbers',()=>{
+ const list=Array.from({length:25},(_,i)=>'F'+String(i).padStart(20,'0')).join('\n');
+ assert.equal(run('addScan(a,b).value',{a:num,b:num.toLowerCase()}),num);
+ assert.equal(run('addScan(a,b).value',{a:num,b:list.split('\n')[0]}),num+'\n'+list.split('\n')[0]);
+ assert.ok(run('addScan(a,b).error',{a:list,b:num}));
+ assert.ok(run('addScan(a,b).error',{a:list,b:'wrong-code'}));
+});
+test('Reader locates the barcode away from center and ignores single row noise',()=>{
+ const width=400,height=160,data=new Uint8ClampedArray(width*height*4).fill(255);
+ for(let y=0;y<height;y++)if(y===15||y>=126&&y<150)for(let x=40;x<360;x+=4)data.fill(0,4*(y*width+x),4*(y*width+x+2));
+ assert.equal(run('labelScanBands(data,width,height).join(",")',{data,width,height}),'138');
+});
+test('Only an active label includes barcode and print controls. Never print delivery instructions',()=>{
+ const address={name:'<untrusted>',city:'Town',postal_code:'12345',delivery_instructions:'KEEP PRIVATE',address2:'Office B'};
+ const s={...fixture,created_at:ts,sender:address,recipient:address,service_code:'standard',weight_kg:1,length_cm:1,width_cm:1,height_cm:1};
+ for(const status of ['label_created','delivered','cancelled','out_for_delivery']){
+   const page=run('labelMarkup(s)',{s:{...s,status}});
+   assert.ok(page.includes('Private trial'));
+   assert.ok(page.includes('Office B'));
+   assert.doesNotMatch(page,/KEEP PRIVATE|<untrusted>/);
+   assert.equal(page.includes('id="barcode"'),status==='label_created');
+   assert.equal(page.includes('id="print"'),status==='label_created');
+ }
 });

@@ -331,6 +331,502 @@ function afterLeave() {
   document.onclick = null;
 }
 
+let nextAfterLogin = '';
+function showSignInResult(form) {
+  const area = form.closest('.auth-main');
+  form.elements.password.value = '';
+  if (!area) return;
+  const resuming = shipDraft?.sender && quotes.length;
+  const target = resuming
+    ? 'resume'
+    : /^#(?:operations|shipment|proof|label|scan|settings|shipments)(?:\/[A-Za-z0-9-]+)?$/.test(nextAfterLogin)
+      ? nextAfterLogin.slice(1)
+      : isAdmin()
+        ? 'operations'
+        : 'shipments';
+  nextAfterLogin = '';
+  const label = resuming
+    ? 'Resume shipment'
+    : target === 'operations' || target === 'operations/trial'
+      ? 'Manage tracking'
+      : target === 'shipments'
+        ? 'My shipments'
+        : 'Continue';
+  area.querySelector('.auth-intro')?.remove();
+  area.querySelector('h1').textContent = 'Welcome back';
+  const result = document.createElement('div');
+  result.className = 'login-success';
+  result.innerHTML =
+    '<p class="workflow-success" tabindex="-1" role="status">' +
+    glyph('check', 20) +
+    ' You are signed in. Your account is ready.</p><div class="button-row">' +
+    actionLink(target, label, 'btn') +
+    actionLink('account', 'Your account') +
+    '</div>';
+  form.replaceWith(result);
+  result.querySelector('[role=status]').focus({ preventScroll: true });
+}
+
+function detachDialog(layer) {
+  const box = layer.querySelector('.modal');
+  layer.inert = true;
+  if (!releaseMotion || !motionEngine || !box) {
+    layer.remove();
+    return;
+  }
+  // Detach from form and dialog queries during the short exit animation.
+  layer.classList.add('is-closing');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  box.removeAttribute('role');
+  motionEngine.killTweensOf(box);
+  motionEngine.to(box, { y: 5, duration: 0.13, ease: 'power1.in' });
+  motionEngine.to(layer, {
+    opacity: 0,
+    duration: 0.145,
+    ease: 'power1.in',
+    onComplete: () => layer.remove(),
+    onInterrupt: () => layer.remove(),
+  });
+}
+
+// A full label often places its Code 128 well below the center of the picture.
+// Locate continuous bands of dark/light transitions, then try the middle of each
+// band in both orientations. Decoding and image processing stay on this device.
+function labelScanBands(data, width, height) {
+  const groups = [];
+  let start = -1,
+    total = 0;
+  for (let y = 0; y <= height; y++) {
+    let transitions = 0;
+    if (y < height) {
+      let dark = false;
+      for (let i = y * width * 4, end = i + 4 * width; i < end; i += 4) {
+        const light = (data[i] + data[i + 1] * 2 + data[i + 2]) / 4;
+        if (!dark && light < 100) {
+          transitions++;
+          dark = true;
+        }
+        if (dark && light > 160) {
+          transitions++;
+          dark = false;
+        }
+      }
+    }
+    if (transitions >= 66) {
+      if (start < 0) {
+        start = y;
+        total = 0;
+      }
+      total += transitions;
+    } else if (start >= 0) {
+      const length = y - start;
+      if (length >= 2)
+        groups.push({ row: Math.floor((y + start) / 2), score: Math.sqrt(length) * Math.min(total / length, 170) });
+      start = -1;
+    }
+  }
+  return groups
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6)
+    .map((e) => e.row);
+}
+function tryBarcode(reader, canvas) {
+  try {
+    return normalizeTracking(reader.decodeFromCanvas(canvas).getText());
+  } catch {
+    return '';
+  }
+}
+async function scanLabelFile(reader, file, cancelled) {
+  const src = URL.createObjectURL(file);
+  const picture = new Image();
+  try {
+    picture.src = src;
+    await picture.decode();
+    if (cancelled()) return '';
+    const longer = Math.max(picture.naturalWidth, picture.naturalHeight);
+    if (!longer) return '';
+    const scale = Math.min(2, Math.min(2600, Math.max(1200, longer)) / longer);
+    const w = Math.max(1, Math.round(picture.naturalWidth * scale)),
+      h = Math.max(1, Math.round(picture.naturalHeight * scale));
+    const frame = document.createElement('canvas'),
+      band = document.createElement('canvas');
+    let different = false;
+    for (const vertical of [false, true]) {
+      if (cancelled()) return '';
+      const cw = (frame.width = vertical ? h : w),
+        ch = (frame.height = vertical ? w : h);
+      const ctx = frame.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = 'white';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.save();
+      if (vertical) {
+        ctx.translate(h, 0);
+        ctx.rotate(Math.PI / 2);
+      }
+      ctx.drawImage(picture, 0, 0, w, h);
+      ctx.restore();
+      const rows = labelScanBands(ctx.getImageData(0, 0, cw, ch).data, cw, ch);
+      band.width = cw + 64;
+      band.height = 48;
+      const bc = band.getContext('2d', { willReadFrequently: true });
+      bc.imageSmoothingEnabled = false;
+      bc.fillStyle = 'white';
+      bc.fillRect(0, 0, band.width, band.height);
+      for (const row of rows) {
+        if (cancelled()) return '';
+        bc.drawImage(frame, 0, row, cw, 1, 32, 0, cw, band.height);
+        const found = tryBarcode(reader, band);
+        if (trackingID(found)) return found;
+        if (found) different = true;
+      }
+      const found = tryBarcode(reader, frame);
+      if (trackingID(found)) return found;
+      if (found) different = true;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    if (different) return 'other';
+    return '';
+  } finally {
+    URL.revokeObjectURL(src);
+  }
+}
+function addScan(existing, incoming) {
+  const codes = [...new Set([...parseTracking(existing), normalizeTracking(incoming)])];
+  if (!trackingID(normalizeTracking(incoming)))
+    return { error: 'This barcode is not a Fulfillment tracking number.' };
+  if (codes.length > 25) return { error: 'Your list already contains 25 numbers. Track these packages first.' };
+  return { value: codes.join('\n') };
+}
+function scanCamera() {
+  const m = modal(
+    'Scan a barcode',
+    `<p>Use the barcode on your Fulfillment label. Choose a photo or start your camera.</p>
+  <video id="scan-video" playsinline muted hidden></video>
+  <div id="scan-status" role="status">Loading scanner…</div>
+  <button class="btn" id="scan-start">${glyph('camera', 19)} Start camera</button>
+  <label class="choose-label">Choose a label photo<input id="scan-image" type="file" accept="image/*"></label>
+  <p class="field-hint">Images are read on your device. Keep the full barcode visible, including the white space at each end.</p>`,
+  );
+  const video = m.querySelector('video'),
+    start = m.querySelector('#scan-start'),
+    pick = m.querySelector('#scan-image'),
+    info = m.querySelector('#scan-status');
+  let controls = null,
+    closed = false,
+    reading = false,
+    started = false;
+  function stop() {
+    controls?.stop();
+    controls = null;
+    video.srcObject?.getTracks().forEach((t) => t.stop());
+    video.srcObject = null;
+    video.hidden = true;
+    started = false;
+    start.disabled = false;
+    start.textContent = 'Start camera';
+  }
+  m.addEventListener('modalclose', () => {
+    closed = true;
+    stop();
+  });
+  function accept(text) {
+    if (closed) return;
+    const area = $('#tracking-form')?.elements.tracking;
+    if (!area) return;
+    const result = addScan(area.value, text);
+    if (result.error) {
+      info.textContent = result.error;
+      return;
+    }
+    area.value = result.value;
+    area.dispatchEvent(new Event('input'));
+    closeModal();
+    area.focus({ preventScroll: true });
+    area.scrollIntoView({ block: 'nearest' });
+  }
+  async function reader() {
+    await loadVendor('reader.min.js', 'ZXingBrowser');
+    return new window.ZXingBrowser.BrowserMultiFormatReader();
+  }
+  reader()
+    .then(() => {
+      if (!closed && !started && !reading) info.textContent = 'Ready to scan.';
+    })
+    .catch(() => {
+      if (!closed) info.textContent = 'The scanner could not load. Check your connection and try again.';
+    });
+  start.onclick = async () => {
+    if (started) {
+      stop();
+      info.textContent = 'Camera stopped.';
+      return;
+    }
+    if (reading) return;
+    started = true;
+    start.disabled = true;
+    pick.disabled = true;
+    info.textContent = 'Opening camera…';
+    try {
+      const r = await reader();
+      if (closed) return;
+      video.hidden = false;
+      controls = await r.decodeFromVideoDevice(undefined, video, (result, error, c) => {
+        if (result && !reading && started && !closed) {
+          controls = c;
+          accept(result.getText());
+        }
+      });
+      if (closed) {
+        stop();
+        return;
+      }
+      start.textContent = 'Stop camera';
+      start.disabled = false;
+      info.textContent = 'Center the barcode in the camera view.';
+    } catch {
+      stop();
+      info.textContent = 'Check camera permission or choose a label photo.';
+    } finally {
+      pick.disabled = false;
+    }
+  };
+  pick.onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || closed || reading) return;
+    stop();
+    if (
+      !file.size ||
+      file.size > 16 * 1024 * 1024 ||
+      !/^image\/(jpeg|jpg|png|webp|avif|gif|bmp|heic|heif)$/i.test(file.type)
+    ) {
+      info.textContent = 'Choose a photo of up to 16 MB. JPEG and PNG work best.';
+      return;
+    }
+    reading = true;
+    start.disabled = true;
+    pick.disabled = true;
+    info.textContent = 'Reading label…';
+    try {
+      const r = await reader();
+      if (closed) return;
+      const code = await scanLabelFile(r, file, () => closed);
+      if (closed) return;
+      if (code) accept(code);
+      else
+        info.textContent =
+          'No readable barcode found. Try a closer photo with good lighting or type the tracking number.';
+    } catch {
+      if (!closed) info.textContent = 'Could not read this file. Try a clear JPEG or PNG photo of the barcode.';
+    } finally {
+      reading = false;
+      start.disabled = false;
+      pick.disabled = false;
+    }
+  };
+}
+function validateImport(text) {
+  const numbers = parseTracking(
+    String(text || '')
+      .replace(/^\uFEFF/, '')
+      .replace(/"/g, ''),
+  );
+  if (!numbers.length || numbers.length > 25) return { error: 'Enter between 1 and 25 tracking numbers.' };
+  const bad = numbers.findIndex((c) => !trackingID(c));
+  if (bad !== -1)
+    return {
+      error:
+        'Check entry ' +
+        (bad + 1) +
+        '. Use a Fulfillment number starting with F followed by 20 letters (A–F) or digits.',
+    };
+  return { value: Array.from(new Set(numbers)).join('\n') };
+}
+function importNumbers() {
+  const m = modal(
+    'Import tracking numbers',
+    `<p>Select a TXT or CSV file, or paste up to 25 tracking numbers below. Use one number per line.</p><label>Choose file<input id="tracking-file" type="file" accept=".txt,.csv,text/plain,text/csv"></label>
+ <label for="import-text">Tracking numbers</label><textarea id="import-text" rows="5" maxlength="2000" placeholder="One tracking number per line"></textarea>
+ <div id="import-error" role="alert"></div><button class="btn" id="import-apply">Import numbers ${glyph('arrow', 18)}</button>`,
+  );
+  const area = m.querySelector('#import-text'),
+    error = m.querySelector('#import-error'),
+    apply = m.querySelector('#import-apply');
+  area.oninput = () => (error.textContent = '');
+  m.querySelector('#tracking-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    area.value = '';
+    error.textContent = '';
+    if (!/\.(txt|csv)$/i.test(file.name) || file.size > 100000) {
+      error.textContent = 'Choose a TXT or CSV file smaller than 100 KB.';
+      return;
+    }
+    apply.disabled = true;
+    try {
+      area.value = (await file.text()).replace(/"/g, '').trim();
+      const checked = validateImport(area.value);
+      error.textContent = checked.error || '';
+    } catch {
+      error.textContent = 'Unable to read this file. Paste your list below.';
+    } finally {
+      apply.disabled = false;
+    }
+  };
+  apply.onclick = () => {
+    const list = validateImport(area.value);
+    if (list.error) {
+      error.textContent = list.error;
+      area.focus();
+      return;
+    }
+    const target = $('#tracking-form').elements.tracking;
+    target.value = list.value;
+    target.dispatchEvent(new Event('input'));
+    closeModal();
+    target.focus({ preventScroll: true });
+  };
+}
+
+// Render only a server-authorized shipment. Check the current revision immediately
+// before printing so an old, corrected or cancelled label is not printed by mistake.
+function labelMarkup(s) {
+  const training = s.is_test,
+    active = s.status === 'label_created';
+  const note = !active
+    ? s.status === 'cancelled'
+      ? 'Cancelled. This label cannot be used.'
+      : 'This parcel is no longer awaiting pickup. A copy of its original label is shown for your records.'
+    : training
+      ? 'Private trial. Do not use this label for a physical shipment.'
+      : 'Confirm the addresses before printing. Arrange pickup and payment with Fulfillment.';
+  const banner = !active
+    ? (training ? 'Private trial · ' : 'Record only · ') + status(s.status)
+    : training
+      ? 'Private trial · Do not ship'
+      : '';
+  const person = (o) => `<strong>${esc(o.name)}</strong>
+   ${o.contact_name && o.contact_name !== o.name ? '<div>' + esc(o.contact_name) + '</div>' : ''}
+   <div>${esc(o.address)}</div>
+   ${o.address2 ? '<div>' + esc(o.address2) + '</div>' : ''}
+   <div>${esc(o.city)}${o.region ? ', ' + esc(o.region) : ''} ${esc(o.postal_code)}</div>
+   <div>United States${o.phone ? ' · ' + esc(o.phone) : ''}</div>`;
+  return `<section class="page printarea">
+   <div class="label-toolbar no-print">
+     <a href="#shipment/${esc(s.id)}">← Shipment details</a>
+     <div class="resource-head"><h1>Shipping label</h1>${active ? '<button id="print" type="button" class="btn" disabled>' + glyph('label', 19) + ' Print label</button>' : actionLink('track/' + s.tracking_number, 'Track package', 'btn')}</div>
+     <p>${esc(note)}</p>
+     <div id="label-state" role="status" aria-live="polite"></div>
+   </div>
+   <article class="labelsheet" aria-label="Fulfillment shipping label">
+    <div class="label-banner"><img class="fulfillment-logo" src="assets/fulfillment.svg" alt="Fulfillment" width="1220" height="162"><strong>${esc(status(s.service_code))}</strong></div>
+    ${banner ? '<div class="stamp">' + esc(banner) + '</div>' : ''}
+    <div class="paper-origin"><small>From</small>${person(s.sender)}</div>
+    <div class="paper-dest"><small>Ship to</small>${person(s.recipient)}</div>
+    <div class="paper-package"><span>${esc(shipmentMeasurements(s))}</span><span>US Domestic</span></div>
+    <div class="paper-code">${active ? '<svg id="barcode" role="img" aria-label="Tracking barcode"></svg>' : ''}
+     <strong class="mono">${esc(s.tracking_number)}</strong>
+     <div>Created ${esc(date(s.created_at))}</div>
+    </div>
+   </article>
+  </section>`;
+}
+async function label(id, version) {
+  if (!requireUser()) return;
+  shell('Shipping label', '<p>Loading your label…</p>');
+  let lastSeen = '',
+    linked = false,
+    ready = false,
+    request = null,
+    rerun = false;
+  async function draw(s) {
+    app.innerHTML = labelMarkup(s);
+    ready = false;
+    if (s.status !== 'label_created') return;
+    const button = $('#print'),
+      note = $('#label-state');
+    try {
+      await loadVendor('label-code128.min.js', 'JsBarcode');
+      if (version !== routeVersion || !button.isConnected) return;
+      window.JsBarcode('#barcode', s.tracking_number, {
+        format: 'CODE128',
+        displayValue: false,
+        height: 60,
+        margin: 12,
+        marginLeft: 24,
+        marginRight: 24,
+        width: 2,
+      });
+      button.disabled = false;
+      ready = true;
+      button.onclick = async () => {
+        if (!button.isConnected || version !== routeVersion || !ready) return;
+        button.disabled = true;
+        try {
+          await refresh();
+          if (ready && button.isConnected && version === routeVersion) window.print();
+        } finally {
+          if (button.isConnected) button.disabled = false;
+        }
+      };
+    } catch {
+      if (!button.isConnected) return;
+      note.textContent = 'The label barcode could not load. Check your connection and reload this page.';
+    }
+  }
+  async function refresh() {
+    if (version !== routeVersion) return;
+    if (request) {
+      rerun = true;
+      return request;
+    }
+    request = (async () => {
+      do {
+        rerun = false;
+        try {
+          const s = await rpc('shipment', { p_id: id });
+          if (version !== routeVersion) return;
+          if (!s || s.id !== id || !trackingID(s.tracking_number)) throw Error('This label is unavailable.');
+          if (!linked) {
+            startTrackingStream(s, refresh, version);
+            onResume = refresh;
+            linked = true;
+          }
+          if (lastSeen !== s.updated_at || (!ready && s.status === 'label_created')) {
+            const changed = lastSeen && lastSeen !== s.updated_at;
+            await draw(s);
+            if (version !== routeVersion) return;
+            const message = $('#label-state');
+            if (changed && ready && message)
+              message.textContent = 'This label was updated. Review the changes before printing again.';
+            lastSeen = s.updated_at;
+          }
+        } catch (error) {
+          if (version !== routeVersion) return;
+          ready = false;
+          lastSeen = '';
+          shell(
+            'Shipping label',
+            '<p role="alert">Unable to confirm the current label. Check your connection and access to this shipment.</p><div class="button-row"><button type="button" class="btn" id="retry-label">Try again</button>' +
+              actionLink('shipments', 'My shipments') +
+              '</div>',
+          );
+          $('#retry-label').onclick = refresh;
+          if (!linked) onResume = refresh;
+        }
+      } while (rerun && version === routeVersion);
+    })();
+    try {
+      await request;
+    } finally {
+      request = null;
+    }
+  }
+  await refresh();
+}
+
 // The first screen remains usable without motion or an image request.
 function home() {
   const tools = [
@@ -1386,11 +1882,11 @@ async function deliveryProof(code, version) {
         last = s.updated_at;
         shell(
           'Delivery proof',
-          `<section class="detail-body">${testBadge(s)}<div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
+          `<section class="detail-body proof-report"><div class="proof-facts">${testBadge(s)}<div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
      <h2>${esc(status(s.status))}</h2>
-     ${delivered ? `<p>${esc(date(e.occurred_at))} · ${esc(e.location)}</p><p>${esc(e.delivery_method)}</p><div id="proof-view" class="proof-gallery"></div>` : '<p>There is no current delivery confirmation for this package.</p>'}
+     ${delivered ? `<p>${esc(date(e.occurred_at))} · ${esc(e.location)}</p><p>${esc(e.delivery_method)}</p>` : '<p>There is no current delivery confirmation for this package.</p>'}
      <p class="field-hint">All times are US Eastern. Only photos explicitly shared by the carrier are public.</p>
-     <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full tracking history', 'btn outline')}<button id="refresh-proof" class="plain">Refresh</button></div><span id="proof-status" role="status"></span></section>`,
+     <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full tracking history', 'btn outline')}<button id="refresh-proof" class="plain">Refresh</button></div><span id="proof-status" role="status"></span></div>${delivered ? '<div id="proof-view" class="proof-gallery"></div>' : ''}</section>`,
         );
         $('#refresh-proof').onclick = refresh;
       }
@@ -1454,12 +1950,36 @@ function parseTracking(value) {
 }
 async function track(code, version) {
   const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
-  app.innerHTML = `<section class="tracking-page"><h1>Track a package</h1><div class="tracking-body"><div class="tracking-box"><label for="tracking-input">Tracking number</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
+  const showResult = codes.length > 0 && codes.length <= 25 && codes.every(trackingID);
+  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>Track a package</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + 'Track another package</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
  ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
  <div class="tracking-tabs" role="group" aria-label="Saved tracking"><button id="recent-tab">Recently tracked</button><button id="watch-tab">Watchlist</button></div><div id="tracking-saved"></div></div></section>`;
   $('#tracking-form textarea').id = 'tracking-input';
   bindTrack();
+  const entry = $('#show-entry'),
+    box = $('#entry-box'),
+    area = $('#tracking-input');
+  if (entry) {
+    const toggle = (opening) => {
+      entry.setAttribute('aria-expanded', String(opening));
+      entry.innerHTML = opening
+        ? glyph('down', 18) + 'Hide tracking form'
+        : glyph('add', 18) + 'Track another package';
+      smoothDisclosure(box, opening);
+      if (opening) {
+        area.focus({ preventScroll: true });
+        area.select();
+      } else entry.focus({ preventScroll: true });
+    };
+    entry.onclick = () => toggle(entry.getAttribute('aria-expanded') !== 'true');
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) {
+        e.preventDefault();
+        toggle(false);
+      }
+    });
+  }
   if (openCameraOnTrack) {
     openCameraOnTrack = false;
     scanCamera();
@@ -1496,6 +2016,7 @@ async function track(code, version) {
   const results = $('#track-result');
   if (codes.length > 25) {
     message('Enter no more than 25 tracking numbers.');
+    $('.tracking-refresh')?.remove();
     results.setAttribute('aria-busy', 'false');
     return;
   }
@@ -2149,6 +2670,14 @@ function bindTrack() {
         '<div class="notice error">Enter no more than 25 tracking numbers at a time.</div>';
       return;
     }
+    if (!codes.every(trackingID)) {
+      $('#tracking-error').textContent =
+        'Check number ' +
+        (codes.findIndex((c) => !trackingID(c)) + 1) +
+        '. Enter F followed by 20 letters (A–F) or digits.';
+      area.focus();
+      return;
+    }
     const target = 'track/' + encodeURIComponent([...new Set(codes)].join(','));
     if (location.hash.slice(1) === target) route();
     else location.hash = target;
@@ -2209,9 +2738,9 @@ function modal(title, body) {
   closeModal = () => {
     closeModal = () => {};
     layer.dispatchEvent(new Event('modalclose'));
-    layer.remove();
+    detachDialog(layer);
     document.removeEventListener('keydown', key);
-    previous?.focus();
+    if (previous?.isConnected) previous.focus({ preventScroll: true });
   };
   layer.querySelector('.modal-close').onclick = closeModal;
   layer.onclick = (e) => {
@@ -2222,109 +2751,6 @@ function modal(title, body) {
   layer.querySelector('.modal-close').focus();
   revealPanel(layer.querySelector('.modal'));
   return layer;
-}
-function importNumbers() {
-  const m = modal(
-    'Import Tracking Numbers',
-    '<p>Import a .txt or .csv file with one tracking number per line, or paste your list below. Maximum 25 numbers.</p><label>Choose file<input id="tracking-file" type="file" accept=".txt,.csv,text/plain,text/csv"></label><label>Tracking numbers<textarea id="import-text" rows="5" placeholder="One tracking number per line"></textarea></label><div id="import-error" role="alert"></div><button class="btn" id="import-apply">Import ›</button>',
-  );
-  m.querySelector('#tracking-file').onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 100000) {
-      m.querySelector('#import-error').textContent = 'Choose a file smaller than 100 KB.';
-      return;
-    }
-    m.querySelector('#import-text').value = (await file.text()).replace(/"/g, '');
-  };
-  m.querySelector('#import-apply').onclick = () => {
-    const codes = parseTracking(m.querySelector('#import-text').value);
-    if (!codes.length || codes.length > 25) {
-      m.querySelector('#import-error').textContent = 'Enter between 1 and 25 tracking numbers.';
-      return;
-    }
-    $('#tracking-form').elements.tracking.value = [...new Set(codes)].join('\n');
-    $('#tracking-form').elements.tracking.dispatchEvent(new Event('input'));
-    closeModal();
-  };
-}
-
-async function scanCamera() {
-  const m = modal(
-    'Scan a Barcode',
-    '<p>Scan the barcode on a Fulfillment shipping label. Camera access begins only when you choose Start Camera.</p><video id="scan-video" playsinline muted></video><div id="scan-status" role="status"></div><button class="btn" id="scan-start">Start Camera ›</button><label>Or choose a barcode photo<input id="scan-image" type="file" accept="image/*" capture="environment"></label>',
-  );
-  let controls = null,
-    reader = null,
-    closed = false;
-  m.addEventListener('modalclose', () => {
-    closed = true;
-    controls?.stop();
-    m.querySelector('video')
-      .srcObject?.getTracks()
-      .forEach((t) => t.stop());
-  });
-  const info = m.querySelector('#scan-status');
-  const accept = (text) => {
-    if (!/^F[0-9A-F]{20}$/.test(text.trim().toUpperCase())) {
-      info.textContent = 'This barcode is not a Fulfillment tracking number.';
-      return;
-    }
-    const area = $('#tracking-form').elements.tracking;
-    area.value = [...new Set([...parseTracking(area.value), text.trim().toUpperCase()])].join('\n');
-    area.dispatchEvent(new Event('input'));
-    closeModal();
-  };
-  async function getReader() {
-    if (!reader) {
-      await loadVendor('reader.min.js', 'ZXingBrowser');
-      const { BrowserMultiFormatReader } = window.ZXingBrowser;
-      reader = new BrowserMultiFormatReader();
-    }
-    return reader;
-  }
-  info.textContent = 'Loading barcode scanner…';
-  getReader()
-    .then(() => {
-      if (!closed) info.textContent = 'Barcode scanner ready. Choose camera or photo.';
-    })
-    .catch(() => {
-      if (!closed) info.textContent = 'Scanner could not load. Check your connection or enter the number manually.';
-    });
-  m.querySelector('#scan-start').onclick = async (e) => {
-    e.target.disabled = true;
-    info.textContent = 'Opening camera…';
-    try {
-      const r = await getReader();
-      if (closed) return;
-      controls = await r.decodeFromVideoDevice(undefined, m.querySelector('video'), (result, error, c) => {
-        if (result) {
-          controls = c;
-          accept(result.getText());
-        }
-      });
-      if (closed) controls.stop();
-      else info.textContent = 'Point your camera at the shipping label barcode.';
-    } catch (err) {
-      info.textContent =
-        'Camera could not start. Check camera permission, choose a photo, or enter the number manually.';
-      e.target.disabled = false;
-    }
-  };
-  m.querySelector('#scan-image').onchange = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    try {
-      const r = await getReader();
-      const result = await r.decodeFromImageUrl(url);
-      if (!closed) accept(result.getText());
-    } catch {
-      info.textContent = 'No readable barcode found. Try a clearer photo or enter the number manually.';
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  };
 }
 
 function address(prefix, title, data = {}) {
@@ -2455,7 +2881,11 @@ function packageMeasurements() {
     unit = shippingUnit === 'imperial' ? 'in' : 'cm',
     weightUnit = shippingUnit === 'imperial' ? 'lbs' : 'kg';
   const measure = (name, label, value, suffix) =>
-    '<label class="ship-floating"><input type="number" name="' +
+    '<label class="ship-floating"><input type="number" aria-label="' +
+    label +
+    ' (' +
+    suffix +
+    ')" name="' +
     name +
     '" value="' +
     esc(value ?? '') +
@@ -2490,7 +2920,7 @@ function packagingPanel() {
     (branded ? 'checked' : '') +
     '>Fulfillment Packaging</label></div><p class="pack-description">' +
     (branded
-      ? 'Choose the packaging that matches your parcel. Preset dimensions are shown below; use Standard if your package is a different size.'
+      ? 'Choose the packaging that matches your parcel. Use Standard if your parcel has different dimensions.'
       : 'For accurate pricing and service selection, provide all 4 measurements.') +
     '</p><div class="pack-options-row">' +
     (!branded
@@ -2786,78 +3216,15 @@ function requireUser() {
   if (session) return true;
   shell(
     pageNames[location.hash.slice(1)] || 'Your shipments, in one place',
-    '<section class="card"><h2>Log in to continue</h2><p>Create and manage shipments securely with your Fulfillment account.</p><a class="btn" href="#sign-in">Log in / create account ›</a></section>',
+    '<section class="card"><h2>Log in to continue</h2><p>Create and manage shipments securely with your Fulfillment account.</p><a class="btn" href="#sign-in" data-login-return>Log in / create account ›</a></section>',
   );
+  const resume = location.hash;
+  $('#app [data-login-return]')?.addEventListener('click', () => {
+    nextAfterLogin = resume;
+  });
   return false;
 }
-async function label(id, version) {
-  if (!requireUser()) return;
-  try {
-    let s = await rpc('shipment', { p_id: id });
-    if (version !== routeVersion) return;
-    if (!s) throw Error('Shipment not found or access denied.');
-    app.innerHTML =
-      '<section class="page printarea"><div class="wrap no-print"><div class="actions"><a href="#shipments">‹ My shipments</a><button id="print" class="btn">Print label</button></div><div class="notice">' +
-      (s.status === 'cancelled'
-        ? 'CANCELLED — do not ship.'
-        : '' +
-          (s.is_test
-            ? 'TEST LABEL — do not use for a physical shipment.'
-            : 'Label created. Arrange pickup with the carrier. Payment has not been collected by this website.') +
-          '') +
-      '</div></div><div class="labelsheet">' +
-      testBadge(s) +
-      '<div class="brand"><img class="fulfillment-logo" src="assets/fulfillment.svg" width="1220" height="162" alt="Fulfillment" decoding="async"></div><p>' +
-      esc(status(s.service_code)) +
-      ' · ' +
-      Number((s.weight_kg / 0.45359237).toFixed(2)) +
-      ' lb / ' +
-      Number((s.billable_weight_kg / 0.45359237).toFixed(2)) +
-      ' lb billable</p><small>FROM</small>' +
-      addressText(s.sender) +
-      '<hr><small>SHIP TO</small><h2>' +
-      esc(s.recipient.name) +
-      '</h2><div>' +
-      esc(s.recipient.address) +
-      '</div>' +
-      (s.recipient.address2 ? '<div>' + esc(s.recipient.address2) + '</div>' : '') +
-      '<div>' +
-      esc(s.recipient.city) +
-      (s.recipient.region ? ', ' + esc(s.recipient.region) : '') +
-      ' ' +
-      esc(s.recipient.postal_code) +
-      '</div><div>' +
-      esc(s.recipient.country) +
-      ' · ' +
-      esc(s.recipient.phone) +
-      '</div><hr><svg id="barcode"></svg><div class="mono">' +
-      esc(s.tracking_number) +
-      '</div><small>' +
-      esc(status(s.status)) +
-      ' · ' +
-      esc(date(s.created_at)) +
-      '</small></div></section>';
-    $('#print').onclick = () => window.print();
-    try {
-      await loadVendor('label-code128.min.js', 'JsBarcode');
-      const JsBarcode = window.JsBarcode;
-      if (version === routeVersion)
-        JsBarcode('#barcode', s.tracking_number, {
-          format: 'CODE128',
-          displayValue: false,
-          height: 72,
-          margin: 18,
-          width: 1.6,
-        });
-    } catch {
-      const svg = $('#barcode');
-      if (svg) svg.outerHTML = '<p>Tracking: ' + esc(s.tracking_number) + '</p>';
-    }
-  } catch (e) {
-    shell('Shipping label', '');
-    message(e.message);
-  }
-}
+
 function updateAccountHeader() {
   const adminLink = document.getElementById('admin-dashboard-link');
   if (adminLink) adminLink.hidden = !(session && role === 'admin');
@@ -3116,18 +3483,7 @@ function authScreen(page) {
         await syncAccountType();
         updateAccountHeader();
         if (!form.isConnected) return;
-        authFeedback(form, 'You are signed in. Your account is ready.', 'success');
-        form.querySelector('.auth-alternative').innerHTML =
-          (shipDraft?.sender && quotes.length
-            ? '<a href="#resume">Resume shipment ›</a>'
-            : isAdmin()
-              ? '<a href="#operations">Manage tracking ›</a>'
-              : '<a href="#shipments">My shipments ›</a>') + ' <a href="#account">Your account ›</a>';
-        form.querySelector('.auth-resend-link').hidden = true;
-        form.querySelector('[type=submit]').hidden = true;
-        form.elements.password.value = '';
-        form.querySelectorAll('label,.auth-options,.field-hint,.auth-submit').forEach((el) => (el.hidden = true));
-        form.closest('section')?.querySelector('.auth-intro')?.remove();
+        showSignInResult(form);
       } catch (error) {
         if (form.isConnected) authFeedback(form, authError(error));
       } finally {
@@ -5172,6 +5528,7 @@ Object.assign(pageNames, {
   shipment: 'Shipment Details',
   scan: 'Update Status',
 });
+pageNames.label = 'Shipping Label';
 const linkTo = (id, label) => '<a href="#' + id + '">' + esc(label || pageNames[id] || id) + ' ›</a>';
 function editorialHero(title, intro = '', action = '', label = '') {
   return (

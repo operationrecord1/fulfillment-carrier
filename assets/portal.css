@@ -513,6 +513,39 @@ body .modal input[type="file"]::file-selector-button,
   margin-right: 12px;
 }
 
+.modal #scan-video[hidden] {
+  display: none;
+}
+.modal #scan-video {
+  background: #102038;
+  border-radius: 7px;
+  object-fit: contain;
+}
+.modal .choose-label {
+  display: block;
+  margin: 18px 0 8px;
+  font-weight: 640;
+}
+.modal #import-error,
+.tracking-box #tracking-error:not(:empty) {
+  color: var(--red, #a3122a);
+  margin: 14px 0;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.modal #tracking-file {
+  margin-bottom: 18px;
+}
+.modal #scan-status {
+  padding: 10px 14px;
+  border-left: 3px solid #53759c;
+  font-size: 15px;
+  background: var(--fog);
+}
+.modal-backdrop.is-closing {
+  pointer-events: none;
+}
+
 body:not(.auth-mode) > .utility,
 body:not(.auth-mode) > .nav,
 body.auth-mode > .nav {
@@ -1193,6 +1226,22 @@ body .utility .account-menu {
   body.admin-session .utility {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: 12px;
+  }
+}
+
+@media (min-width: 391px) and (max-width: 600px) {
+  body .utility #language-label {
+    min-width: 53px;
+    width: 53px;
+  }
+  body .utility .language-picker {
+    flex-basis: 78px;
+    width: 78px;
+  }
+}
+@media (max-width: 310px) {
+  body.admin-session .utility #admin-dashboard-link {
+    font-size: 12px;
   }
 }
 
@@ -2549,6 +2598,37 @@ body .modal.wide-label input[readonly] {
   }
 }
 
+#app .proof-report .number-line {
+  margin: 13px 0 26px;
+}
+#app .proof-facts {
+  min-width: 0;
+}
+#app .proof-report .button-row {
+  margin: 21px 0 0;
+}
+#app .proof-report .proof-gallery {
+  min-width: 0;
+  max-width: 100%;
+  margin: 22px 0 0;
+}
+#app .proof-report .proof-tile {
+  max-width: 100%;
+}
+@media (min-width: 840px) {
+  #app .proof-report:has(.proof-tile) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 34px;
+    align-items: start;
+  }
+  #app .proof-report:has(.proof-tile) .proof-gallery {
+    margin-top: 0;
+    border-left: 1px solid var(--line);
+    padding-left: 32px;
+  }
+}
+
 /* Shared charge, packaging and booking form. */
 #app .shipment-page {
   max-width: 1060px;
@@ -2789,14 +2869,76 @@ body .modal.wide-label input[readonly] {
   accent-color: var(--navy);
 }
 #app .shipment-page .pack-toggle {
-  gap: 12px 30px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-  border: 0;
+  display: inline-grid;
+  grid-template-columns: minmax(115px, auto) minmax(0, auto);
+  align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
+  gap: 3px;
+  margin-bottom: 15px;
+  border: 1px solid #c4cfdd;
+  background: var(--fog);
+  border-radius: 10px;
+  padding: 4px;
+}
+#app .shipment-page .pack-toggle label {
+  border-radius: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 42px;
+  gap: 9px;
+  padding: 9px 18px;
+  font-weight: 600;
+  box-shadow: none;
+}
+#app .shipment-page .pack-toggle input {
+  position: absolute;
+  opacity: 0;
   padding: 0;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
 }
 #app .shipment-page .pack-toggle label:has(input:checked) {
-  font-weight: 670;
+  background: var(--navy);
+  font-weight: 650;
+  color: #fff;
+}
+#app .shipment-page .pack-toggle label:has(input:focus-visible) {
+  outline: 2px solid #2767a4;
+  outline-offset: 2px;
+}
+#app .shipment-page .pack-card:has(input:focus-visible) {
+  outline: 2px solid #2767a4;
+  outline-offset: 2px;
+}
+#app .shipment-page .pack-card:has(input:checked) input {
+  border-color: var(--navy);
+}
+@media (max-width: 510px) {
+  #app .shipment-page .pack-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+  }
+  #app .shipment-page .pack-toggle label {
+    padding: 8px 7px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 306px) {
+  #app .shipment-page .pack-toggle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#app .pack-options-row:has(> span:empty) {
+  justify-content: flex-start;
+  gap: 0;
+}
+#app .pack-options-row span:empty {
+  display: none;
 }
 #app .shipment-page .pack-description {
   font-size: 15px;
@@ -2835,6 +2977,8 @@ body .modal.wide-label input[readonly] {
 }
 #app .shipment-page .pack-list {
   display: grid;
+  width: 100%;
+  max-width: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
@@ -2865,10 +3009,14 @@ body .modal.wide-label input[readonly] {
   min-width: 0;
 }
 #app .pack-copy b {
-  font: 640 15px/1.35 var(--font);
+  font: 660 15px/1.35 var(--font);
   white-space: normal;
+  text-transform: none;
+  overflow-wrap: normal;
+  text-wrap: balance;
 }
 #app .pack-card .pack-copy small {
+  margin: 0;
   font: 450 13px/1.45 var(--font);
   white-space: normal;
 }
@@ -2971,7 +3119,8 @@ body .modal.wide-label input[readonly] {
   box-shadow: 0 8px 22px #132a4217;
 }
 #app .labelsheet {
-  max-width: 100%;
+  width: 100%;
+  max-width: 590px;
   color: #111;
   background: white;
 }
@@ -2992,7 +3141,7 @@ body .modal.wide-label input[readonly] {
   width: 100%;
   height: auto;
 }
-@media (max-width: 950px) {
+@media (max-width: 960px) {
   #app .shipment-page .pack-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -3019,16 +3168,16 @@ body .modal.wide-label input[readonly] {
     margin: 20px 0;
   }
   #app .shipment-page .pack-list .pack-card {
-    grid-template-columns: auto 1fr;
-    gap: 6px 12px;
-    padding: 14px;
+    grid-template-columns: auto minmax(0, 1fr) 46px;
+    gap: 8px;
+    padding: 12px;
   }
   #app .pack-card svg {
-    width: 62px;
-    grid-column: 2;
+    width: 100%;
+    grid-column: auto;
   }
 }
-@media (max-width: 530px) {
+@media (max-width: 600px) {
   #app .shipment-page .pack-list {
     grid-template-columns: 1fr;
   }
@@ -3070,6 +3219,7 @@ body .modal.wide-label input[readonly] {
     grid-template-columns: auto minmax(0, 1fr);
   }
   #app .pack-card svg {
+    width: 55px;
     grid-column: 2;
   }
   #app .shipment-page .ship-measurements {
@@ -3088,6 +3238,133 @@ body .modal.wide-label input[readonly] {
   padding-top: 9px;
   text-align: left;
   white-space: normal;
+}
+
+#app .printarea {
+  width: 100%;
+  padding: clamp(25px, 4vw, 52px) var(--gutter) clamp(52px, 7vw, 90px);
+  background: var(--fog);
+}
+#app .label-toolbar {
+  max-width: 590px;
+  margin: auto;
+}
+#app .label-toolbar > a {
+  font-size: 14px;
+  line-height: 1.5;
+}
+#app .label-toolbar .resource-head {
+  margin: 17px 0 10px;
+}
+#app .label-toolbar h1 {
+  font-size: clamp(25px, 4vw, 38px);
+  margin: 0;
+}
+#app .label-toolbar p {
+  margin: 10px 0 0;
+  line-height: 1.55;
+  color: var(--secondary);
+  font-size: 15px;
+}
+#label-state:not(:empty) {
+  color: #724314;
+  margin-top: 15px;
+  font-weight: 600;
+}
+#app .labelsheet {
+  font: 480 15px/1.4 var(--font);
+  padding: clamp(14px, 4vw, 26px);
+  margin: 24px auto 0;
+  border: 1px solid #0c2039;
+}
+#app .labelsheet .label-banner,
+#app .labelsheet .paper-package {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+#app .labelsheet .label-banner {
+  border-bottom: 3px solid #0b0d11;
+  padding-bottom: 15px;
+}
+#app .label-banner .fulfillment-logo {
+  width: clamp(145px, 42vw, 214px);
+  height: auto;
+  max-width: 100%;
+}
+#app .labelsheet .label-banner strong {
+  text-transform: uppercase;
+  font-size: 1.07em;
+  letter-spacing: 0.05em;
+}
+#app .labelsheet .stamp {
+  text-align: center;
+  border: 2px solid currentColor;
+  color: #6c3612;
+  background: #fff8e6;
+  font-weight: 720;
+  font-size: 1em;
+  text-transform: uppercase;
+  line-height: 1.35;
+  padding: 5px;
+  margin: 14px 0 0;
+}
+#app .labelsheet :is(.paper-origin, .paper-dest) {
+  border-bottom: 1px solid #111;
+  padding: 1em 0;
+}
+#app .labelsheet .paper-dest {
+  font-size: 1.25em;
+  line-height: 1.32;
+  padding: 1.1em 0;
+}
+#app .labelsheet small {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  font-weight: 780;
+  text-transform: uppercase;
+  color: #303644;
+  margin-bottom: 3px;
+}
+#app .paper-dest strong {
+  font-size: 1.15em;
+}
+#app .labelsheet .paper-package {
+  padding: 9px 0;
+  border-bottom: 2px solid #111;
+  font-size: 0.92em;
+}
+#app .paper-code {
+  padding-top: 15px;
+  text-align: center;
+  font-size: 13px;
+  color: #15191e;
+}
+#app .labelsheet .paper-code .mono {
+  display: block;
+  font:
+    700 clamp(12px, 4vw, 18px) / 1.3 ui-monospace,
+    Consolas,
+    monospace;
+  letter-spacing: 0.04em;
+  margin: 4px auto;
+}
+#app .labelsheet #barcode {
+  min-height: 60px;
+}
+@media (max-width: 350px) {
+  #app .labelsheet {
+    font-size: 13px;
+  }
+  #app .labelsheet .paper-code .mono {
+    letter-spacing: 0;
+  }
+  #app .labelsheet #barcode {
+    min-height: 0;
+  }
 }
 
 /* Tracking, help articles and account surfaces */
@@ -3731,6 +4008,78 @@ body.auth-mode .foot .foot-start {
   display: none;
 }
 
+#app .track-heading {
+  width: min(100% - 2 * var(--gutter), 980px);
+  margin: 0 auto 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+}
+#app .track-heading h1 {
+  margin: 0;
+  max-width: 100%;
+  text-align: left;
+}
+#app .track-heading button {
+  min-height: 40px;
+  gap: 6px;
+  padding-inline: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+#app .track-heading button svg {
+  flex: none;
+}
+#app .tracking-page.has-result .track-heading {
+  margin-bottom: 14px;
+}
+#app .tracking-page .tracking-count {
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  clip: auto;
+  overflow: visible;
+  white-space: normal;
+  margin: 9px 0;
+  font-size: 13px;
+}
+#app .login-success .workflow-success {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#app .login-success .workflow-success svg {
+  flex: none;
+}
+#app .login-success .button-row {
+  margin: 25px 0 0;
+  gap: 18px;
+}
+@media (max-width: 600px) {
+  #app .tracking-page.has-result {
+    padding-top: 24px;
+  }
+  #app .tracking-page.has-result .track-heading {
+    margin-bottom: 0;
+  }
+  #app .tracking-refresh {
+    padding-block: 8px 13px;
+  }
+  #app .tracking-page.has-result .tracking-refresh {
+    font-size: 12px;
+  }
+  #app .tracking-page.has-result .tracking-refresh .plain {
+    font-size: 13px;
+    min-height: 34px;
+  }
+}
+
 /* Guard the narrowest widths with reflow, not a clipped page. */
 @media (max-width: 1080px) {
   .parcel-row {
@@ -4258,5 +4607,57 @@ body.shipping-mode .shipment-page {
   }
   body.auth-mode .nav .brand .fulfillment-logo {
     width: clamp(128px, 54vw, 175px);
+  }
+}
+
+@media print {
+  body:has(.printarea) :is(main#app, .printarea) {
+    width: 100%;
+    background: white;
+    max-width: none;
+  }
+  body:has(.printarea) #app .labelsheet {
+    font:
+      9pt/1.25 Arial,
+      sans-serif;
+    overflow-wrap: anywhere;
+    margin: 0 auto;
+    color: #000;
+    width: 100mm;
+    max-width: 100%;
+    padding: 4mm;
+  }
+  #app .labelsheet .label-banner {
+    padding-bottom: 2.5mm;
+  }
+  #app .labelsheet .label-banner .fulfillment-logo {
+    width: 42mm;
+  }
+  #app .labelsheet .stamp {
+    margin: 2mm auto 0;
+    padding: 1mm;
+    color: black;
+  }
+  #app .labelsheet :is(.paper-origin, .paper-dest) {
+    padding: 2.5mm 0;
+  }
+  #app .labelsheet .paper-dest {
+    font-size: 11pt;
+  }
+  #app .labelsheet .paper-package {
+    padding: 2mm 0;
+  }
+  #app .labelsheet small {
+    font-size: 8pt;
+  }
+  #app .labelsheet .paper-code {
+    padding-top: 1mm;
+    font-size: 8pt;
+  }
+  #app .labelsheet .paper-code .mono {
+    font-size: 11pt;
+  }
+  #app .labelsheet .paper-code #barcode {
+    min-height: 0;
   }
 }
