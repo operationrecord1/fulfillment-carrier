@@ -115,3 +115,13 @@ test('Status draft feedback stays in the form and saves only on the existing sub
  assert.doesNotMatch(preview,/rpc\(|innerHTML|fetch\(/);
  assert.ok(form.indexOf('f.onsubmit')>0&&form.indexOf('submit_event')>form.indexOf('f.onsubmit'));
 });
+
+test('The status guide keeps one labelled, interactive tab panel at a time and a steady shared grid',()=>{
+ const view=fn('trackingGuide');
+ assert.match(view,/aria-controls="journey-panel-/);
+ assert.match(view,/role="tabpanel" aria-labelledby="journey-tab-/);
+ assert.match(view,/panels\[j\]\.inert = n !== j/);
+ assert.match(view,/panels\[j\]\.hidden = n !== j/);
+ assert.match(css,/\.journey-notes\s*>\s*\.journey-copy\[hidden\]/);
+ assert.match(fn('renderFooter'),/timeZone: 'America\/New_York'/);
+});

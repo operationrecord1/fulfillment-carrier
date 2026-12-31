@@ -596,28 +596,44 @@ function trackingGuide(arg) {
    <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${glyph('right', 14)}<a href="#tracking-support">Tracking help</a>${glyph('right', 14)}<span aria-current="page">Status guide</span></nav>
    <div class="journey-intro"><div><h1>Tracking status explained</h1><p>Choose a step to see what it means and what to do next.</p></div>${actionLink('track', 'Track my package', 'btn outline')}</div>
    <div class="journey-book">
-    <div class="journey-tabs" role="tablist" aria-label="Delivery stages">${deliveryLegs.map(([, icon], i) => `<button type="button" id="journey-tab-${i}" role="tab" aria-controls="journey-stage" aria-selected="${i === current}" tabindex="${i === current ? 0 : -1}"><span>${glyph(icon, 23)}</span>${esc(names[i])}</button>`).join('')}</div>
-    <div class="journey-stage" role="tabpanel" id="journey-stage" aria-labelledby="journey-tab-${current}"></div>
+    <div class="journey-tabs" role="tablist" aria-label="Delivery stages">${deliveryLegs.map(([, icon], i) => `<button type="button" id="journey-tab-${i}" role="tab" aria-controls="journey-panel-${i}" aria-selected="${i === current}" tabindex="${i === current ? 0 : -1}"><span>${glyph(icon, 23)}</span>${esc(names[i])}</button>`).join('')}</div>
+    <div class="journey-stage" id="journey-stage">
+     <div class="journey-visual"></div>
+     <div class="journey-notes">
+      ${deliveryLegs
+        .map(
+          (
+            [, icon, cta, key, meaning, tip],
+            n,
+          ) => `<section class="journey-copy" id="journey-panel-${n}" role="tabpanel" aria-labelledby="journey-tab-${n}" ${n === current ? '' : 'hidden inert'}>
+        <p class="journal-index">Step ${n + 1} of ${names.length}</p><h2>${esc(names[n])}</h2>
+        <p>${esc(meaning)}</p><p>${esc(tip)}</p>${actionLink(key, cta)}
+      </section>`,
+        )
+        .join('')}
+      <nav aria-label="Guide controls"><button type="button" data-dir="-1" aria-label="Previous step">${glyph('arrow', 20)}</button><button type="button" data-dir="1" aria-label="Next step">${glyph('arrow', 20)}</button></nav>
+     </div>
+    </div>
    </div>
    <div class="journey-help"><section><h2>Other tracking messages</h2>${issues.map(([name, copy, key, label], i) => `<details class="journey-issue" ${i === issueIndex ? 'open' : ''}><summary>${name}${glyph('down', 20)}</summary><div><p>${copy}</p>${actionLink(key, label)}</div></details>`).join('')}</section>
    <aside><h2>Check a shipment</h2>${deliveryLookup()}<p>Tracking shows the latest recorded scan. All times use US Eastern Time.</p>${actionLink('where-package', 'Where is my package?')}</aside></div>
   </section>` + companyBand();
   const tabs = all('.journey-tabs button'),
     stage = $('#journey-stage');
+  const panels = all('.journey-copy'),
+    sketchBox = stage.querySelector('.journey-visual');
   const paint = (n, animate = false, moveFocus = '') => {
     const dir = n >= current ? 1 : -1;
     current = n;
-    const [, icon, cta, key, meaning, tip] = deliveryLegs[n];
     tabs.forEach((b, j) => {
       b.setAttribute('aria-selected', String(n === j));
       b.tabIndex = j === n ? 0 : -1;
+      panels[j].hidden = n !== j;
+      panels[j].inert = n !== j;
     });
-    stage.setAttribute('aria-labelledby', tabs[n].id);
-    stage.innerHTML = `<div class="journey-visual">${deliverySketch(n)}</div>
-     <div class="journey-notes"><div class="journey-copy">
-     <p class="journal-index">Step ${n + 1} of ${tabs.length}</p><h2>${esc(names[n])}</h2>
-     <p>${esc(meaning)}</p><p>${esc(tip)}</p>${actionLink(key, cta)}
-     </div><nav aria-label="Guide controls"><button type="button" data-dir="-1" aria-label="Previous step" ${n === 0 ? 'disabled' : ''}>${glyph('arrow', 20)}</button><button type="button" data-dir="1" aria-label="Next step" ${n === tabs.length - 1 ? 'disabled' : ''}>${glyph('arrow', 20)}</button></nav></div>`;
+    stage.querySelector('[data-dir="-1"]').disabled = n === 0;
+    stage.querySelector('[data-dir="1"]').disabled = n === tabs.length - 1;
+    sketchBox.innerHTML = deliverySketch(n);
     if (moveFocus) {
       const btn = stage.querySelector('[data-dir="' + moveFocus + '"]:enabled');
       (btn || tabs[n]).focus({ preventScroll: true });
@@ -628,7 +644,7 @@ function trackingGuide(arg) {
       const tl = motionEngine.timeline({
         defaults: { ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,transform' },
       });
-      tl.from(stage.querySelector('.journey-copy'), { opacity: 0.35, y: 5, duration: 0.22 }, 0);
+      tl.fromTo(panels[n], { opacity: 0.35, y: 5 }, { opacity: 1, y: 0, duration: 0.22 }, 0);
       if (sketch) tl.from(sketch, { x: -20 * dir, opacity: 0.35, duration: 0.34 }, 0);
       if (pin) tl.from(pin, { opacity: 0, y: '-=9', duration: 0.24, clearProps: 'opacity' }, 0.12);
     }
@@ -913,7 +929,7 @@ function renderFooter() {
  <div class="wide-frame">
   <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping guide', sitemap: 'Site map', operations: 'Manage tracking', settings: 'Rate settings', status: 'Tracking guide', 'cancel-shipment': 'Cancel a shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
   <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States service area</a></div>
-  <div class="legal-row"><span>© ${new Date().getFullYear()} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#preferences">Preferences</a></nav></div>
+  <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#preferences">Preferences</a></nav></div>
   <p class="independent">US domestic service only. Contact us before sending items to our office.</p>
  </div>`;
   footer.querySelector('.to-start').onclick = () => {
