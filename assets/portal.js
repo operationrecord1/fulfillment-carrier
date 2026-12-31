@@ -84,7 +84,7 @@ const date = (v) =>
     minute: '2-digit',
     timeZoneName: 'short',
   }).format(new Date(v));
-const money = (a, c) => new Intl.NumberFormat(undefined, { style: 'currency', currency: c || 'USD' }).format(a);
+const money = (a, c) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c || 'USD' }).format(a);
 const $ = (s) => app.querySelector(s);
 const all = (s) => [...app.querySelectorAll(s)];
 async function rpc(name, args = {}) {
@@ -147,6 +147,7 @@ function applyAccountSignal(event, next) {
   if (switched || event === 'SIGNED_OUT') {
     role = null;
     trialMode = false;
+    pendingAddress = null;
     resetCustomerDraft();
     if (switched) {
       // Avoid exposing prior account data while a different identity is loading.
@@ -179,6 +180,10 @@ function resetCustomerDraft() {
   unpackaged = false;
 }
 const symbolPaths = {
+  phone: '<path d="m6 3 3 4-2 3a15 15 0 0 0 7 7l3-2 4 3v2a2 2 0 0 1-2 2A19 19 0 0 1 2 5a2 2 0 0 1 2-2h2Z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  outside: '<path d="M14 4h6v6m0-6L9 15m1-10H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.25L5 21V4a1 1 0 0 1 1-1Z"/>',
   bookmarkOn: '<path fill="currentColor" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.25L5 21V4a1 1 0 0 1 1-1Z"/>',
   stop: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
@@ -395,6 +400,2072 @@ function detachDialog(layer) {
     onComplete: () => layer.remove(),
     onInterrupt: () => layer.remove(),
   });
+}
+
+// Public contact details are separate from shipment addresses and user identities.
+const companyInfo = Object.freeze({
+  name: 'Artisan Mart LLC',
+  brand: 'Fulfillment',
+  street: '7901 4th St N, Ste 18005',
+  city: 'St. Petersburg, FL 33702',
+  phone: '+1 (727) 225-5768',
+  tel: '+17272255768',
+  mail: 'fulfillment@artisanmart.site',
+  launch: 'March 12, 2026',
+  filing: 'L26000147720',
+  record:
+    'https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?inquiryType=DocumentNumber&aggregateId=flal-l26000147720-336e3520-8b5f-4372-826d-8ef1d67eae60&directionType=Initial&searchNameOrder=ARTISANMART%20L260001477200&searchTerm=L26000147720',
+});
+const editorialPhotos = {
+  office: [
+    'preparing-labels.jpg',
+    900,
+    1428,
+    'A shipping associate holding a clipboard by shelves of packed boxes',
+  ],
+  business: ['warehouse-order.jpg', 1100, 733, 'An order picker taking a box from a shelf'],
+  order: ['order-packing.jpg', 900, 601, 'A wrapped item being placed inside a shipping box'],
+  sealing: ['sealing-a-package.jpg', 960, 640, 'Packing tape applied along a box seam'],
+  delivery: ['doorstep-handoff-sm.jpg', 960, 541, 'A courier handing two parcels to a customer'],
+};
+function editorialImage(key, priority = false) {
+  const [file, w, h, alt] = editorialPhotos[key];
+  return `<img src="assets/${file}" width="${w}" height="${h}" alt="${esc(alt)}" ${priority ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+}
+const requestTags = {
+  pickup: 'Pickup',
+  redelivery: 'Redelivery',
+  change: 'Delivery change',
+  missing: 'Missing package',
+  claim: 'Loss or damage',
+  returns: 'Return',
+  billing: 'Billing',
+  coverage: 'Route check',
+  contents: 'Item review',
+  business: 'Business shipping',
+  other: 'General question',
+};
+const requestPrompt = {
+  pickup: 'Request a pickup',
+  redelivery: 'Request another attempt',
+  change: 'Ask for a change',
+  missing: 'Report a missing package',
+  claim: 'Report damage or loss',
+  returns: 'Get help with a return',
+  billing: 'Ask about a charge',
+  coverage: 'Check a route',
+  contents: 'Ask about an item',
+  business: 'Plan business shipments',
+  other: 'Start a request',
+};
+function contactLinks() {
+  const c = companyInfo;
+  return `<div class="contact-links"><a href="tel:${c.tel}">${glyph('phone', 19)} ${c.phone}</a><a href="mailto:${c.mail}?subject=Fulfillment%20support">${glyph('mail', 19)} ${c.mail}</a></div>`;
+}
+function addressBlock() {
+  const c = companyInfo;
+  return `<address class="company-address"><strong>${c.name}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
+}
+function deskHead(title, intro, group = 'Help center', link = 'support', controls = '') {
+  return `<header class="desk-head"><div class="wide-frame"><nav aria-label="Breadcrumb"><a href="#home">Home</a>${group && title !== group ? `${glyph('right', 14)}<a href="#${link}">${esc(group)}</a>` : ''}${glyph('right', 14)}<span aria-current="page">${esc(title)}</span></nav>
+  <h1 data-enter>${esc(title)}</h1><p data-enter>${esc(intro)}</p>${controls ? `<div class="button-row">${controls}</div>` : ''}</div></header>`;
+}
+function routeList(list, label = 'Useful links') {
+  return `<nav class="desk-list" aria-label="${esc(label)}">${list.map(([key, title, hint, icon]) => `<a href="#${esc(key)}">${icon ? glyph(icon, 23) : ''}<div><strong>${esc(title || pageNames[key])}</strong>${hint ? `<p>${esc(hint)}</p>` : ''}</div>${glyph('right', 18)}</a>`).join('')}</nav>`;
+}
+function companyBand() {
+  return `<aside class="service-foot"><div class="wide-frame"><div><h2>Need help with a shipment?</h2><p>Have your tracking number handy if you already have a label.</p></div><div class="button-row">${actionLink('contact', 'Contact us', 'btn outline')}${actionLink('requests', 'Service requests')}</div></div></aside>`;
+}
+function deskSteps(steps) {
+  return `<ol class="desk-steps">${steps.map(([title, details, id, label]) => `<li><h2>${esc(title)}</h2><p>${esc(details)}</p>${id ? actionLink(id, label || pageNames[id]) : ''}</li>`).join('')}</ol>`;
+}
+function deliveryLookup() {
+  return `<form class="desk-lookup" data-lookup><label>Tracking number<input autocomplete="off" maxlength="55" name="tracking" required autocapitalize="characters" spellcheck="false" placeholder="F followed by 20 characters"></label><button class="btn">Track ${glyph('arrow', 18)}</button><small role="alert"></small></form>`;
+}
+app.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!form.matches('[data-lookup]')) return;
+  event.preventDefault();
+  const value = normalizeTracking(form.elements.tracking.value);
+  if (!trackingID(value)) {
+    form.querySelector('[role=alert]').textContent =
+      'Check the number on your label. Enter F followed by 20 digits or letters A to F.';
+    form.elements.tracking.focus();
+    return;
+  }
+  location.hash = 'track/' + value;
+});
+function articlePage(id) {
+  const p = contentPages[id],
+    photos = p.photo,
+    statusGuide = id === 'status',
+    tracker = ['where-package', 'status', 'proof-help', 'delivery-notice', 'claims'].includes(id);
+  const section = [
+    'packing',
+    'measurements',
+    'restricted',
+    'labels',
+    'address-guide',
+    'cancel-shipment',
+    'pickup',
+  ].includes(id)
+    ? ['Shipping guide', 'guide']
+    : ['where-package', 'status', 'proof-help', 'delivery-notice'].includes(id)
+      ? ['Tracking help', 'tracking-support']
+      : ['Help center', 'support'];
+  const hasForm = tracker && p.action === 'track';
+  const consult =
+    p.topic && p.action !== 'requests/' + p.topic ? actionLink('requests/' + p.topic, requestPrompt[p.topic]) : '';
+  app.innerHTML =
+    deskHead(p.title, p.intro, ...section, hasForm ? '' : actionLink(p.action, p.cta, 'btn')) +
+    `<div class="desk-main wide-frame"><article>
+   ${hasForm ? deliveryLookup() : ''}
+   ${id === 'alerts' ? '<div data-public-alerts class="live-alerts" aria-live="polite">Checking published notices…</div>' : ''}
+   ${id === 'coverage' ? coverageTool() : ''}
+   ${id === 'measurements' ? '<div class="measure-guide">' + measurementArt() + '</div>' : ''}
+   ${id === 'address-guide' ? '<div class="address-example"><p class="scene-label">Business mailing example</p>' + addressBlock() + '<small>For correspondence only. Confirm any drop-off with the team first.</small></div>' : ''}
+   ${id === 'packing' ? packingCheck() : ''}
+   <div class="${statusGuide ? 'status-guide' : ''}">${deskSteps(p.sections)}</div>
+   <div class="button-row">${actionLink(p.action, p.cta, 'btn outline')}${consult}</div>
+  </article><aside>${photos ? `<div class="desk-thumb">${editorialImage(photos, true)}</div>` : ''}
+  <h2>Related tools</h2>${routeList(
+    p.related.map((k) => [k]),
+    'Related tools',
+  )}
+  ${!hasForm && tracker ? deliveryLookup() : ''}
+  <div class="desk-support"><h3>Talk to our team</h3>${contactLinks()}</div></aside></div>` +
+    companyBand();
+  if (id === 'alerts') showServiceAlerts(routeVersion);
+  if (id === 'coverage') bindCoverage();
+  if (id === 'packing') bindPackingCheck();
+}
+function coverageTool() {
+  const states = usStates.map(([key, label]) => `<option value="${key}">${esc(label)} (${key})</option>`).join('');
+  return `<form id="route-check" class="desk-tool clean-form"><h2>Check the service area</h2><div class="pair-fields">${['Pickup state', 'Destination state'].map((label, i) => `<label>${label}<select name="state${i}" required><option value="">Choose state</option>${states}<option value="outside">Outside the listed area</option></select></label>`).join('')}</div>
+ <button class="btn outline">Check coverage</button><div aria-live="polite"></div></form>`;
+}
+function bindCoverage() {
+  const f = $('#route-check'),
+    out = f.querySelector('[aria-live]');
+  f.onchange = () => out.replaceChildren();
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const a = f.elements.state0.value,
+      b = f.elements.state1.value;
+    out.innerHTML = [a, b].every((v) => usStates.some(([code]) => code === v))
+      ? `<strong>${esc(a)} to ${esc(b)} is within our US booking area.</strong><p>Request a route check with both ZIP codes for pickup availability and timing.</p>${actionLink('requests/coverage', 'Request a route check')}`
+      : 'We only book shipments within the 50 states and Washington, DC.';
+  };
+}
+function packingCheck() {
+  return `<div class="desk-tool checklist"><div><h2>Packing checklist</h2><output aria-live="polite">0 of 4</output></div><progress value="0" max="4" aria-label="Packing progress"></progress>
+ ${['Contents are secured', 'Box is sealed', 'Weight and size are checked', 'Label is flat and readable'].map((s) => `<label><input type="checkbox">${esc(s)}</label>`).join('')}<div data-packed hidden>${actionLink('pickup', 'Arrange pickup')}</div></div>`;
+}
+function bindPackingCheck() {
+  const el = $('.checklist');
+  el.onchange = () => {
+    const n = el.querySelectorAll(':checked').length;
+    el.querySelector('output').value = n + ' of 4';
+    el.querySelector('progress').value = n;
+    el.querySelector('[data-packed]').hidden = n < 4;
+  };
+}
+function companyPage() {
+  const c = companyInfo;
+  app.innerHTML =
+    `<section class="wide-frame about-feature"><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US parcel delivery by Artisan Mart LLC</h1>
+ <p>From a first label to the final handoff, Fulfillment helps people and businesses send packages within the United States.</p>
+ <p>We started our delivery service on ${c.launch}. Fulfillment is our service name. Artisan Mart LLC continues to operate the business and appears on our company records.</p>
+ <div class="button-row">${actionLink('services', 'Our services', 'btn')}${actionLink('contact', 'Contact us')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
+ <section class="wide-frame desk-main company-record"><article><h2>Company information</h2><dl class="company-lines"><div><dt>Operator</dt><dd>${c.name}</dd></div><div><dt>Florida filing date</dt><dd>${c.launch}</dd></div>
+ <div><dt>Florida document</dt><dd><a href="${esc(c.record)}" target="_blank" rel="noopener">${c.filing} · View state record ${glyph('outside', 15)}</a></dd></div>
+ <div><dt>Service area</dt><dd>50 US states and Washington, DC</dd></div></dl></article>
+ <aside><h2>Business office</h2>${addressBlock()}<p>Contact us before sending a return or visiting the office.</p>${contactLinks()}</aside></section>` +
+    companyBand();
+}
+function businessPage() {
+  app.innerHTML =
+    `<section class="wide-frame about-feature business-feature"><div><p class="scene-label">Business shipping</p><h1 data-enter>Keep orders and labels together</h1>
+ <p>Use your order number as the shipment reference. Find a label again, check a handoff or follow a return from your account.</p>
+ <div class="button-row">${actionLink('ship', 'Create a shipment', 'btn')}${actionLink('requests/business', 'Plan regular pickups')}</div></div><div class="about-portrait">${editorialImage('business', true)}</div></section>
+ <div class="wide-frame desk-main"><article>
+ ${deskSteps([
+   [
+     'Save pickup locations',
+     'Choose a saved sender or recipient before adding a new package. Check any unit or dock number for this order.',
+     'address-book',
+     'Manage addresses',
+   ],
+   [
+     'Keep one reference per order',
+     'Use Additional details to link the label to your store order. Only your signed-in account can look up your references.',
+     'shipments',
+     'View shipments',
+   ],
+   [
+     'Give your customer a way to track',
+     'Share the unique tracking number. The recipient can see recorded events and any shared delivery proof without creating an account.',
+     'track',
+     'Open tracking',
+   ],
+ ])}
+ </article><aside><h2>Shipping tools</h2>${routeList([
+   ['quote', 'Calculate a rate', null, 'calculator'],
+   ['packaging', 'Pick packaging', null, 'box'],
+   ['billing', 'Review charges', null, 'file'],
+   ['returns', 'Arrange a return', null, 'undo'],
+ ])}<button type="button" id="company-reference" class="btn outline">Find by reference</button></aside></div>` +
+    companyBand();
+  $('#company-reference').onclick = referenceModal;
+}
+function contactPage(emailOnly = false) {
+  const c = companyInfo;
+  app.innerHTML =
+    deskHead(
+      emailOnly ? 'Email Fulfillment' : 'Contact Fulfillment',
+      emailOnly
+        ? 'Prepare a message to Artisan Mart LLC, the company that handles Fulfillment support.'
+        : 'Get help with a pickup, a delivery or a shipping charge. Open a request to keep the conversation in your account.',
+    ) +
+    `<div class="wide-frame desk-main"><article>${
+      emailOnly
+        ? emailForm()
+        : `<h2>How can we help?</h2>${routeList([
+            ['requests/pickup', 'Request a pickup', 'Choose a collection day and window for a label.', 'calendar'],
+            [
+              'requests/missing',
+              'Locate a shipment',
+              'Report a missed delivery or an unexpected tracking gap.',
+              'pin',
+            ],
+            ['requests/change', 'Update delivery details', 'Tell us about a change that needs approval.', 'edit'],
+            ['requests/claim', 'Report damage', 'Keep the box, label and photos for review.', 'box'],
+            ['requests/billing', 'Review a charge', 'Ask about a quote or the amount on a shipment.', 'file'],
+            ['requests/other', 'Other questions', 'Write to the team from your account.', 'help'],
+          ])}<div class="button-row">${actionLink('requests', 'My requests', 'btn outline')}${actionLink('email', 'Email us')}</div>`
+    }</article>
+ <aside class="contact-office"><h2>Customer service</h2>${contactLinks()}<p>For tracking questions, include the number from your label. Keep passwords, payment details and verification codes private.</p>
+ <h2>Business mailing address</h2>${addressBlock()}<p>Arrange pickup through the carrier. Check with us before mailing parcels to this address.</p>${actionLink('about', 'Company information')}</aside></div>`;
+  if (emailOnly) bindSupportEmail();
+}
+function emailForm() {
+  return `<form id="compose-email" class="clean-form"><h2>Write an email</h2><p>To <strong>${companyInfo.mail}</strong></p>
+ <label>Topic<select name="topic">${Object.entries(requestTags)
+   .map(([k, v]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${v}</option>`)
+   .join('')}</select></label>
+ <label>Tracking number (optional)<input name="tracking" maxlength="60" autocomplete="off"></label>
+ <label>Message<textarea name="body" required rows="6" maxlength="1000" placeholder="What happened and how can we help?"></textarea></label>
+ <button type="submit" class="btn">Open email app ${glyph('mail', 18)}</button><div role="status" class="compose-status"></div>
+ <p>Send the draft from your email app. You can also ${linkTo('requests/other', 'write directly from your account')}.</p></form>`;
+}
+function bindSupportEmail() {
+  const f = $('#compose-email'),
+    out = f.querySelector('[role=status]');
+  f.oninput = () => out.replaceChildren();
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const id = normalizeTracking(f.elements.tracking.value),
+      body = f.elements.body.value.trim();
+    if (f.elements.tracking.value.trim() && !trackingID(id)) {
+      out.textContent = 'Check the tracking number or leave it blank.';
+      return;
+    }
+    if (!body) {
+      out.textContent = 'Write a message before opening your email app.';
+      return;
+    }
+    const topic = requestTags[f.elements.topic.value],
+      subject = 'Fulfillment · ' + topic + (id ? ' · ' + id : '');
+    const message = (id ? 'Tracking number: ' + id + '\r\n\r\n' : '') + body;
+    out.innerHTML = `<p>If no app opens, email ${companyInfo.mail} or copy the draft.</p><button type="button" class="plain">Copy draft</button>`;
+    out.querySelector('button').onclick = async (e) => {
+      let b = e.target;
+      try {
+        await navigator.clipboard.writeText(subject + '\n\n' + message);
+        b.textContent = 'Draft copied';
+      } catch {
+        b.textContent = 'Select and copy the message above';
+      }
+    };
+    location.href =
+      'mailto:' +
+      companyInfo.mail +
+      '?subject=' +
+      encodeURIComponent(subject) +
+      '&body=' +
+      encodeURIComponent(message);
+  };
+}
+
+function shippingGuide() {
+  const groups = [
+    [
+      'Before booking',
+      [
+        ['coverage', 'Check your route', 'Confirm pickup and destination coverage.', 'pin'],
+        ['restricted', 'Check the contents', 'Find out when to ask for a review.', 'file'],
+        ['quote', 'Calculate a rate', 'Compare scale and dimensional weight.', 'calculator'],
+      ],
+    ],
+    [
+      'Pack and label',
+      [
+        ['packaging', 'Find packaging', 'Compare the available sizes.', 'box'],
+        ['packing', 'Pack a parcel', 'Use the four-step checklist.', 'check'],
+        ['measurements', 'Measure a box', 'Convert ounces to pounds.', 'calculator'],
+        ['address-guide', 'Write an address', 'Check street, unit, state and ZIP.', 'pin'],
+      ],
+    ],
+    [
+      'After booking',
+      [
+        ['labels', 'Print a label', 'Open the correct label and save a copy.', 'label'],
+        ['pickup', 'Request a pickup', 'Pick a preferred collection window.', 'calendar'],
+        ['track', 'Check the journey', 'View the most recent recorded event.', 'van'],
+        ['returns', 'Send a return', 'Prepare a replacement label.', 'undo'],
+      ],
+    ],
+  ];
+  app.innerHTML =
+    deskHead(
+      'Shipping guide',
+      'Start with the route and contents. Then choose packaging, create a label and prepare for pickup.',
+      'Help center',
+      'support',
+      actionLink('how-to-ship', 'How to ship', 'btn') + actionLink('ship', 'Create a shipment'),
+    ) +
+    `<div class="wide-frame guide-columns">${groups.map(([t, links]) => `<section><h2>${t}</h2>${routeList(links, t)}</section>`).join('')}</div>` +
+    companyBand();
+}
+function howToShip() {
+  app.innerHTML =
+    deskHead(
+      'How to ship a package',
+      'Create one label per box. Keep a scale, measuring tape and both addresses handy.',
+      'Shipping guide',
+      'guide',
+      actionLink('ship', 'Start a shipment', 'btn'),
+    ) +
+    `<div class="desk-main wide-frame"><article>${deskSteps([
+      [
+        'Check the route',
+        'The pickup and destination must be within the 50 US states or Washington, DC. Check special handling before you pack.',
+        'coverage',
+        'Check the service area',
+      ],
+      [
+        'Pack and weigh your box',
+        'Fill the gaps and seal the package. Record the total weight and outside measurements.',
+        'packing',
+        'Use the packing checklist',
+      ],
+      [
+        'Add pickup and delivery details',
+        'Choose an address suggestion or enter a complete street address manually. Include each unit, full name and a reachable phone number.',
+        'address-guide',
+        'See the US address format',
+      ],
+      [
+        'Select a service',
+        'Compare the two services, add an optional order reference and review the charge status. Sign in before creating the shipment.',
+        'services',
+        'Compare services',
+      ],
+      [
+        'Print your label',
+        'Confirm the tracking number and both addresses. Place the barcode on a clean, flat area.',
+        'labels',
+        'See label instructions',
+      ],
+      [
+        'Hand off the parcel',
+        'Request collection, check the carrier reply and have the labeled box ready. Share the tracking number with the recipient.',
+        'pickup',
+        'Arrange collection',
+      ],
+    ])}</article><aside><div class="desk-thumb">${editorialImage('order', true)}</div><h2>Get started</h2>${routeList([['quote'], ['ship'], ['address-book'], ['shipments']])}</aside></div>` +
+    companyBand();
+}
+function servicesPage() {
+  app.innerHTML =
+    deskHead(
+      'Shipping services',
+      'Choose a domestic service for each package. Confirm pickup, timing and any pending charge with the team before handoff.',
+      'Business shipping',
+      'business',
+    ) +
+    `<div class="wide-frame service-compare">${[
+      [
+        'van',
+        'Standard',
+        'Everyday packages',
+        'Choose this when your pickup and delivery dates are flexible.',
+        'standard',
+      ],
+      [
+        'clock',
+        'Express',
+        'Time-sensitive packages',
+        'Request priority handling. Give us your required date so we can confirm availability before you commit.',
+        'express',
+      ],
+    ]
+      .map(
+        ([icon, title, label, body, k]) => `<section>
+ ${glyph(icon, 34)}<p class="scene-label">${label}</p><h2>Fulfillment ${title}</h2><p>${body}</p>${actionLink('ship/' + k, 'Choose ' + title, 'btn outline')}</section>`,
+      )
+      .join('')}</div>
+ <section class="wide-frame detail-band"><h2>What both services include</h2>${routeList([
+   ['labels', 'A unique tracking number', 'Print your label from My shipments.', 'label'],
+   ['status', 'Tracking history', 'See the location and time of recorded events.', 'pin'],
+   ['proof-help', 'Delivery confirmation', 'Check the handoff method and any available photo.', 'camera'],
+ ])}
+ <div class="button-row">${actionLink('quote', 'Calculate a rate', 'btn')}${actionLink('coverage', 'Check service area')}</div></section>` +
+    companyBand();
+}
+function packagingPage() {
+  const types = {
+    letter: 'Paper and flat documents',
+    tube: 'Rolled plans and posters',
+    pak: 'Lightweight, flexible items',
+    small: 'Small boxed items',
+    medium: 'Folded clothing and accessories',
+    large: 'Larger items with padding',
+  };
+  const sorted = [...packageTypes].sort(
+    (a, b) =>
+      ['letter', 'pak', 'tube', 'small', 'medium', 'large'].indexOf(a.id) -
+      ['letter', 'pak', 'tube', 'small', 'medium', 'large'].indexOf(b.id),
+  );
+  app.innerHTML =
+    deskHead(
+      'Find your packaging',
+      'Compare the outside dimensions with your packed parcel. Selecting a format opens the shipping form. To get physical supplies, check availability with the team.',
+      'Shipping guide',
+      'guide',
+    ) +
+    `<div class="wide-frame package-catalog"><div class="pack-bar"><div><h2>Package sizes</h2><p>Length × width × height</p></div><div class="resource-switch" role="group" aria-label="Box measurements"><button aria-pressed="true">Inches</button><button aria-pressed="false">Centimeters</button></div></div>
+ <ul>${sorted
+   .map(
+     (
+       p,
+     ) => `<li><div class="catalog-art">${packageArt(p.id)}</div><div><h3>${esc(p.name)}</h3><p>${esc(types[p.id])}</p></div>
+ <strong data-dims>${p.dims ? p.dims.join(' × ') + ' in' : 'Use actual size'}</strong><a href="#ship/${p.id}" aria-label="Use ${esc(p.name)}" class="text-action">Use this size ${glyph('arrow', 17)}</a></li>`,
+   )
+   .join('')}</ul>
+ <div class="pack-bar"><div><h2>Using your own box?</h2><p>Choose standard packaging and enter its actual outside measurements.</p></div>${actionLink('ship/own', 'Use my packaging', 'btn outline')}</div></div>` +
+    companyBand();
+  const buttons = all('.pack-bar button');
+  buttons.forEach(
+    (b, j) =>
+      (b.onclick = () => {
+        buttons.forEach((el, i) => el.setAttribute('aria-pressed', String(j === i)));
+        all('[data-dims]').forEach((el, i) => {
+          const dims = sorted[i].dims;
+          if (dims)
+            el.textContent =
+              dims.map((n) => (j ? Number((n * 2.54).toFixed(2)) : n)).join(' × ') + (j ? ' cm' : ' in');
+        });
+      }),
+  );
+}
+function supportHub() {
+  const groups = [
+    [
+      'pin',
+      'Track and receive',
+      [
+        ['track', 'Track a package'],
+        ['status', 'Understand a status'],
+        ['proof-help', 'View delivery photos'],
+        ['where-package', 'Find a missing parcel'],
+      ],
+    ],
+    [
+      'box',
+      'Send a package',
+      [
+        ['how-to-ship', 'How to ship'],
+        ['quote', 'Calculate a rate'],
+        ['pickup', 'Request a pickup'],
+        ['labels', 'Print a shipping label'],
+      ],
+    ],
+    [
+      'undo',
+      'Change or return',
+      [
+        ['delivery-change', 'Change delivery details'],
+        ['delivery-notice', 'Request redelivery'],
+        ['cancel-shipment', 'Cancel a shipment'],
+        ['returns', 'Return an item'],
+      ],
+    ],
+    [
+      'file',
+      'Charges and claims',
+      [
+        ['billing', 'Check charges'],
+        ['claims', 'Report loss or damage'],
+        ['requests', 'Follow up on a request'],
+      ],
+    ],
+    [
+      'user',
+      'Manage an account',
+      [
+        ['account', 'Your account'],
+        ['address-book', 'Address book'],
+        ['account-help', 'Sign-in help'],
+        ['preferences', 'Tracking preferences'],
+      ],
+    ],
+    [
+      'help',
+      'Speak to the team',
+      [
+        ['contact', 'Customer service'],
+        ['email', 'Email support'],
+        ['alerts', 'Service alerts'],
+        ['coverage', 'US coverage'],
+      ],
+    ],
+  ];
+  app.innerHTML =
+    deskHead(
+      'Help center',
+      'Find shipping instructions, check a tracking update or ask us to review a delivery.',
+      '',
+    ) +
+    `<div class="wide-frame help-desk"><form class="help-search"><label for="support-search">Search for help</label><div><input required name="help" type="search" id="support-search" maxlength="130" placeholder="Try “change delivery” or enter a tracking number"><button class="btn">Search ${glyph('search', 18)}</button></div></form>
+ <div class="guide-columns">${groups.map(([icon, name, links]) => `<section><h2>${glyph(icon, 24)} ${name}</h2>${routeList(links, name)}</section>`).join('')}</div>
+ <section class="desk-faq"><h2>Frequently asked questions</h2>${faqMarkup(commonFaq)}</section></div>` +
+    companyBand();
+  $('.help-search').onsubmit = (e) => {
+    e.preventDefault();
+    goSearch(e.target.elements.help.value);
+  };
+}
+function trackingSupport() {
+  app.innerHTML =
+    deskHead(
+      'Tracking help',
+      'Find your Fulfillment number on the label or in the sender’s message. You can check a package here without signing in.',
+    ) +
+    `<div class="wide-frame desk-main"><article>${deliveryLookup()}<h2>Other ways to find a package</h2>
+ ${routeList([
+   [
+     'track',
+     'Scan a label or upload a picture',
+     'Open the camera icon in tracking. Confirm the number before looking it up.',
+     'camera',
+   ],
+   ['watchlist', 'Open watched packages', 'Sign in to see numbers you saved to your account.', 'bookmark'],
+   ['shipments', 'Look up your own labels', 'Search by tracking number, name or reference.', 'box'],
+ ])}
+ <button class="btn outline" data-find-ref>Track by reference</button></article>
+ <aside><h2>Resolve a tracking issue</h2>${routeList([['status'], ['delivery-notice'], ['proof-help'], ['claims'], ['where-package']])}</aside></div>` +
+    companyBand();
+  $('[data-find-ref]').onclick = referenceModal;
+}
+function policyPage(privacy) {
+  const sections = privacy
+    ? [
+        [
+          'Details used for shipping',
+          'Artisan Mart LLC operates Fulfillment. We use account details, addresses, contact information, instructions and measurements to arrange bookings, identify parcels and deliver them. Support requests and replies are retained in your account.',
+        ],
+        [
+          'Tracking and photos',
+          'A person with a tracking number can see public events, reported locations and any shared delivery photo. A private proof photo is restricted to the sender and authorized carrier staff. Share tracking details only with people involved in the shipment.',
+        ],
+        [
+          'Address suggestions',
+          'When automatic suggestions are active, the street text you type is sent to Geoapify to look for US matches. Names, email and phone fields are excluded from the lookup. Switch to manual entry before typing to skip the search.',
+        ],
+        [
+          'Accounts and service providers',
+          'Supabase provides sign-in, data storage and updates. Brevo handles account email. Your saved addresses and watchlist are tied to your account. Remove saved entries from their respective pages. Removing an address does not change previous labels.',
+        ],
+        [
+          'On your device',
+          'Remember me keeps your session across browser restarts. Recent tracking is saved locally for your account. The barcode and photo reader process images in the browser. A delivery photo selected by the carrier is uploaded separately when saved.',
+        ],
+        [
+          'Questions about your data',
+          'Use our contact options for access, correction or account questions. Avoid including passwords and payment information.',
+          'contact',
+          'Contact our team',
+        ],
+      ]
+    : [
+        [
+          'Open tracking directly',
+          'Use fulfilment.site and enter the number from your label. Verify the destination before following a link or sharing a tracking number.',
+          'track',
+          'Track directly',
+        ],
+        [
+          'Check unexpected payment requests',
+          'Review the charge in Shipment details and confirm it using the published business number. We do not collect card details in a tracking search or support message.',
+          'billing',
+          'Check billing information',
+        ],
+        [
+          'Protect your sign-in',
+          'Never share passwords or verification codes. Use a password unique to your account and sign out when you use a shared device.',
+          'forgot-password',
+          'Reset a password',
+        ],
+        [
+          'Report suspicious activity',
+          'Tell us what happened, including the date, sender and any suspicious text. Remove sensitive details from any message you forward.',
+          'contact',
+          'Contact us',
+        ],
+      ];
+  app.innerHTML =
+    deskHead(
+      privacy ? 'Privacy notice' : 'Protect against fraud',
+      privacy
+        ? 'How Fulfillment uses information for delivery, tracking, account access and support.'
+        : 'Use our official website and business contact details to verify unexpected requests.',
+    ) +
+    `<div class="wide-frame desk-main"><article>${deskSteps(sections)}</article><aside><h2>Operator</h2>${addressBlock()}${contactLinks()}${routeList([['about'], [privacy ? 'safety' : 'privacy'], ['preferences']])}</aside></div>`;
+}
+function directoryMap() {
+  const sets = [
+    [
+      'Send',
+      [
+        'ship',
+        'quote',
+        'pickup',
+        'shipments',
+        'services',
+        'guide',
+        'how-to-ship',
+        'packaging',
+        'packing',
+        'measurements',
+        'zip',
+        'address-guide',
+        'labels',
+        'restricted',
+        'cancel-shipment',
+      ],
+    ],
+    [
+      'Receive',
+      [
+        'track',
+        'status',
+        'tracking-support',
+        'proof-help',
+        'where-package',
+        'delivery-change',
+        'delivery-notice',
+        'returns',
+        'claims',
+        'watchlist',
+      ],
+    ],
+    ['Business', ['business', 'billing', 'coverage', 'international', 'about', 'contact', 'email']],
+    [
+      'Account',
+      [
+        'account',
+        'address-book',
+        'requests',
+        'account-help',
+        'preferences',
+        ...(!session ? ['register', 'sign-in', 'forgot-password'] : []),
+      ],
+    ],
+    ['Help', ['support', 'alerts', 'safety', 'privacy']],
+  ];
+  if (isAdmin()) sets.push(['Operations', ['operations', 'settings', 'request-inbox', 'service-notices', 'ebay']]);
+  app.innerHTML =
+    deskHead('Site map', 'Find shipping tools and help by topic.', '') +
+    `<div class="wide-frame guide-columns map-links">${sets
+      .map(
+        ([title, links]) =>
+          `<section><h2>${title}</h2>${routeList(
+            links.map((k) => [k]),
+            title,
+          )}</section>`,
+      )
+      .join('')}</div>`;
+}
+function contentRoute(page, arg) {
+  if (Object.hasOwn(contentPages, page)) {
+    articlePage(page);
+    return true;
+  }
+  const pages = {
+    zip: zipLookup,
+    support: supportHub,
+    'tracking-support': trackingSupport,
+    guide: shippingGuide,
+    'how-to-ship': howToShip,
+    services: servicesPage,
+    packaging: packagingPage,
+    about: companyPage,
+    business: businessPage,
+    contact: () => contactPage(),
+    email: () => contactPage(true),
+    privacy: () => policyPage(true),
+    safety: () => policyPage(false),
+    search: () => searchPage(arg),
+    sitemap: directoryMap,
+  };
+  if (Object.hasOwn(pages, page)) {
+    pages[page]();
+    return true;
+  }
+  return false;
+}
+
+// Support messages and pickup windows do not create tracking events.
+const pickupZones = {
+  'America/New_York': 'Eastern',
+  'America/Chicago': 'Central',
+  'America/Denver': 'Mountain',
+  'America/Phoenix': 'Arizona (Phoenix)',
+  'America/Los_Angeles': 'Pacific',
+  'America/Anchorage': 'Alaska',
+  'America/Adak': 'Aleutian',
+  'Pacific/Honolulu': 'Hawaii',
+};
+const pickupTimes = { am: 'Morning · 9 am–noon', pm: 'Afternoon · noon–5 pm', day: 'Flexible · 9 am–5 pm' };
+const requestState = {
+  open: 'Waiting for team',
+  responded: 'Team replied',
+  confirmed: 'Pickup confirmed',
+  declined: 'Declined',
+  resolved: 'Resolved',
+  cancelled: 'Cancelled',
+  collected: 'Collected',
+};
+const requestStatus = (s) =>
+  `<span class="case-state request-${esc(s)}">${esc(requestState[s] || status(s))}</span>`;
+const requestClosed = (s) => ['resolved', 'cancelled', 'declined', 'collected'].includes(s);
+const requestID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+function pickupZone(region) {
+  if (region === 'HI') return 'Pacific/Honolulu';
+  if (region === 'AZ') return 'America/Phoenix';
+  if (region === 'AK') return 'America/Anchorage';
+  if (['WA', 'CA', 'NV', 'OR'].includes(region)) return 'America/Los_Angeles';
+  if (['CO', 'ID', 'MT', 'NM', 'UT', 'WY'].includes(region)) return 'America/Denver';
+  if (
+    ['AL', 'AR', 'IL', 'IA', 'KS', 'LA', 'MN', 'MS', 'MO', 'NE', 'ND', 'OK', 'SD', 'TN', 'TX', 'WI'].includes(
+      region,
+    )
+  )
+    return 'America/Chicago';
+  return 'America/New_York';
+}
+function pickupDate(zone, add = 0, day = new Date()) {
+  const a = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' })
+      .formatToParts(day)
+      .map((x) => [x.type, Number(x.value)]),
+  );
+  return new Date(Date.UTC(a.year, a.month - 1, a.day + add)).toISOString().slice(0, 10);
+}
+function dateWindow(row) {
+  if (!row.preferred_day) return '';
+  const day = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    weekday: 'short',
+    year: 'numeric',
+  }).format(new Date(row.preferred_day + 'T12:00:00Z'));
+  return `<span class="window-note">${glyph('calendar', 17)} ${day} · ${esc(pickupTimes[row.preferred_window])} · ${esc(pickupZones[row.time_zone] || row.time_zone)}</span>`;
+}
+function deskRPC(action, params = {}) {
+  return rpc('service_desk', { p_action: action, p_data: params });
+}
+function deskUpdates(admin, version, refresh) {
+  let tick;
+  const signal = () => {
+    if (version !== routeVersion) return;
+    clearTimeout(tick);
+    tick = setTimeout(() => {
+      if (version === routeVersion) refresh();
+    }, 130);
+  };
+  onResume = signal;
+  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
+  trackingChannel = db
+    .channel(topic, { config: { private: true } })
+    .on('broadcast', { event: 'desk_changed' }, signal)
+    .subscribe((state) => {
+      if (state === 'SUBSCRIBED') signal();
+    });
+  poll = setInterval(() => {
+    if (!document.hidden) signal();
+  }, 18000);
+  routeCleanup = () => clearTimeout(tick);
+}
+function requestHeader(admin, trial, heading, extra = '') {
+  return `<div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier operations' : 'Your account'}</p><h1 data-enter>${esc(heading)}</h1></div><div class="button-row">${extra}</div></div>
+ ${trial ? '<p class="trial-ribbon">Private trial · These requests stay in the trial inbox. No real collection is arranged.</p>' : ''}`;
+}
+function threadRoute(admin, trial, id = '') {
+  return (
+    (admin ? 'request-inbox' : 'requests') +
+    (id || (admin && trial) ? '/' + (admin && trial ? 'trial' + (id ? '~' : '') : '') + id : '')
+  );
+}
+async function requestsPage(version, admin = false, arg = '') {
+  const [key, num] = String(arg || '').split('~');
+  if (!session) {
+    app.innerHTML =
+      deskHead(
+        'Service requests',
+        'Sign in to request a pickup, read carrier replies and manage your requests.',
+        'Help center',
+        'support',
+        actionLink('sign-in', 'Sign in', 'btn') + actionLink('register', 'Create account'),
+      ) +
+      `<section class="wide-frame desk-main"><article><h2>Other ways to get help</h2>${routeList([
+        ['track', 'Track without signing in', 'Use the number from your shipping label.', 'pin'],
+        ['contact', 'Contact the team', 'Call the business or use your email app.', 'help'],
+      ])}</article><aside><h2>Customer service</h2>${contactLinks()}</aside></section>`;
+    $('#app a[href="#sign-in"]')?.addEventListener('click', () => {
+      nextAfterLogin = location.hash;
+    });
+    return;
+  }
+  if (admin && !isAdmin()) {
+    shell('Support inbox', '<p>Administrator access required.</p>' + actionLink('requests', 'View my requests'));
+    return;
+  }
+  const trial = admin ? key === 'trial' : trialMode;
+  const id = admin && trial ? num : key;
+  if (requestID.test(id || '')) {
+    await readThread(version, admin, trial, id);
+    return;
+  }
+  if (!admin && key && (Object.hasOwn(requestTags, key) || key === 'new')) {
+    await createThread(version, key === 'new' ? 'other' : key, trackingID(num) ? num : '');
+    return;
+  }
+  const extra = admin
+    ? actionLink('operations', 'Manage tracking', 'btn outline')
+    : actionLink('requests/new', 'New request', 'btn');
+  app.innerHTML = `<section class="wide-frame workspace cases">
+  ${requestHeader(admin, trial, admin ? 'Support inbox' : 'My service requests', extra)}
+  ${admin ? `<nav class="workspace-modes" aria-label="Inbox type"><a href="#request-inbox" ${trial ? '' : 'aria-current="page"'}>Customer requests</a><a href="#request-inbox/trial" ${trial ? 'aria-current="page"' : ''}>Trial requests</a></nav>` : '<p class="muted">Follow the team’s replies here. Pickup windows require confirmation.</p>'}
+  <nav class="case-tools">${admin ? actionLink('service-notices', 'Manage service notices') : actionLink('requests/pickup', 'Request a pickup') + actionLink('requests/change', 'Change delivery') + actionLink('requests/claim', 'Report a problem')}</nav>
+  <form class="workspace-search" id="case-search"><label>Find a request<input type="search" name="q" maxlength="100" placeholder="Subject, request ID or tracking number"></label>
+  <label>Show<select name="filter"><option value="all">All requests</option><option value="pending">Waiting for team</option><option value="active">Active</option><option value="pickups">Pickup requests</option><option value="closed">Closed</option></select></label>
+  <button class="btn outline">Refresh</button></form>
+  <p role="status" class="case-summary">Checking requests…</p><div id="case-queue"></div>
+  <div class="button-row" id="desk-pages" hidden><button type="button" class="btn outline" data-prev>Previous</button><button type="button" class="btn outline" data-next>Next</button></div></section>`;
+  const f = $('#case-search'),
+    summary = $('.case-summary'),
+    list = $('#case-queue'),
+    pager = $('#desk-pages');
+  if ((admin && key === 'pending') || (!admin && key === 'active')) f.elements.filter.value = key;
+  let stamp = '',
+    seq = 0,
+    offset = 0,
+    timer;
+  const refresh = async () => {
+    const n = ++seq;
+    try {
+      const data = await deskRPC('list', {
+        admin,
+        trial,
+        offset,
+        search: f.elements.q.value.trim(),
+        filter: f.elements.filter.value,
+      });
+      if (routeVersion !== version || n !== seq) return;
+      if (offset && data.total <= offset) {
+        offset = Math.max(0, offset - 20);
+        return refresh();
+      }
+      summary.textContent =
+        (data.total
+          ? `${offset + 1}–${Math.min(offset + 20, data.total)} of ${data.total}`
+          : 'No matching requests') +
+        ` · ${data.open} waiting for team · ${data.confirmed} pickups confirmed · ${date(new Date())}`;
+      const next = JSON.stringify(data.items);
+      if (stamp !== next) {
+        stamp = next;
+        list.innerHTML =
+          data.items
+            .map(
+              (t) => `<a class="request-row" href="#${threadRoute(admin, trial, t.id)}">
+      <div><small>${esc(requestTags[t.category])} · #${esc(t.id.slice(0, 8).toUpperCase())}</small><strong>${esc(t.topic)}</strong>${t.tracking ? `<span>${esc(t.tracking)}</span>` : ''}${dateWindow(t)}</div>
+      <div>${requestStatus(t.state)}<small>${esc(date(t.updated_at))}</small></div>${glyph('right', 19)}</a>`,
+            )
+            .join('') ||
+          `<div class="empty-pool">${glyph('mail', 32)}<h2>No requests here</h2><p>${admin ? 'New requests appear here as customers submit them.' : 'Start a request or change your filters.'}</p></div>`;
+      }
+      pager.hidden = data.total <= 20;
+      pager.querySelector('[data-next]').disabled = offset + 20 >= data.total;
+      pager.querySelector('[data-prev]').disabled = offset === 0;
+    } catch (err) {
+      if (version === routeVersion) summary.textContent = err.message;
+    }
+  };
+  const apply = () => {
+    offset = 0;
+    clearTimeout(timer);
+    refresh();
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    apply();
+  };
+  f.elements.filter.onchange = apply;
+  f.elements.q.oninput = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (version === routeVersion) apply();
+    }, 250);
+  };
+  pager.querySelector('[data-next]').onclick = () => {
+    offset += 20;
+    refresh();
+  };
+  pager.querySelector('[data-prev]').onclick = () => {
+    offset = Math.max(0, offset - 20);
+    refresh();
+  };
+  deskUpdates(admin, version, refresh);
+  await refresh();
+}
+
+function composeFields() {
+  return `<section id="pick-window" hidden>
+ <label>Package<select name="label"><option value="">Checking available labels…</option></select></label><div class="eligible-issue" role="status"></div>
+ <div class="pair-fields"><label>Preferred pickup day<input name="day" type="date"></label><label>Preferred window<select name="window">${Object.entries(
+   pickupTimes,
+ )
+   .map(([k, v]) => `<option value="${k}">${v}</option>`)
+   .join('')}</select></label></div>
+ <label>Time zone at pickup<select name="zone">${Object.entries(pickupZones)
+   .map(([k, v]) => `<option value="${k}">${v}</option>`)
+   .join('')}</select></label>
+ <small>Check the local time zone, especially near a state border. Wait for our team to confirm the window.</small></section>`;
+}
+async function createThread(version, topic, number) {
+  const reqID = crypto.randomUUID();
+  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#requests">← My service requests</a>
+ ${requestHeader(false, trialMode, 'New service request')}
+ <div class="desk-main"><form id="case-form" class="clean-form">
+  <label>What do you need?<select name="kind">${Object.entries(requestTags)
+    .map(([k, label]) => `<option value="${k}" ${k === topic ? 'selected' : ''}>${label}</option>`)
+    .join('')}</select></label>
+  ${composeFields()}
+  <label id="case-number">Tracking number <span></span><input name="tracking" autocomplete="off" spellcheck="false" maxlength="70" value="${esc(number)}"></label>
+  <label>Subject<input required minlength="3" maxlength="110" name="topic" value="${esc(requestPrompt[topic])}"></label>
+  <label>Details<textarea required rows="5" maxlength="2000" name="message"></textarea></label>
+  <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">Send request ${glyph('arrow', 18)}</button></div>
+  <div role="alert" class="inline-alert"></div>
+ </form><aside><h2>What happens next?</h2><p>Your conversation is private. Open Service requests to read the team’s reply. A request does not update tracking or change a label.</p>
+ <p>Keep passwords, card numbers and access codes out of your message.</p>${routeList([
+   ['shipments', 'View labels'],
+   ['pickup', 'How pickup works'],
+   ['contact', 'Customer service'],
+ ])}</aside></div></section>`;
+  const f = $('#case-form'),
+    el = (k) => f.elements.namedItem(k),
+    box = $('#pick-window'),
+    issue = $('.eligible-issue'),
+    err = f.querySelector('[role=alert]'),
+    submit = f.querySelector('[type=submit]');
+  let eligible = null,
+    loading = false,
+    userEdited = false,
+    last = topic;
+  function setDates() {
+    if (!el('zone').value) return;
+    const day = el('day'),
+      zone = el('zone').value;
+    day.min = pickupDate(zone, 1);
+    day.max = pickupDate(zone, 30);
+    if (day.value && day.value < day.min) day.value = '';
+  }
+  function choose() {
+    const shipment = eligible?.find((p) => p.tracking_number === el('label').value);
+    if (shipment) {
+      el('zone').value = pickupZone(shipment.region);
+      setDates();
+    }
+  }
+  async function labels() {
+    if (eligible || loading) return;
+    loading = true;
+    submit.disabled = true;
+    try {
+      const list = await deskRPC('eligible');
+      if (routeVersion !== version) return;
+      eligible = list;
+      el('label').innerHTML =
+        '<option value="">Select a label</option>' +
+        list
+          .map(
+            (s) =>
+              `<option value="${esc(s.tracking_number)}">${esc(s.tracking_number)} · ${esc(s.city)}, ${esc(s.region)} → ${esc(s.destination)}</option>`,
+          )
+          .join('');
+      const hit = number && list.some((s) => s.tracking_number === number);
+      if (hit) el('label').value = number;
+      if (!list.length) {
+        issue.innerHTML =
+          'No unused labels waiting for pickup. ' +
+          linkTo('ship', 'Create a shipment') +
+          ' or ' +
+          linkTo('requests', 'check your current requests') +
+          '.';
+      } else if (number && !hit)
+        issue.textContent = 'That label is unavailable or already has a pickup. Choose another eligible label.';
+      else if (list.length === 100)
+        issue.textContent = 'Showing your 100 newest eligible labels. Contact the team for older shipments.';
+      choose();
+    } catch {
+      issue.innerHTML = 'Could not load labels. <button type="button" class="plain">Try again</button>';
+      issue.querySelector('button').onclick = () => {
+        issue.textContent = 'Checking labels…';
+        labels();
+      };
+    } finally {
+      loading = false;
+      submit.disabled = el('kind').value === 'pickup' && !eligible?.length;
+    }
+  }
+  function syncTopic() {
+    const kind = el('kind').value,
+      pick = kind === 'pickup';
+    if (!userEdited || el('topic').value === requestPrompt[last]) el('topic').value = requestPrompt[kind];
+    last = kind;
+    err.textContent = '';
+    box.hidden = !pick;
+    $('#case-number').hidden = pick;
+    el('tracking').disabled = pick;
+    el('tracking').required = ['redelivery', 'change', 'claim', 'missing'].includes(kind);
+    $('#case-number span').textContent = el('tracking').required ? ' (required)' : ' (optional)';
+    for (const k of ['label', 'day', 'window', 'zone']) {
+      el(k).disabled = !pick;
+      el(k).required = pick;
+    }
+    el('message').placeholder = pick
+      ? 'Where should the driver meet you at the pickup address?'
+      : kind === 'coverage'
+        ? 'Enter both ZIP codes, the package size and a preferred pickup day.'
+        : 'Tell us what happened and how we can help.';
+    submit.disabled = pick && !eligible?.length;
+    if (pick) {
+      setDates();
+      labels();
+    }
+  }
+  el('label').onchange = choose;
+  el('zone').onchange = setDates;
+  el('kind').onchange = syncTopic;
+  el('topic').oninput = () => (userEdited = true);
+  syncTopic();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (submit.disabled) return;
+    const pick = el('kind').value === 'pickup',
+      value = pick ? el('label').value : el('tracking').value,
+      tracking = normalizeTracking(value);
+    if (value.trim() && !trackingID(tracking)) {
+      err.textContent = 'Check the tracking number from your label.';
+      return;
+    }
+    const data = {
+      id: reqID,
+      category: el('kind').value,
+      topic: el('topic').value.trim(),
+      tracking,
+      message: el('message').value.trim(),
+    };
+    if (!data.message || data.topic.length < 3) {
+      err.textContent = 'Enter a subject and message.';
+      return;
+    }
+    if (pick) Object.assign(data, { day: el('day').value, window: el('window').value, zone: el('zone').value });
+    busy(f, true);
+    err.textContent = '';
+    try {
+      const r = await deskRPC('create', data);
+      if (version === routeVersion) location.hash = threadRoute(false, trialMode, r.id);
+    } catch (ex) {
+      err.textContent = ex.message;
+      busy(f, false);
+    }
+  };
+}
+function responseOptions(t, admin) {
+  const options = admin
+    ? [
+        ['responded', 'Reply to customer'],
+        ...(t.category === 'pickup' ? [['confirmed', 'Confirm selected pickup window']] : []),
+        ['resolved', 'Resolve request'],
+        ['declined', 'Decline request'],
+        ['cancelled', 'Cancel request'],
+      ]
+    : [
+        ['open', 'Reply to team'],
+        ['cancelled', 'Cancel request'],
+      ];
+  return `<form id="case-reply" class="clean-form"><h2>Reply</h2><label>Action<select name="state">${options.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+ <label>Message<textarea name="message" maxlength="2000" rows="4" required placeholder="Write a reply"></textarea></label>
+ <label class="check-line" hidden><input name="ack" type="checkbox"><span></span></label><button class="btn">Send reply ${glyph('send', 17)}</button><div role="alert" class="inline-alert"></div></form>`;
+}
+async function readThread(version, admin, trial, id) {
+  const back = threadRoute(admin, trial);
+  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#${back}">← ${admin ? 'Support inbox' : 'My service requests'}</a>
+ <div id="case-title"></div><div class="case-summary" role="status">Opening conversation…</div>
+ <div class="desk-main" hidden><article><ol class="conversation" aria-label="Conversation" aria-live="polite"></ol><div id="reply-area"></div></article>
+ <aside id="case-detail"></aside></div></section>`;
+  const state = $('.case-summary'),
+    head = $('#case-title'),
+    aside = $('#case-detail'),
+    log = $('.conversation'),
+    area = $('#reply-area');
+  let rev = 0,
+    seq = 0,
+    receipt = crypto.randomUUID(),
+    sending = false;
+  async function refresh() {
+    const n = ++seq;
+    try {
+      const t = await deskRPC('read', { id, admin, trial });
+      if (n !== seq || version !== routeVersion) return;
+      const oldRev = rev;
+      rev = t.rev;
+      if (oldRev === rev && !state.dataset.error) return;
+      head.innerHTML = requestHeader(admin, trial, t.topic, requestStatus(t.state));
+      $('.desk-main').hidden = false;
+      state.textContent = `${requestTags[t.category]} · Request #${id.slice(0, 8).toUpperCase()} · ${date(t.updated_at)}`;
+      delete state.dataset.error;
+      aside.innerHTML = `<h2>Request details</h2>
+   ${t.owner_email ? `<p>${esc(t.owner_email)}</p>` : ''}${t.preferred_day ? `<h3>${t.state === 'confirmed' ? 'Confirmed window' : 'Requested window'}</h3>${dateWindow(t)}` : ''}
+   ${t.tracking ? `<h3>Package</h3><a class="number" href="#track/${esc(t.tracking)}">${esc(t.tracking)}</a>${t.shipment ? `<p>${actionLink('shipment/' + t.shipment, 'Shipment details')}</p>` : ''}` : ''}
+   <p>Replies use Eastern Time. Pickup windows use the selected local time zone.</p>
+   ${actionLink(back, 'All requests')}`;
+      log.innerHTML = t.messages
+        .map(
+          (m) =>
+            `<li class="${m.team ? 'from-team' : ''}"><div><strong>${m.automated ? 'Shipment update' : m.team ? 'Fulfillment team' : admin ? 'Customer' : 'You'}</strong><time datetime="${esc(m.date)}">${esc(date(m.date))}</time></div><p>${esc(m.text)}</p>${requestStatus(m.state)}</li>`,
+        )
+        .join('');
+      if (requestClosed(t.state)) {
+        area.innerHTML = `<div class="desk-tool"><strong>Request closed</strong>${admin ? '' : '<p>' + linkTo('requests/new', 'Start a new request') + '</p>'}</div>`;
+        return;
+      }
+      if (area.querySelector('form')) {
+        const f = area.querySelector('form');
+        if (!sending && oldRev !== rev && f.elements.message.value.trim()) {
+          f.querySelector('[role=alert]').textContent = 'A new update arrived. Check it before sending your reply.';
+          f.elements.ack.checked = false;
+        }
+        return;
+      }
+      area.innerHTML = responseOptions(t, admin);
+      const f = area.querySelector('form'),
+        a = f.elements.ack,
+        issue = f.querySelector('[role=alert]');
+      function mark() {
+        const s = f.elements.state.value,
+          needed = ['confirmed', 'resolved', 'declined', 'cancelled'].includes(s);
+        a.checked = false;
+        a.required = needed;
+        a.closest('label').hidden = !needed;
+        a.nextElementSibling.textContent =
+          s === 'confirmed'
+            ? 'I verified this pickup address, local window and driver availability.'
+            : 'I understand this closes the request.';
+      }
+      f.elements.state.onchange = mark;
+      mark();
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        if (sending) return;
+        const message = f.elements.message.value.trim(),
+          payload = { id, admin, trial, receipt, rev, state: f.elements.state.value, message };
+        if (!message) {
+          issue.textContent = 'Add your reply.';
+          return;
+        }
+        sending = true;
+        busy(f, true);
+        issue.textContent = '';
+        try {
+          await deskRPC('reply', payload);
+          receipt = crypto.randomUUID();
+          f.reset();
+          mark();
+          await refresh();
+        } catch (ex) {
+          issue.textContent = ex.message;
+          await refresh();
+        } finally {
+          sending = false;
+          busy(f, false);
+        }
+      };
+    } catch (e) {
+      if (version === routeVersion && n === seq) {
+        state.textContent = e.message;
+        state.dataset.error = '1';
+      }
+    }
+  }
+  deskUpdates(admin, version, refresh);
+  await refresh();
+}
+
+// Public alerts are independent of package events. Never infer a parcel status from an alert.
+async function showServiceAlerts(version) {
+  const feed = $('[data-public-alerts]');
+  if (!feed) return;
+  let running = false,
+    last;
+  async function sync() {
+    if (version !== routeVersion || running) return;
+    running = true;
+    try {
+      const notices = await rpc('notices');
+      if (version !== routeVersion) return;
+      const key = JSON.stringify(notices);
+      if (key === last) return;
+      last = key;
+      feed.innerHTML =
+        notices
+          .map(
+            (n) =>
+              `<article><small>${esc(n.area)}</small><h2>${esc(n.title)}</h2><p>${esc(n.body)}</p><small>Posted ${esc(date(n.published))} · Expires ${esc(date(n.expires))}</small></article>`,
+          )
+          .join('') ||
+        '<article><h2>No active service notices</h2><p>Check the tracking history for any changes to your shipment.</p></article>';
+    } catch {
+      if (version === routeVersion) {
+        last = null;
+        feed.innerHTML =
+          '<p role="alert">Could not check service notices. <button type="button" class="plain">Try again</button></p>';
+        feed.querySelector('button').onclick = sync;
+      }
+    } finally {
+      running = false;
+    }
+  }
+  onResume = sync;
+  poll = setInterval(() => {
+    if (!document.hidden) sync();
+  }, 30000);
+  await sync();
+}
+async function noticesPage(version) {
+  if (!requireUser()) return;
+  if (!isAdmin()) {
+    shell(
+      'Service notices',
+      '<p>Administrator access required.</p>' + actionLink('alerts', 'See public service notices'),
+    );
+    return;
+  }
+  app.innerHTML = `<section class="wide-frame workspace cases">
+ <a class="section-back" href="#operations">← Manage tracking</a>
+ ${requestHeader(true, false, 'Service notices', actionLink('alerts', 'View public notices', 'btn outline'))}
+ <div class="desk-main notice-work">
+ <article><h2>Public updates</h2>
+ <p>Active notices appear on the Service alerts page. Expired or retired notices stay private.</p>
+ <div role="status" id="notice-result">Checking notices…</div>
+ <div id="notice-list" class="live-alerts"></div></article>
+ <aside><h2>New notice</h2>
+ <form class="clean-form" id="post-notice">
+ <label>Area or route<input name="area" required maxlength="90" minlength="2" placeholder="City, state or ZIP range"></label>
+ <label>Headline<input name="title" required maxlength="110" minlength="4"></label>
+ <label>What customers should know<textarea name="body" maxlength="1000" rows="6" required minlength="5"></textarea></label>
+ <label>Keep visible for<select name="hours">${[
+   [1, '1 hour'],
+   [4, '4 hours'],
+   [12, '12 hours'],
+   [24, '24 hours'],
+   [48, '2 days'],
+   [72, '3 days'],
+   [168, '1 week'],
+ ]
+   .map(([n, name]) => `<option value="${n}" ${n === 24 ? 'selected' : ''}>${name}</option>`)
+   .join('')}</select></label>
+ <label class="check-line"><input type="checkbox" name="confirm" required><span>I checked the details and removed all personal information. This notice will be public.</span></label>
+ <button class="btn">Publish notice</button><div role="alert" class="inline-alert"></div></form></aside></div></section>`;
+  const f = $('#post-notice'),
+    list = $('#notice-list'),
+    summary = $('#notice-result'),
+    issue = f.querySelector('[role=alert]');
+  let seq = 0,
+    saving = false,
+    id = crypto.randomUUID();
+  async function update(action = 'list', data = {}) {
+    const n = ++seq;
+    const result = await rpc('manage_notice', { p_action: action, p_data: data });
+    if (version !== routeVersion || seq !== n) return;
+    const visible = result.filter((r) => r.active);
+    summary.textContent = `${visible.length} active · ${result.length} recent notices`;
+    list.innerHTML =
+      result
+        .map(
+          (
+            r,
+          ) => `<article><small>${r.active ? 'Active' : r.retired_at ? 'Retired' : 'Expired'} · ${esc(r.area)}</small>
+      <h3>${esc(r.headline)}</h3><p>${esc(r.body)}</p>
+      <small>Published ${esc(date(r.published_at))} · ${r.retired_at ? 'Retired' : r.active ? 'Expires' : 'Expired'} ${esc(date(r.retired_at || r.expires_at))}</small>
+      ${r.active ? `<button type="button" class="plain" data-retire="${esc(r.id)}">Retire notice</button>` : ''}</article>`,
+        )
+        .join('') || '<p>No notices published yet.</p>';
+    list.querySelectorAll('[data-retire]').forEach(
+      (b) =>
+        (b.onclick = () => {
+          if (saving) return;
+          const row = visible.find((r) => r.id === b.dataset.retire);
+          const layer = modal(
+            'Retire this notice?',
+            `<p>${esc(row.headline)}</p><p>This removes it from public view.</p><div class="button-row"><button class="btn outline" data-keep>Keep active</button><button class="btn" data-retire-now>Retire notice</button></div><div role="alert"></div>`,
+          );
+          layer.querySelector('[data-keep]').onclick = closeModal;
+          layer.querySelector('[data-retire-now]').onclick = async () => {
+            if (saving) return;
+            saving = true;
+            busy(layer, true);
+            try {
+              await update('retire', { id: row.id });
+              if (layer.isConnected) closeModal();
+            } catch (e) {
+              layer.querySelector('[role=alert]').textContent = e.message;
+            } finally {
+              saving = false;
+              busy(layer, false);
+            }
+          };
+        }),
+    );
+  }
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+    const values = Object.fromEntries(new FormData(f));
+    const data = {
+      id,
+      area: values.area.trim(),
+      title: values.title.trim(),
+      body: values.body.trim(),
+      expires: new Date(Date.now() + Number(values.hours) * 3600000).toISOString(),
+    };
+    issue.classList.remove('notice-success');
+    if (data.area.length < 2 || data.title.length < 4 || data.body.length < 5) {
+      issue.textContent = 'Complete all three fields before publishing.';
+      return;
+    }
+    saving = true;
+    busy(f, true);
+    issue.textContent = 'Publishing…';
+    try {
+      await update('publish', data);
+      id = crypto.randomUUID();
+      f.reset();
+      issue.textContent = 'Notice published.';
+      issue.classList.add('notice-success');
+    } catch (ex) {
+      issue.textContent = ex.message;
+    } finally {
+      saving = false;
+      busy(f, false);
+    }
+  };
+  async function refresh() {
+    if (saving) return;
+    try {
+      await update();
+    } catch (e) {
+      summary.textContent = e.message;
+    }
+  }
+  poll = setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 60000);
+  onResume = refresh;
+  await refresh();
+}
+
+// US address tools. Only street text, never the rest of the form, is sent for lookup.
+const zipChunks = new Map();
+const postalCredit = '<a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a>';
+const addressCredit =
+  'Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · ' +
+  postalCredit;
+const postalPattern = /^\d{5}(?:-\d{4})?$/;
+function readZipRows(text) {
+  const bucket = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const [zip, region, city] = line.split('\t');
+    if (zip?.length === 5 && city && region?.length === 2) bucket.set(zip, { region, city });
+  }
+  return bucket;
+}
+async function postalLocation(zip) {
+  if (!postalPattern.test(zip || '')) return null;
+  const key = zip[0];
+  let wait = zipChunks.get(key);
+  if (!wait) {
+    wait = fetch('assets/us-zip-' + key + '.txt?v=20261231', {
+      credentials: 'omit',
+      signal: AbortSignal.timeout(5200),
+    })
+      .then((r) => {
+        if (!r.ok) throw Error('Postal data unavailable');
+        return r.text();
+      })
+      .then(readZipRows)
+      .catch((e) => {
+        zipChunks.delete(key);
+        throw e;
+      });
+    zipChunks.set(key, wait);
+  }
+  return (await wait).get(zip.slice(0, 5)) || null;
+}
+function suggestedAddress(x, postal, query) {
+  if (!x || !x.line1 || !x.city || !postalPattern.test(x.postal_code) || !usStates.some((s) => s[0] === x.region))
+    return null;
+  const typed = query.match(/^\s*(\d+[-\w]*)\s+/i)?.[1];
+  if (typed && x.line1.split(/\s+/)[0].toLowerCase() !== typed.toLowerCase()) return null;
+  const city = postal?.region === x.region ? postal.city : x.city;
+  return {
+    line1: x.line1,
+    postal_code: x.postal_code,
+    region: x.region,
+    city,
+    locality: city.toLowerCase() !== x.city.toLowerCase() ? x.city : '',
+  };
+}
+function validPhone(raw) {
+  const phone = String(raw || '')
+    .trim()
+    .replace(/\s*(?:x|ext\.?)\s*\d{1,7}\s*$/i, '');
+  return /^\+?[\d(). -]+$/.test(phone) && /^1?[2-9]\d{2}[2-9]\d{6}$/.test(phone.replace(/\D/g, ''));
+}
+function displayPhone(raw) {
+  if (!validPhone(raw)) return raw.trim();
+  const ext = raw.match(/(?:x|ext\.?)\s*(\d{1,7})\s*$/i),
+    d = raw
+      .slice(0, ext?.index ?? raw.length)
+      .replace(/\D/g, '')
+      .slice(-10);
+  return '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) + (ext ? ' ext ' + ext[1] : '');
+}
+function bindPhone(el) {
+  if (!el || el.dataset.formatted) return;
+  el.dataset.formatted = '1';
+  el.inputMode = 'tel';
+  el.maxLength = 33;
+  el.placeholder = el.closest('.ship-floating') ? ' ' : '(201) 555-0123';
+  const validate = () =>
+    el.setCustomValidity(
+      el.value && !validPhone(el.value) ? 'Enter a US phone number with area code, like (201) 555-0123.' : '',
+    );
+  el.addEventListener('input', validate);
+  el.addEventListener('blur', () => {
+    el.value = displayPhone(el.value);
+    validate();
+  });
+}
+function bindPostal(form, prefix) {
+  const field = (k) => form.elements.namedItem(prefix + k),
+    zip = field('postal_code');
+  if (!zip || zip.dataset.postal) return;
+  zip.maxLength = 10;
+  zip.dataset.postal = '1';
+  let job = 0;
+  const hint = document.createElement('small');
+  hint.className = 'postal-hint';
+  hint.setAttribute('role', 'status');
+  hint.hidden = true;
+  zip.closest('label').after(hint);
+  const refresh = async () => {
+    const id = ++job,
+      code = zip.value.trim();
+    hint.hidden = true;
+    hint.replaceChildren();
+    if (!postalPattern.test(code) || code.slice(0, 5) === '00000') return;
+    let found;
+    try {
+      found = await postalLocation(code);
+    } catch {
+      return;
+    }
+    if (!found || id !== job || !zip.isConnected || zip.value.trim() !== code) return;
+    const c = field('city'),
+      s = field('region');
+    if (!c || !s) return;
+    const apply = () => {
+      c.value = found.city;
+      s.value = found.region;
+      if (form.id === 'shipping-form') {
+        showFieldError(c);
+        showFieldError(s);
+      }
+      hint.hidden = true;
+      hint.replaceChildren();
+    };
+    if (s.value === found.region && c.value.trim().toLowerCase() === found.city.toLowerCase()) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'plain';
+    btn.textContent = 'Use ' + found.city + ', ' + found.region;
+    btn.onclick = apply;
+    hint.append(
+      document.createTextNode(
+        s.value && found.region !== s.value ? 'Check the state for ' + code + '. ' : 'ZIP match · ',
+      ),
+      btn,
+    );
+    hint.hidden = false;
+  };
+  zip.addEventListener('input', () => {
+    if (/^\d{6,9}$/.test(zip.value)) zip.value = zip.value.slice(0, 5) + '-' + zip.value.slice(5);
+    zip.setCustomValidity(zip.value.startsWith('00000') ? 'Enter a valid ZIP code.' : '');
+    refresh();
+  });
+  for (const k of ['region', 'city']) field(k)?.addEventListener('change', refresh);
+  form.addEventListener('address-picked', () => {
+    ++job;
+    hint.hidden = true;
+    hint.replaceChildren();
+  });
+}
+function streetLookup(form, prefix) {
+  const key = (k) => form.elements.namedItem(prefix + k),
+    input = key('address');
+  bindPhone(key('phone'));
+  bindPostal(form, prefix);
+  if (!input || input.hasAttribute('aria-controls')) return;
+  const label = input.closest('label');
+  const main = document.createElement('div');
+  main.className = 'street-control';
+  label.before(main);
+  main.append(label);
+  const id = 'lookup-' + prefix.replace(/[^a-z]+/gi, '') + '-' + crypto.randomUUID().slice(0, 6);
+  main.insertAdjacentHTML(
+    'beforeend',
+    `<div id="${id}" class="street-menu" role="listbox" aria-label="US address suggestions" hidden></div>
+  <div class="street-note"><button type="button" class="plain" aria-pressed="false">Enter manually</button><small>${addressCredit}</small></div>
+  <small class="street-feedback" id="${id}-info" role="status" aria-live="polite"></small>`,
+  );
+  const list = main.querySelector('.street-menu'),
+    toggle = main.querySelector('button'),
+    note = main.querySelector('.street-feedback');
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  for (const [k, v] of Object.entries({
+    role: 'combobox',
+    'aria-autocomplete': 'list',
+    'aria-controls': id,
+    'aria-expanded': 'false',
+    'aria-haspopup': 'listbox',
+    'aria-describedby': id + '-info',
+  }))
+    input.setAttribute(k, v);
+  let seq = 0,
+    timer,
+    controller,
+    items = [],
+    active = -1,
+    manual = false,
+    picked = null;
+  const memo = new Map();
+  function dismiss() {
+    active = -1;
+    list.hidden = true;
+    input.removeAttribute('aria-activedescendant');
+    input.setAttribute('aria-expanded', 'false');
+  }
+  function reset() {
+    ++seq;
+    clearTimeout(timer);
+    controller?.abort();
+    dismiss();
+    items = [];
+    note.textContent = '';
+  }
+  function select(item) {
+    if (!item) return;
+    reset();
+    input.value = item.line1;
+    for (const [k, v] of Object.entries({ city: item.city, region: item.region, postal_code: item.postal_code })) {
+      const el = key(k);
+      el.value = v;
+      el.setCustomValidity('');
+    }
+    form.dispatchEvent(new Event('address-picked'));
+    picked = item;
+    if (form.id === 'shipping-form')
+      for (const field of [input, key('city'), key('region'), key('postal_code')]) showFieldError(field);
+    note.textContent = 'Check the address and add a unit if needed.';
+    (key('address2') || key('city')).focus({ preventScroll: true });
+  }
+  function show(source) {
+    items = source;
+    list.replaceChildren();
+    active = -1;
+    if (!items.length) {
+      note.textContent = 'No matching street found. Add a city or ZIP, or enter the address manually.';
+      dismiss();
+      return;
+    }
+    items.forEach((item, i) => {
+      const option = document.createElement('div');
+      option.id = id + '-' + i;
+      option.role = 'option';
+      option.setAttribute('aria-selected', 'false');
+      option.innerHTML =
+        glyph('pin', 19) +
+        `<div><strong>${esc(item.line1)}</strong><small>${esc(item.city)}, ${esc(item.region)} ${esc(item.postal_code)}${item.locality ? ' · ' + esc(item.locality) : ''}</small></div>`;
+      option.onmousedown = (e) => e.preventDefault();
+      option.onclick = () => select(item);
+      list.append(option);
+    });
+    list.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    note.textContent = items.length + ' suggestions. Use the arrow keys to choose.';
+    const field = input.getBoundingClientRect(),
+      space = window.innerHeight - field.bottom,
+      base = main.getBoundingClientRect();
+    list.style.setProperty('--field-edge', field.bottom - base.top + 4 + 'px');
+    list.style.setProperty('--field-top', base.bottom - field.top + 4 + 'px');
+    list.classList.toggle('above', space < 195 && field.top > 250 && !main.closest('.modal'));
+    revealPanel(list);
+  }
+  const activate = (i) => {
+    active = (i + items.length) % items.length;
+    [...list.children].forEach((el, j) => el.setAttribute('aria-selected', String(j === active)));
+    const el = list.children[active];
+    input.setAttribute('aria-activedescendant', el.id);
+    el.scrollIntoView({ block: 'nearest' });
+  };
+  async function search(q, n) {
+    if (n !== seq || !input.isConnected || manual) return;
+    if (memo.has(q)) return show(memo.get(q));
+    const ac = new AbortController();
+    controller = ac;
+    note.textContent = 'Looking up US streets…';
+    const timeout = setTimeout(() => ac.abort(), 9200);
+    try {
+      const { data, error } = await db.functions.invoke('us-address', { body: { text: q }, signal: ac.signal });
+      if (error || !Array.isArray(data?.matches) || ac.signal.aborted) throw Error('Unavailable');
+      if (n !== seq || !input.isConnected) return;
+      const results = await Promise.all(
+        data.matches.map(async (a) =>
+          suggestedAddress(a, await postalLocation(a.postal_code).catch(() => null), q),
+        ),
+      );
+      if (n !== seq || input.value.trim() !== q || !input.isConnected || manual) return;
+      const unique = [
+        ...new Map(results.filter(Boolean).map((a) => [[a.line1, a.region, a.postal_code].join('|'), a])).values(),
+      ];
+      if (memo.size > 20) memo.clear();
+      memo.set(q, unique);
+      show(unique);
+    } catch {
+      if (n === seq && input.isConnected) {
+        dismiss();
+        note.textContent = 'Suggestions are unavailable. You can enter the address manually.';
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  function schedule() {
+    reset();
+    const q = input.value.trim();
+    if (manual || q.length < 4 || q.length > 110 || !/[a-z]/i.test(q) || /[<>@]/.test(q)) return;
+    const n = seq;
+    timer = setTimeout(() => search(q, n), 380);
+  }
+  input.addEventListener('input', (e) => {
+    if (picked && picked.line1 !== input.value) {
+      for (const k of ['city', 'region', 'postal_code']) if (key(k).value === picked[k]) key(k).value = '';
+      picked = null;
+    }
+    if (!e.isComposing) schedule();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && (!list.hidden || controller || timer)) {
+      e.preventDefault();
+      e.stopPropagation();
+      reset();
+      return;
+    }
+    if (e.key === 'Tab') {
+      reset();
+      return;
+    }
+    if (e.key === 'Enter' && list.hidden && !manual) {
+      e.preventDefault();
+      if (picked && picked.line1 === input.value) (key('address2') || key('city')).focus();
+      else schedule();
+      return;
+    }
+    if (e.key === 'Enter' && !list.hidden) {
+      e.preventDefault();
+      if (active >= 0) select(items[active]);
+      else {
+        dismiss();
+        note.textContent = 'Select a match or complete the address manually.';
+      }
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key) || manual) return;
+    e.preventDefault();
+    if (list.hidden) {
+      if (items.length) show(items);
+      else {
+        schedule();
+        return;
+      }
+    }
+    activate(active < 0 ? (e.key === 'ArrowUp' ? items.length - 1 : 0) : active + (e.key === 'ArrowDown' ? 1 : -1));
+  });
+  input.addEventListener('focus', () => {
+    if (!manual && memo.has(input.value.trim()) && input.value !== picked?.line1)
+      show(memo.get(input.value.trim()));
+  });
+  input.addEventListener('blur', () => {
+    clearTimeout(timer);
+    setTimeout(() => {
+      if (document.activeElement !== input) reset();
+    }, 180);
+  });
+  toggle.onclick = () => {
+    manual = !manual;
+    reset();
+    toggle.textContent = manual ? 'Use address suggestions' : 'Enter manually';
+    toggle.setAttribute('aria-pressed', String(manual));
+    input.focus({ preventScroll: true });
+    if (!manual) schedule();
+  };
+  form.addEventListener('address-reset', () => {
+    picked = null;
+    reset();
+  });
+}
+function bindAddressSuggestions(f) {
+  for (const prefix of ['from_', 'to_']) {
+    streetLookup(f, prefix);
+    placeBookTools(f, prefix);
+  }
+}
+function serializeAddress(form, prefix) {
+  const fields = ['name', 'contact_name', 'email', 'phone', 'address', 'address2', 'city', 'region', 'postal_code'];
+  const data = Object.fromEntries(fields.map((k) => [k, form.elements.namedItem(prefix + k)?.value.trim() || '']));
+  data.country = 'United States';
+  data.phone = displayPhone(data.phone);
+  data.residential = !!form.elements.namedItem(prefix + 'residential')?.checked;
+  return data;
+}
+function setFormAddress(f, prefix, addr) {
+  f.dispatchEvent(new Event('address-reset'));
+  for (const k of [
+    'name',
+    'contact_name',
+    'email',
+    'phone',
+    'address',
+    'address2',
+    'city',
+    'region',
+    'postal_code',
+    'residential',
+  ]) {
+    const field = f.elements.namedItem(prefix + k);
+    if (!field) continue;
+    if (k === 'residential') field.checked = !!addr[k];
+    else field.value = addr[k] || '';
+    field.setCustomValidity('');
+    if (f.id === 'shipping-form' && (field.value || field.classList.contains('invalid'))) showFieldError(field);
+  }
+  f.dispatchEvent(new Event('address-picked'));
+}
+function zipLookup() {
+  app.innerHTML =
+    deskHead(
+      'Look up a ZIP code',
+      'Find the city and state for a US ZIP code before entering a shipping address.',
+      'Shipping guide',
+      'guide',
+    ) +
+    `<div class="wide-frame desk-main"><article>
+ <form id="zip-checker" class="clean-form"><label>US ZIP code<input required name="zip" inputmode="numeric" maxlength="10" placeholder="5 digits or ZIP+4" autocomplete="postal-code" pattern="[0-9]{5}(-[0-9]{4})?"></label><button class="btn">Look up ZIP ${glyph('search', 17)}</button>
+ <div role="status"></div><p class="field-hint">US postal places adapted from ${postalCredit} under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. A ZIP can serve several neighborhoods. Confirm the address with the recipient.</p></form></article>
+ <aside><h2>Next steps</h2>${routeList([['address-guide'], ['ship'], ['coverage'], ['address-book']])}</aside></div>`;
+  const f = $('#zip-checker'),
+    out = f.querySelector('[role=status]');
+  f.oninput = () => out.replaceChildren();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const zip = f.elements.zip.value;
+    try {
+      const a = await postalLocation(zip);
+      if (zip !== f.elements.zip.value) return;
+      out.innerHTML = a
+        ? `<div class="zip-answer"><h2>${esc(a.city)}, ${esc(a.region)} ${esc(zip)}</h2><p>${esc(usStates.find(([v]) => v === a.region)?.[1])}, United States</p></div>`
+        : 'This ZIP is not in our US directory. Check it with the recipient.';
+    } catch {
+      out.textContent = 'The directory could not load. Please retry.';
+    }
+  };
+}
+
+// Modal editors are scoped to the current account. No personal details in local storage.
+function contactSummary(a) {
+  return `<strong>${esc(a.name)}</strong><span>${esc([a.address, a.address2].filter(Boolean).join(', '))}</span><span>${esc(a.city)}, ${esc(a.region)} ${esc(a.postal_code)}</span>`;
+}
+function pickContact(prefix, form) {
+  const list = modal(
+    prefix === 'from_' ? 'Choose a sender' : 'Choose a recipient',
+    `<div class="contact-picker"><label>Search saved addresses<input type="search" placeholder="Name, address or city"></label><div role="status">Opening address book…</div><div class="picker-results"></div><a href="#address-book">Manage addresses</a></div>`,
+  );
+  const el = list.querySelector('.picker-results'),
+    msg = list.querySelector('[role=status]'),
+    field = list.querySelector('input');
+  rpc('saved_contacts')
+    .then((items) => {
+      if (!el.isConnected) return;
+      function paint() {
+        const q = field.value.trim().toLowerCase();
+        const subset = items.filter((it) => contactMatches(it, q));
+        msg.textContent = items.length
+          ? subset.length
+            ? ''
+            : 'No matching addresses.'
+          : 'No saved addresses. Fill in the form, then select Save address.';
+        el.innerHTML = subset
+          .map(
+            (it) =>
+              `<button type="button" class="contact-pick"><b>${esc(it.nickname)}</b>${contactSummary(it.address)}${prefix === 'from_' && !it.address.email ? '<small>Add the sender email after choosing this address.</small>' : ''}</button>`,
+          )
+          .join('');
+        el.querySelectorAll('button').forEach(
+          (b, i) =>
+            (b.onclick = () => {
+              closeModal();
+              if (!form.isConnected) return;
+              setFormAddress(form, prefix, subset[i].address);
+              const email = form.elements.namedItem(prefix + 'email');
+              if (prefix === 'from_' && !email.value) email.value = session?.user?.email || '';
+              const focus = form.elements.namedItem(prefix + 'name');
+              focus?.focus();
+            }),
+        );
+      }
+      field.oninput = paint;
+      paint();
+      field.focus();
+    })
+    .catch((e) => (msg.textContent = e.message));
+}
+function contactMatches(it, q) {
+  const a = it.address;
+  return (
+    !q ||
+    [it.nickname, a.name, a.contact_name, a.address, a.address2, a.city, a.region, a.postal_code, a.phone, a.email]
+      .join(' ')
+      .toLowerCase()
+      .includes(q)
+  );
+}
+function placeBookTools(form, prefix) {
+  const block = form.elements.namedItem(prefix + 'name').closest('.ship-address-grid');
+  if (!block) return;
+  const header = block.previousElementSibling;
+  const layout = document.createElement('div');
+  layout.className = 'contact-heading';
+  header.before(layout);
+  layout.append(header);
+  if (session) {
+    layout.insertAdjacentHTML(
+      'beforeend',
+      `<div class="button-row"><button class="plain" type="button" data-use>${glyph('bookmark', 17)} Use saved address</button><button class="plain" type="button" data-store>Save address</button></div>`,
+    );
+    layout.querySelector('[data-use]').onclick = () => pickContact(prefix, form);
+    layout.querySelector('[data-store]').onclick = () => {
+      const fields = [...block.querySelectorAll('input[name]:not([type=hidden]),select')];
+      const bad = fields.filter((x) => !showFieldError(x));
+      if (bad.length) {
+        bad[0].focus();
+        return;
+      }
+      const a = serializeAddress(form, prefix);
+      const id = crypto.randomUUID();
+      const layer = modal(
+        'Save to address book',
+        `<div class="stored-line">${contactSummary(a)}</div><form class="clean-form"><label>Address label<input name="nickname" required maxlength="48" placeholder="Home, store or warehouse"></label><p class="field-hint">Only you can use this address in your account. Existing labels stay unchanged.</p>
+      <button class="btn">Save address</button><div role="alert" class="inline-alert"></div></form>`,
+      );
+      const editor = layer.querySelector('form');
+      editor.elements.nickname.focus();
+      editor.onsubmit = async (e) => {
+        e.preventDefault();
+        busy(editor, true);
+        try {
+          await rpc('saved_contacts', {
+            p_action: 'add',
+            p_id: id,
+            p_nickname: editor.elements.nickname.value.trim(),
+            p_entry: a,
+          });
+          if (!editor.isConnected) return;
+          closeModal();
+          layout.querySelector('[data-store]').textContent = 'Saved to address book';
+          const reset = () => {
+            layout.querySelector('[data-store]').textContent = 'Save address';
+            block.removeEventListener('input', reset);
+            form.removeEventListener('address-picked', reset);
+          };
+          block.addEventListener('input', reset);
+          form.addEventListener('address-picked', reset);
+        } catch (err) {
+          editor.querySelector('[role=alert]').textContent = err.message;
+          busy(editor, false);
+        }
+      };
+    };
+  } else {
+    layout.insertAdjacentHTML(
+      'beforeend',
+      '<a href="#zip" target="_blank" rel="noopener" class="text-action">ZIP lookup ' +
+        glyph('outside', 15) +
+        '</a>',
+    );
+  }
+}
+function addressDialog(item, onSuccess) {
+  const key = item?.id || crypto.randomUUID(),
+    a = item?.address || {},
+    nick = item?.nickname || '';
+  const field = (title, name, type = 'text', required = false, attrs = '') =>
+    `<label>${title}${required ? ' *' : ''}<input type="${type}" maxlength="${name === 'postal_code' ? 10 : 254}" ${required ? 'required' : ''} name="book_${name}" value="${esc(a[name])}" ${attrs}></label>`;
+  const layer = modal(
+    item ? 'Edit saved address' : 'Add a US address',
+    `<form class="clean-form book-modal">
+  <label>Address label *<input required maxlength="48" name="nickname" value="${esc(nick)}" placeholder="Home or office"></label>
+  <div class="pair-fields">${field('Name or company', 'name', 'text', true)}${field('Contact person', 'contact_name')}${field('Phone', 'phone', 'tel', true)}${field('Email', 'email', 'email')}</div>
+  ${field('Street address', 'address', 'text', true)}${field('Apartment, suite or unit', 'address2')}
+  <div class="address-trio">${field('City', 'city', 'text', true)}
+   <label>State *<select name="book_region" required><option value="">Choose</option>${usStates.map(([id, n]) => `<option value="${id}" ${a.region === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+   ${field('ZIP code', 'postal_code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>
+   <label class="check-line"><input type="checkbox" name="book_residential" ${a.residential ? 'checked' : ''}>Residential address</label>
+  <p class="field-hint">Updates apply to future shipments. Existing labels stay unchanged.</p>
+  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button type="submit" class="btn">Save address</button></div><div class="inline-alert" role="alert"></div></form>`,
+  );
+  layer.querySelector('.modal').classList.add('wide-label');
+  const f = layer.querySelector('form');
+  streetLookup(f, 'book_');
+  f.elements.nickname.focus();
+  layer.querySelector('[data-back]').onclick = closeModal;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    busy(f, true);
+    try {
+      const rows = await rpc('saved_contacts', {
+        p_id: key,
+        p_action: item ? 'edit' : 'add',
+        p_rev: item?.rev || null,
+        p_nickname: f.elements.nickname.value.trim(),
+        p_entry: serializeAddress(f, 'book_'),
+      });
+      if (!f.isConnected) return;
+      closeModal();
+      onSuccess(rows, 'Address saved.');
+    } catch (err) {
+      f.querySelector('[role=alert]').textContent = err.message;
+      busy(f, false);
+    }
+  };
+}
+function removeSavedContact(item, onSuccess) {
+  const layer = modal(
+    'Remove saved address?',
+    `<p>Remove ${esc(item.nickname)} from your address book? This keeps all existing shipments and labels unchanged.</p>
+  <div class="button-row"><button class="btn outline" data-cancel>Keep address</button><button class="btn danger" data-remove>Remove address</button></div>
+  <div role="alert"></div>`,
+  );
+  layer.querySelector('[data-cancel]').onclick = closeModal;
+  layer.querySelector('[data-remove]').onclick = async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    try {
+      const rows = await rpc('saved_contacts', { p_action: 'remove', p_id: item.id, p_rev: item.rev });
+      if (b.isConnected) {
+        closeModal();
+        onSuccess(rows, 'Address removed.');
+      }
+    } catch (err) {
+      layer.querySelector('[role=alert]').textContent = err.message;
+      b.disabled = false;
+    }
+  };
+}
+let pendingAddress = null;
+async function addressBookPage(version) {
+  if (!requireUser()) return;
+  app.innerHTML = `<section class="workspace wide-frame book-page"><a class="section-back" href="#account">← Your account</a>
+ <div class="workspace-title"><div><h1>Address book</h1><p>Keep your pickup and delivery addresses in one place.</p></div>
+ <button class="btn" id="add-contact">${glyph('add', 18)} Add address</button></div>
+ <div class="contact-search"><label>Search addresses<input type="search" placeholder="Name, city or ZIP"></label>${actionLink('zip', 'Look up ZIP code')}</div>
+ <p role="status">Opening your address book…</p><div class="contact-entries"></div></section>`;
+  const f = $('.contact-search input'),
+    out = $('.contact-entries'),
+    message = $('.book-page [role=status]');
+  let items = [];
+  function refresh(updated, notice) {
+    if (routeVersion !== version) return;
+    if (updated) {
+      items = updated;
+      f.value = '';
+    }
+    const found = items.filter((item) => contactMatches(item, f.value.trim().toLowerCase()));
+    message.textContent = notice || found.length + ' saved ' + (found.length === 1 ? 'address' : 'addresses');
+    out.innerHTML =
+      found
+        .map(
+          (
+            item,
+          ) => `<article><div><strong>${esc(item.nickname)}</strong><small>${esc(item.address.phone)}</small></div>
+    <div class="stored-line">${contactSummary(item.address)}</div>
+    <div class="button-row"><button class="plain" data-from>Ship from</button><button class="plain" data-to>Ship to</button><button class="plain" data-edit>Edit</button><button class="plain" data-remove>Remove</button></div></article>`,
+        )
+        .join('') ||
+      `<div class="empty-pool">${glyph('pin', 28)}<h2>${items.length ? 'No matching addresses' : 'No addresses saved yet'}</h2><p>${items.length ? 'Try a shorter name or ZIP code.' : 'Choose Add address, or save a contact from the shipping form.'}</p></div>`;
+    out.querySelectorAll('article').forEach((row, i) => {
+      const item = found[i];
+      row.querySelector('[data-edit]').onclick = () => addressDialog(item, refresh);
+      row.querySelector('[data-remove]').onclick = () => removeSavedContact(item, refresh);
+      for (const key of ['from', 'to'])
+        row.querySelector('[data-' + key + ']').onclick = () => {
+          pendingAddress = { prefix: key + '_', entry: item.address, owner: session.user.id };
+          location.hash = 'ship';
+        };
+    });
+  }
+  $('#add-contact').onclick = () => addressDialog(null, refresh);
+  f.oninput = () => refresh();
+  try {
+    refresh(await rpc('saved_contacts'));
+  } catch (e) {
+    message.textContent = e.message;
+  }
 }
 
 function scanCode(text) {
@@ -1483,10 +3554,10 @@ function home() {
     ],
   ];
   app.innerHTML = `<section class="dispatch-hero">
-   <div class="dispatch-photo"><img src="assets/neighborhood-delivery.jpg" width="1536" height="1024" alt="Courier carrying a parcel along a neighborhood street" fetchpriority="high"></div>
+   <div class="dispatch-photo"><img src="assets/doorstep-handoff.jpg" srcset="assets/doorstep-handoff-sm.jpg 960w, assets/doorstep-handoff.jpg 1680w" sizes="(max-width:740px) 100vw, (max-width:1400px) 880px, 50vw" width="1680" height="946" alt="A courier hands two parcels to a customer at her door" fetchpriority="high"></div>
    <div class="wide-frame"><div class="dispatch-copy">
-    <p class="hero-kicker" data-enter><i></i> United States delivery</p>
-    <h1 data-enter>Every package.<br>Every connection.</h1>
+    <p class="hero-kicker" data-enter><i></i> US domestic delivery</p>
+    <h1 data-enter>Ship a package.<br>Track its journey.</h1>
     <div class="dispatch-tools" data-enter>
      <div class="dispatch-tabs" aria-label="Shipping tools" role="tablist">${[
        ['pin', 'Track'],
@@ -1522,9 +3593,16 @@ function home() {
     <div class="resource-head"><h2>Shipping resources</h2><div role="group" class="resource-switch" aria-label="Shipping resources"><button aria-pressed="true">Business</button><button aria-pressed="false">Personal</button></div></div>
     <div id="resource-body" class="resource-links"></div>
   </section>
-  <section class="home-packing"><div class="wide-frame packing-layout"><div class="custom-box">${packageArt('large')}</div>
-   <div><p class="scene-label">Preparing a shipment</p><h2>Pack it right the first time.</h2><p>Choose a sturdy box, protect the corners and check the size before you print a label.</p>${actionLink('guide', 'Read the shipping guide', 'btn outline')}</div>
-  </div></section>
+  <section class="wide-frame packing-feature">
+    <div class="packing-photo"><img src="assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares tape to seal a cardboard box at home" loading="lazy"></div>
+    <div class="packing-info"><p class="scene-label">Before pickup</p><h2>Get your package ready</h2>
+      <ol class="packing-stages">
+       <li><a href="#packaging">Choose the right box ${glyph('right', 18)}</a><p>Leave room for cushioning on every side.</p></li>
+       <li><a href="#measurements">Weigh and measure ${glyph('right', 18)}</a><p>Use the sealed weight and the three outside dimensions.</p></li>
+       <li><a href="#labels">Attach your label ${glyph('right', 18)}</a><p>Use a flat surface and keep the barcode clear of seams.</p></li>
+      </ol>
+      ${actionLink('packing', 'View packing tips', 'btn outline')}</div>
+  </section>
   <section class="wide-frame home-lower"><div><h2>${session ? 'Your shipments' : 'One place for every shipment'}</h2><p>Find a label, check the latest scan and save packages to your watchlist.</p>
     ${actionLink(session ? 'shipments' : 'register', session ? 'View my shipments' : 'Create an account', 'btn')}</div>
     <div class="home-topic-links">${[
@@ -1588,17 +3666,18 @@ function home() {
 let openCameraOnTrack = false;
 function renderFooter() {
   const groups = [
-    ['Support', ['support', 'tracking-support', 'where-package', 'guide', 'international', 'preferences']],
+    ['Support', ['support', 'tracking-support', 'where-package', 'guide', 'alerts', 'preferences']],
     ['Fulfillment', ['about', 'services', 'business', 'coverage', 'packaging', 'sitemap']],
     ['Shipping tools', ['ship', 'quote', 'pickup', 'shipments', 'returns', 'cancel-shipment']],
-    ['Connect with us', ['contact', 'email', 'account-help', 'account', 'operations', 'settings']],
+    ['Connect with us', ['contact', 'email', 'account-help', 'account', 'requests', 'operations', 'settings']],
   ];
   const footer = document.querySelector('.foot');
   footer.innerHTML = `<div class="wide-frame">
   <div class="foot-start"><a href="#home" aria-label="Fulfillment home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a><a href="#support">${glyph('help', 19)} Help and support</a></div>
   <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
-  <div class="legal-row"><span>© ${new Date().getFullYear()} Fulfillment. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#guide">Shipping information</a></nav></div>
-  <p class="independent">Fulfillment is an independent US carrier. Tracking reflects events recorded by Fulfillment.</p>
+  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><div><a href="tel:${companyInfo.tel}">${glyph('phone', 17)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 18)} Email support</a></div></div>
+  <div class="legal-row"><span>© ${new Date().getFullYear()} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#guide">Shipping information</a></nav></div>
+  <p class="independent">US domestic service only. Contact us before sending items to our office.</p>
  </div>`;
   updateSiteLinks();
 }
@@ -1659,6 +3738,10 @@ function referenceModal() {
   form.elements.reference.focus();
 }
 const extraWords = {
+  'address-book': 'saved addresses senders recipients contact address book street lookup autofill',
+  'request-inbox': 'admin incoming support request messages',
+  'service-notices': 'administrator publish service alerts',
+  requests: 'message conversation pickup redelivery claim support ticket reply answers',
   watchlist: 'watch list saved tracking bookmark packages shared devices',
   track: 'tracking number search parcel status locate watchlist barcode scan where is my order track by reference',
   ship: 'ship create new tracking generation generate book send from address origin recipient print label buy postage',
@@ -1682,7 +3765,7 @@ const extraWords = {
   settings: 'administrator pricing USD confirm rates',
 };
 function canSeePage(id) {
-  return !!isAdmin() || !['operations', 'settings', 'ebay'].includes(id);
+  return !!isAdmin() || !['operations', 'settings', 'ebay', 'service-notices', 'request-inbox'].includes(id);
 }
 function rankedPages(query, limit = 12) {
   const q = query.trim().toLowerCase().slice(0, 150);
@@ -1849,7 +3932,8 @@ async function shipments(version, ops = false, rawQuery = '') {
     return;
   }
   let trial = ops ? rawQuery === 'trial' : trialMode;
-  const first = rawQuery === 'trial' && ops ? '' : decodeURIComponent(rawQuery || '').slice(0, 100);
+  const prefilter = /^status~(label_created|moving|delivered|exception)$/.exec(rawQuery)?.[1];
+  const first = prefilter || (rawQuery === 'trial' && ops) ? '' : decodeURIComponent(rawQuery || '').slice(0, 100);
   const stats = [
     ['', 'All shipments'],
     ['label_created', 'Awaiting pickup'],
@@ -1872,6 +3956,7 @@ async function shipments(version, ops = false, rawQuery = '') {
   <div class="workspace-title"><div><p class="scene-label">${ops ? 'Carrier operations' : 'Your account'}</p><h1>${ops ? 'Manage tracking' : 'My shipments'}</h1></div>
    <div class="button-row">${ops ? '<a href="#ebay" class="quiet-link">eBay connection</a>' : ''}<a href="#ship" class="btn">${glyph('add', 18)} Create shipment</a></div></div>
   ${ops ? `<nav class="workspace-modes" aria-label="Shipment lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live shipments</a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial shipments</a></nav>` : ''}
+  <nav class="case-tools" aria-label="Related services">${ops ? actionLink(threadRoute(true, trial), 'Support inbox') + actionLink('service-notices', 'Service notices') + actionLink('settings', 'Booking settings') : actionLink('requests', 'My requests') + actionLink('requests/pickup', 'Request a pickup') + actionLink('address-book', 'Address book')}</nav>
   ${trial ? '<div class="trial-ribbon">Private trial · Test shipments have no charge, public tracking or marketplace updates.</div>' : ''}
   <div class="status-strip" role="group" aria-label="Filter by status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${v}</span><strong>–</strong></button>`).join('')}</div>
   <form id="shipment-search" class="workspace-search">
@@ -1888,6 +3973,7 @@ async function shipments(version, ops = false, rawQuery = '') {
     summary = $('#list-summary'),
     filters = all('[data-state]'),
     pager = $('#list-pagination');
+  if (prefilter) f.elements.state.value = prefilter;
   let offset = 0,
     seq = 0,
     last = '',
@@ -2067,6 +4153,7 @@ function labelEditor(s, afterSave) {
   const form = layer.querySelector('form'),
     err = form.querySelector('[role="alert"]'),
     key = crypto.randomUUID();
+  for (const side of ['sender.', 'recipient.']) streetLookup(form, side);
   form.querySelector('[data-back]').onclick = closeModal;
   form.onsubmit = async (ev) => {
     ev.preventDefault();
@@ -2173,7 +4260,7 @@ async function shipmentDetail(id, version) {
        ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy tracking link</button>' : ''}
        ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct label details</button>' : ''}
        ${isAdmin() ? actionLink('scan/' + s.id, 'Update status') : ''}</div><span role="status" id="copy-result"></span>
-      ${s.status === 'label_created' && !s.is_test ? '<p class="field-hint">Your label is ready. <a href="#pickup">Arrange pickup with Fulfillment</a> to hand over the parcel.</p>' : ''}
+      ${owner && s.status === 'label_created' ? `<p class="field-hint">Your label is ready. ${actionLink('requests/pickup~' + s.tracking_number, 'Request a pickup')} or ${linkTo('requests', 'check your pickup window')}.</p>` : ''}
      </section>
      <div class="detail-lanes"><section><h2>Ship from</h2>${addressText(s.sender)}</section><section><h2>Ship to</h2>${addressText(s.recipient)}</section>
        <section><h2>Package</h2><p>${esc(shipmentMeasurements(s))}</p><p>${esc(shipmentCharge(s))}</p>
@@ -2631,7 +4718,17 @@ function accountPanel(user, admin, trial, pending) {
         ['shipments', 'box', 'My shipments', 'Find a label, a delivery photo or the shipment history.'],
         ['track', 'pin', 'Track a package', 'Enter a number, scan a label or look up a reference.'],
       ];
-  const extra = admin ? [['shipments', 'box', 'My shipments', 'Open the parcels you created yourself.']] : [];
+  const extra = [
+    ...(admin
+      ? [
+          ['request-inbox', 'mail', 'Support inbox', 'Handle pickup requests and reply to customers.'],
+          ['service-notices', 'file', 'Service notices', 'Publish or retire a service alert.'],
+          ['shipments', 'box', 'My shipments', 'Open the parcels you created yourself.'],
+        ]
+      : []),
+    ['address-book', 'pin', 'Address book', 'Save senders and recipients for future labels.'],
+    ['requests', 'mail', 'Service requests', 'Arrange a pickup and see replies from our team.'],
+  ];
   const shortcut = ([path, icon, label, subtitle]) =>
     `<a class="profile-action" href="#${path}">${glyph(icon, 24)}<span><strong>${esc(label)}</strong><small>${esc(subtitle)}</small></span>${glyph('right', 18)}</a>`;
   return `<section class="workspace wide-frame profile-page">
@@ -2639,6 +4736,7 @@ function accountPanel(user, admin, trial, pending) {
   <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage tracking' : 'Create shipment'}</a></div>
   ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
   ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
+  <div id="account-numbers"></div>
   <div class="profile-layout"><section class="profile-main">
    <h2>${admin ? 'Manage shipments' : 'Shipping and tracking'}</h2>
    <nav aria-label="Shipment shortcuts">
@@ -2665,6 +4763,7 @@ function account() {
   document.body.classList.remove('auth-mode');
   document.title = 'Your account | Fulfillment';
   app.innerHTML = accountPanel(session.user, !!isAdmin(), trialMode, !!(shipDraft?.sender && quotes.length));
+  followDashboard(routeVersion, !!isAdmin());
   $('#edit-profile').onclick = profileEdit;
   $('.profile-links a[href="#forgot-password"]').onclick = () => {
     authEmail = session?.user?.email || '';
@@ -3677,6 +5776,73 @@ async function scan(id, version, demo = false) {
   await reload();
 }
 
+function followDashboard(version, admin) {
+  const root = $('#account-numbers');
+  if (!root) return;
+  const main = admin ? 'operations' : 'shipments';
+  const counters = [
+    ['ready', 'Awaiting pickup', main + '/status~label_created'],
+    ['moving', 'On the way', main + '/status~moving'],
+    ['delivered', 'Delivered', main + '/status~delivered'],
+    ['exception', 'Exceptions', main + '/status~exception'],
+    ['requests', admin ? 'Needs reply' : 'Active requests', admin ? 'request-inbox/pending' : 'requests/active'],
+  ];
+  root.innerHTML = `<nav aria-label="${admin ? 'Live operations' : 'Shipment activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
+  const statusLine = root.querySelector('p');
+  let pending = false,
+    queued = false,
+    timer,
+    last = '';
+  const refresh = async () => {
+    if (version !== routeVersion || !root.isConnected || document.hidden) return;
+    if (pending) {
+      queued = true;
+      return;
+    }
+    pending = true;
+    try {
+      const data = await rpc('account_summary', { p_ops: admin });
+      if (!root.isConnected || version !== routeVersion) return;
+      if (!data || data.scope !== (admin ? 'operations' : trialMode ? 'trial' : 'owner')) throw Error();
+      if (last !== JSON.stringify(data)) {
+        for (const [id] of counters)
+          root.querySelector(`[data-count="${id}"]`).textContent = Number(data[id]).toLocaleString('en-US');
+        last = JSON.stringify(data);
+      }
+      statusLine.textContent =
+        (admin ? 'Live shipments only' : trialMode ? 'Private trial activity' : 'Your activity') +
+        ' · Checked ' +
+        date(new Date());
+    } catch {
+      statusLine.innerHTML =
+        'Unable to refresh these totals. <button class="plain" type="button">Try again</button>';
+      statusLine.querySelector('button').onclick = refresh;
+    } finally {
+      pending = false;
+      if (queued) {
+        queued = false;
+        signal();
+      }
+    }
+  };
+  const signal = () => {
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 170);
+  };
+  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
+  trackingChannel = db
+    .channel(topic, { config: { private: true } })
+    .on('broadcast', { event: 'workspace_changed' }, signal)
+    .on('broadcast', { event: 'desk_changed' }, signal)
+    .subscribe((state) => {
+      if (state === 'SUBSCRIBED') signal();
+    });
+  onResume = signal;
+  poll = setInterval(refresh, 30000);
+  routeCleanup = () => clearTimeout(timer);
+  refresh();
+}
+
 const vendorScripts = new Map();
 function loadVendor(file, globalName) {
   if (window[globalName]) return Promise.resolve();
@@ -3745,68 +5911,6 @@ function compactMeasure(d) {
     height_cm: d.height,
   });
 }
-function quote() {
-  shell(
-    'Calculate a shipping rate',
-    `<form id="quote-form" class="card clean-form"><h2>Your package</h2>
- <p class="muted">Measure the outside of your packed box. Use the actual weight including packaging.</p>
- <label>Measurements<select name="unit"><option value="imperial">Pounds and inches</option><option value="metric">Kilograms and centimeters</option></select></label>
- <div class="pair-fields">${['weight', 'length', 'width', 'height'].map((name, index) => `<label>${status(name)} <span data-unit>${index ? '(in)' : '(lb)'}</span><input name="${name}" type="number" inputmode="decimal" step="any" min="0.001" required></label>`).join('')}</div>
- <button type="submit" class="btn">Calculate rate ${glyph('arrow', 18)}</button>
- <div class="inline-alert" role="alert"></div></form><div id="rates" aria-live="polite"></div>`,
-  );
-  const f = $('#quote-form'),
-    out = $('#rates'),
-    names = ['weight', 'length', 'width', 'height'];
-  const unit = f.elements.unit;
-  f.oninput = () => {
-    out.innerHTML = '';
-    f.querySelector('[role=alert]').textContent = '';
-  };
-  unit.onchange = () => {
-    const imperial = unit.value === 'imperial';
-    all('[data-unit]').forEach((el, i) => {
-      el.textContent = imperial ? (i ? '(in)' : '(lb)') : i ? '(cm)' : '(kg)';
-      const field = f.elements[names[i]],
-        factor = i ? 2.54 : 0.45359237;
-      if (field.value) field.value = Number((Number(field.value) * (imperial ? 1 / factor : factor)).toFixed(6));
-    });
-  };
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    busy(f, true);
-    const m = readMeasure(f),
-      params = Object.fromEntries(
-        names.map((name, i) => [
-          name,
-          Number((m[name] * (unit.value === 'metric' ? 1 : i ? 2.54 : 0.45359237)).toFixed(6)),
-        ]),
-      );
-    const key = JSON.stringify(Object.fromEntries(new FormData(f)));
-    try {
-      const rates = await getQuotes(params);
-      if (!f.isConnected || key !== JSON.stringify(Object.fromEntries(new FormData(f)))) return;
-      const units = unit.value;
-      out.innerHTML = `<section class="card"><h2>Service options</h2>${rates.map((q) => `<div class="rate"><div><h3>Fulfillment ${esc(status(q.service_code))}</h3><p>Billable weight · ${Number((q.billable_weight_kg / (units === 'imperial' ? 0.45359237 : 1)).toFixed(2))} ${units === 'imperial' ? 'lb' : 'kg'}</p></div><strong>${q.amount == null ? 'Quote pending' : money(q.amount, q.currency)}</strong></div>`).join('')}
-    ${rates.some((r) => r.amount == null) ? '<p>Fulfillment will confirm the shipping charge and timing after reviewing your parcel.</p>' : ''}<a class="btn" href="#ship">Continue to shipping</a></section>`;
-      out.querySelector('a').onclick = () => {
-        shippingUnit = units;
-        standardMeasures = { ...m };
-        packingWeight = m.weight;
-        packagingMode = 'standard';
-        unpackaged = false;
-        quotes = [];
-        requestId = null;
-      };
-      revealPanel(out);
-      out.scrollIntoView({ block: 'nearest', behavior: releaseMotion ? 'smooth' : 'instant' });
-    } catch (error) {
-      f.querySelector('[role=alert]').textContent = error.message;
-    } finally {
-      busy(f, false);
-    }
-  };
-}
 function shippingSteps(active) {
   const steps = ['Shipping details', 'Select service', 'Additional details', 'Charges', 'Review'];
   return `<ol class="ship-progress" aria-label="Shipping progress">${steps.map((s, i) => `<li class="${i === active ? 'active' : i < active ? 'done' : ''}" ${i === active ? 'aria-current="step"' : ''}><span>${i < active ? glyph('check', 16) : i + 1}</span><b>${s}</b></li>`).join('')}</ol>`;
@@ -3823,14 +5927,13 @@ function showFieldError(input) {
   const zip = input.name.endsWith('_postal_code'),
     phone = input.type === 'tel';
   if (phone) {
-    const v = input.value
-      .trim()
-      .split(/\s*(?:x|ext\.?)\s*\d+\s*$/i)[0]
-      .replace(/\D/g, '');
-    input.setCustomValidity(input.value && !/^1?\d{10}$/.test(v) ? 'Enter a 10-digit US phone number.' : '');
+    input.setCustomValidity(
+      input.value && !validPhone(input.value) ? 'Enter a US phone number with area code, like (201) 555-0123.' : '',
+    );
   }
   if (input.required && input.type === 'text')
     input.setCustomValidity(input.value && !input.value.trim() ? 'Enter a value.' : '');
+  if (zip) input.setCustomValidity(input.value.startsWith('00000') ? 'Enter a valid ZIP code.' : '');
   const valid = input.checkValidity();
   if (!error) return valid;
   input.classList.toggle('invalid', !valid);
@@ -3848,6 +5951,339 @@ function showFieldError(input) {
             ? 'Enter a positive value within the supported range.'
             : input.validationMessage;
   return valid;
+}
+
+// Shipping quote obtained from the same server calculation that creates the label.
+const retailTable = 'assets/postal-retail-20261004.json';
+const retailSource = 'https://pe.usps.com/text/dmm300/Notice123.htm';
+const priceLink = (url, text) =>
+  `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)} ${glyph('arrow', 14)}</a>`;
+const roundedUS = (n) => Math.ceil(+n.toFixed(5));
+function parcelMetrics(m) {
+  const edges = [m.length, m.width, m.height].map((cm) => roundedUS(cm / 2.54)).sort((a, b) => b - a);
+  const volume = edges.reduce((a, b) => a * b, 1),
+    lb = +(m.weight / 0.45359237).toFixed(5);
+  return { edges, volume, lb, girth: edges[0] + 2 * (edges[1] + edges[2]), dim: Math.ceil(volume / 139) };
+}
+function retailReference(m, table, zone = 0) {
+  const { edges, lb, girth, volume, dim } = parcelMetrics(m);
+  if (lb > 70 || girth > 130 || !Number.isInteger(zone) || zone < 0 || zone > 8 || lb <= 0) return [];
+  const chargeWeight = volume > 1728 ? Math.max(lb, Math.min(70, dim)) : lb;
+  return ['ground', 'express'].flatMap((service) => {
+    const express = service === 'express';
+    if (express && girth > 108) return [];
+    const row = table[service].find(([limit]) => (girth > 108 ? limit === 'large' : Number(limit) >= chargeWeight));
+    if (!row) return [];
+    const fee =
+      (edges[0] > 30 ? (express ? 2100 : 1000) : edges[0] > 22 ? 450 : 0) +
+      (volume > 3456 ? (express ? 3500 : 2100) : 0);
+    const amounts = zone ? [row[zone]] : row.slice(1, 9);
+    return [
+      {
+        service,
+        bracket: row[0],
+        fee: fee / 100,
+        low: (Math.min(...amounts) + fee) / 100,
+        high: (Math.max(...amounts) + fee) / 100,
+      },
+    ];
+  });
+}
+function weightSummary(m, q) {
+  const { edges, volume, lb, dim } = parcelMetrics(m);
+  const pounds = q.billable_weight_lb ?? Math.max(dim, Math.ceil(lb));
+  return `<section class="weight-explainer"><div><h3>Billable weight</h3><strong>${pounds.toLocaleString('en-US')} lb</strong></div>
+ <dl><div><dt>Scale weight</dt><dd>${lb.toLocaleString('en-US', { maximumFractionDigits: 5 })} lb</dd></div><div><dt>Outside size</dt><dd>${edges.join(' × ')} in</dd></div>
+ <div><dt>Dimensional weight</dt><dd>${dim.toLocaleString('en-US')} lb</dd></div></dl><p>Each side rounds up to an inch. We divide ${volume.toLocaleString('en-US')} cubic inches by 139, then round up to the next pound. The higher of scale and dimensional weights applies, in whole pounds.</p></section>`;
+}
+function rateLines(rates, choose = false, trial = false) {
+  return rates
+    .map((q) => {
+      const active = choose && selected === q.service_code,
+        closed = !q.booking_enabled && !trial;
+      const hint =
+        q.service_code === 'standard'
+          ? 'Routine domestic shipments.'
+          : 'Request an expedited route and confirm the cutoff before pickup.';
+      const total = closed
+        ? 'Booking paused'
+        : trial
+          ? 'Private trial · no charge'
+          : q.amount == null
+            ? 'By quote'
+            : money(q.amount, 'USD');
+      return `<div class="rate${active ? ' selected' : ''}"><div><h3>Fulfillment ${esc(status(q.service_code))}</h3><p>${hint}</p>
+      ${!closed && !trial && q.amount == null && q.max_instant_lb ? `<small>Over the ${Number(q.max_instant_lb)} lb instant quote limit. We’ll review the parcel.</small>` : ''}</div>
+      <div><strong>${esc(total)}</strong>${choose ? `<p><button type="button" class="btn outline" data-service="${esc(q.service_code)}" aria-label="Select ${esc(status(q.service_code))}" aria-pressed="${active}" ${closed ? 'disabled' : ''}>${active ? 'Selected' : 'Select'}</button></p>` : ''}</div></div>`;
+    })
+    .join('');
+}
+function rateCards(choose = true) {
+  return rateLines(quotes, choose, shipDraft.is_test) + weightSummary(shipDraft, quotes[0]);
+}
+function referenceControls() {
+  return `<section class="postal-reference"><h3>USPS retail comparison</h3>
+ <p>Use this public price list to compare a rectangular box. Fulfillment confirms its own shipping charges separately.</p>
+ <label>USPS zone<select name="zone"><option value="0">All zones 1–8 (price range)</option>${Array.from({ length: 8 }, (_, i) => `<option value="${i + 1}">Zone ${i + 1}</option>`).join('')}</select></label>
+ <div id="retail-lines" aria-live="polite">Looking up weight brackets…</div>
+ <p>${priceLink('https://postcalc.usps.com/domesticzonechart', 'Find your zone by ZIP code')} · ${priceLink(retailSource, 'USPS Notice 123')}</p>
+ <p>Check the current retail rate directly with ${priceLink('https://www.ups.com/us/en/support/shipping-support/shipping-costs-rates/retail-rates', 'UPS')} or ${priceLink('https://www.fedex.com/en-us/online/rating.html', 'FedEx')} for their route, pricing and surcharges.</p></section>`;
+}
+async function loadComparison(m, out, asOf) {
+  const select = out.querySelector('[name=zone]'),
+    target = out.querySelector('#retail-lines');
+  try {
+    const res = await fetch(retailTable);
+    if (!res.ok) throw Error();
+    const data = await res.json();
+    if (!target.isConnected) return;
+    if (!asOf || Date.parse(asOf) >= Date.parse(data.until) || Date.parse(asOf) < Date.parse(data.effective)) {
+      target.textContent =
+        'These published prices are outside their effective period. Check the current price list below.';
+      select.closest('label').hidden = true;
+      return;
+    }
+    const render = () => {
+      const entries = retailReference(m, data, Number(select.value));
+      const show = ({
+        low,
+        high,
+        bracket,
+        service,
+        fee,
+      }) => `<div class="retail-line"><span>${service === 'ground' ? 'Ground Advantage' : 'Priority Mail Express'}<small>${bracket === 'large' ? 'Oversized' : bracket < 1 ? +(bracket * 16).toFixed(3) + ' oz bracket' : bracket + ' lb bracket'}${fee ? ' · Includes ' + money(fee) + ' size fee' : ''}</small></span>
+   <strong>${money(low)}${low !== high ? ' – ' + money(high) : ''}</strong></div>`;
+      target.innerHTML = entries.length
+        ? entries.map(show).join('') +
+          `<small>Retail comparison effective Oct 4, 2026. Includes applicable length and volume fees for ordinary boxes. Special handling, nonstandard contents and optional services are excluded. Service availability depends on the route.</small>`
+        : '<p>Outside the weight or size limits for this comparison. Check with the carrier before shipping.</p>';
+    };
+    select.onchange = render;
+    render();
+  } catch {
+    if (target.isConnected) {
+      target.textContent = 'The comparison is unavailable. Use the published price list below.';
+      select.closest('label').hidden = true;
+    }
+  }
+}
+function quote() {
+  app.innerHTML =
+    deskHead(
+      'Calculate a shipping rate',
+      'Weigh the sealed package and measure the outside edges. See how the space it takes up affects its billable weight.',
+      'Shipping guide',
+      'guide',
+    ) +
+    `<div class="wide-frame quote-grid"><form id="quote-form" class="clean-form">
+ <h2>Your package</h2>
+ <label>Measurements<select name="unit"><option value="imperial">Pounds and inches</option><option value="oz">Ounces and inches</option><option value="metric">Kilograms and centimeters</option></select></label>
+ <div class="pair-fields">${['weight', 'length', 'width', 'height'].map((name, index) => `<label>${status(name)} <span data-unit>${index ? '(in)' : '(lb)'}</span><input name="${name}" type="number" inputmode="decimal" step="any" min="0.001" required></label>`).join('')}</div>
+ <div class="scale-hint" aria-live="polite">16 ounces = 1 pound. Measure the longest side as length.</div>
+ <button type="submit" class="btn">Calculate rate ${glyph('arrow', 18)}</button><div class="inline-alert" role="alert"></div>
+ <p>${linkTo('measurements', 'How to measure a parcel')} · ${linkTo('billing', 'How charges work')}</p>
+ </form><div id="rates"><div class="before-rate"><div>${editorialImage('sealing', true)}</div>
+ <h2>What affects your rate?</h2><p>Start with the box size, actual weight and service. If a route needs review, send us both ZIP codes to check pickup options before you book.</p>${actionLink('requests/coverage', 'Check a route')}</div></div></div>` +
+    companyBand();
+  const f = $('#quote-form'),
+    out = $('#rates'),
+    names = ['weight', 'length', 'width', 'height'];
+  const unit = f.elements.unit,
+    initial = out.innerHTML,
+    err = f.querySelector('[role=alert]');
+  let prev = unit.value;
+  function factor(value, i) {
+    return value === 'metric' ? 1 : i ? 2.54 : value === 'oz' ? 0.45359237 / 16 : 0.45359237;
+  }
+  const showHint = () => {
+    const w = (Number(f.elements.weight.value) * factor(unit.value, 0)) / 0.45359237;
+    f.querySelector('.scale-hint').textContent =
+      w > 0 && Number.isFinite(w)
+        ? `Scale weight · ${+w.toFixed(5)} lb / ${+(w * 16).toFixed(4)} oz / ${+(w * 0.45359237).toFixed(4)} kg`
+        : '16 ounces = 1 pound. Measure the longest side as length.';
+  };
+  f.oninput = () => {
+    if (out.querySelector('.rate')) out.innerHTML = initial;
+    err.textContent = '';
+    showHint();
+  };
+  unit.onchange = () => {
+    all('[data-unit]').forEach((el, i) => {
+      el.textContent =
+        unit.value === 'metric' ? (i ? '(cm)' : '(kg)') : i ? '(in)' : unit.value === 'oz' ? '(oz)' : '(lb)';
+      const field = f.elements[names[i]];
+      if (field.value)
+        field.value = Number(((Number(field.value) * factor(prev, i)) / factor(unit.value, i)).toFixed(8));
+    });
+    prev = unit.value;
+    showHint();
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    busy(f, true);
+    err.textContent = '';
+    const m = readMeasure(f),
+      params = Object.fromEntries(
+        names.map((name, i) => [name, Number((m[name] * factor(unit.value, i)).toFixed(8))]),
+      );
+    const key = JSON.stringify(Object.fromEntries(new FormData(f)));
+    try {
+      const rates = await getQuotes(params);
+      if (!f.isConnected || key !== JSON.stringify(Object.fromEntries(new FormData(f)))) return;
+      const units = unit.value;
+      const open = rates.some((r) => r.booking_enabled) || trialMode;
+      out.innerHTML = `<section><h2 tabindex="-1">Service options</h2>${rateLines(rates, false, trialMode)}
+    ${!open ? '<p>New bookings are paused. Contact us for availability.</p>' : !trialMode && rates.some((r) => r.amount == null) ? '<p>We confirm pending charges and pickup availability after reviewing the addresses and package. No online payment is taken.</p>' : ''}
+    <div class="button-row">${open ? actionLink('ship', 'Continue to shipping', 'btn') : actionLink('contact', 'Contact us', 'btn')}${actionLink('requests/billing', 'Ask about a price')}</div>
+    ${weightSummary(params, rates[0])}${referenceControls()}</section>`;
+      const next = out.querySelector('a[href="#ship"]');
+      if (next)
+        next.onclick = () => {
+          shippingUnit = units === 'metric' ? 'metric' : 'imperial';
+          if (units === 'oz') m.weight = m.weight / 16;
+          standardMeasures = { ...m };
+          packingWeight = m.weight;
+          packagingMode = 'standard';
+          unpackaged = false;
+          quotes = [];
+          requestId = null;
+        };
+      loadComparison(params, out, rates[0].quoted_at);
+      revealPanel(out);
+      const heading = out.querySelector('h2');
+      heading.focus({ preventScroll: true });
+      if (heading.getBoundingClientRect().top > innerHeight * 0.65 || heading.getBoundingClientRect().top < 80)
+        out.scrollIntoView({ block: 'start', behavior: releaseMotion ? 'smooth' : 'instant' });
+    } catch (error) {
+      err.textContent = error.message;
+    } finally {
+      busy(f, false);
+    }
+  };
+}
+
+function pricingInput(c, id, label, min = '0', max = '9999.99') {
+  const val = c[id];
+  return `<label>${label}<input name="${id}" type="number" inputmode="${id === 'max_lb' ? 'numeric' : 'decimal'}" min="${min}" max="${max}" step="${id === 'max_lb' ? '1' : '0.01'}" value="${val == null ? '' : esc(val)}" required></label>`;
+}
+async function settings(version) {
+  if (!requireUser()) return;
+  if (!isAdmin()) {
+    shell(
+      'Booking settings',
+      '<p>Administrator access required.</p>' + actionLink('shipments', 'View my shipments'),
+    );
+    return;
+  }
+  try {
+    let c = await rpc('carrier_pricing', { p_action: 'read' });
+    if (version !== routeVersion) return;
+    app.innerHTML = `<section class="workspace wide-frame cases">
+  <a href="#operations" class="section-back">← Manage tracking</a>
+  ${requestHeader(true, false, 'Booking settings', actionLink('quote', 'Open rate calculator', 'btn outline'))}
+  <div class="desk-main"><form class="clean-form" id="settings-form">
+   <h2>US service rates</h2><p class="case-summary" id="booking-current"></p>
+   <label>New bookings<select name="mode">
+    ${c.mode === 'legacy' ? '<option value="legacy" disabled>Existing rate schedule</option>' : ''}
+    <option value="review">Review each price</option><option value="instant">Quote by billable pound</option><option value="paused">Pause new bookings</option></select></label>
+   <p id="mode-info" class="field-hint"></p>
+   <fieldset id="instant-prices" hidden disabled><legend>Approved charges in USD</legend>
+   ${['standard', 'express'].map((k) => `<h3>${status(k)}</h3><div class="pair-fields">${pricingInput(c, k + '_first', 'First pound ($)', '0.01')}${pricingInput(c, k + '_next', 'Each additional lb ($)')}</div>`).join('')}
+   ${pricingInput(c, 'max_lb', 'Maximum billable lb for an instant price', '1', '150')}
+   <p class="field-hint">Heavier packages require review. The same USD schedule applies across all domestic routes.</p>
+   <div id="preview-prices" class="weight-explainer" role="status"></div></fieldset>
+   <label class="check-line"><input required type="checkbox" name="ack"><span id="confirm-text"></span></label>
+   <button class="btn">Save booking settings</button>
+   <div class="inline-alert" role="alert"></div>
+  </form><aside><h2>How a booking works</h2><p>Customers can get a tracking number after sign-in. No payment is collected online. Pickup is arranged separately.</p>
+   <h3>Address suggestions</h3><p>The address service runs on the server. Customers can always enter their US address by hand.</p>
+   <h3>Billable weight</h3><p>We use the higher of actual weight and package volume in cubic inches divided by 139. Each exterior side rounds up to a whole inch and billable weight rounds up to a whole pound.</p>
+   ${routeList([
+     ['billing', 'Shipping charges'],
+     ['request-inbox', 'Customer requests'],
+     ['service-notices', 'Service notices'],
+   ])}
+  </aside></div></section>`;
+    const f = $('#settings-form'),
+      el = (k) => f.elements.namedItem(k),
+      field = $('#instant-prices'),
+      msg = f.querySelector('[role=alert]');
+    const modes = {
+      review: 'Review each price',
+      paused: 'Bookings paused',
+      instant: 'Instant USD rates',
+      legacy: 'Existing schedule',
+    };
+    function current() {
+      $('#booking-current').textContent =
+        'Current setting · ' + modes[c.mode] + (c.revision ? ' · Updated ' + date(c.updated_at) : '');
+    }
+    function preview() {
+      const out = $('#preview-prices'),
+        weights = Math.min(7, Number(el('max_lb').value) || 7);
+      if (field.disabled) return;
+      if (![...field.querySelectorAll('input')].every((input) => input.validity.valid)) {
+        out.textContent = 'Complete the rate fields to preview a shipping charge.';
+        return;
+      }
+      out.innerHTML = `<h3>Preview for ${weights} billable lb</h3><dl>${['standard', 'express'].map((k) => `<div><dt>${status(k)}</dt><dd>${money(Number(el(k + '_first').value) + (weights - 1) * Number(el(k + '_next').value), 'USD')}</dd></div>`).join('')}</dl>`;
+    }
+    function sync() {
+      const m = el('mode').value;
+      field.disabled = field.hidden = m !== 'instant';
+      $('#mode-info').textContent = {
+        review: 'Customers can book immediately. Confirm the price from each shipment after reviewing the parcel.',
+        instant: 'Set the price for the first pound, then the charge for each additional billable pound.',
+        paused:
+          'This pauses new customer bookings. Existing shipments, tracking and private trials stay available.',
+        legacy: 'Select a new setting to replace the previous schedule.',
+      }[m];
+      $('#confirm-text').textContent =
+        m === 'instant'
+          ? 'I approve these prices for new US shipments.'
+          : m === 'paused'
+            ? 'Pause new bookings for all customers.'
+            : 'Accept new requests and confirm the price individually.';
+      el('ack').checked = false;
+      preview();
+    }
+    current();
+    el('mode').value = c.mode;
+    sync();
+    el('mode').onchange = sync;
+    field.oninput = () => {
+      el('ack').checked = false;
+      preview();
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!el('ack').checked) return;
+      const data = { ...Object.fromEntries(new FormData(f)), revision: c.revision, confirmed: true };
+      delete data.ack;
+      if (data.mode === 'legacy') return;
+      msg.classList.remove('notice-success');
+      msg.textContent = 'Saving…';
+      f.querySelectorAll('input,select,button').forEach((input) => (input.disabled = true));
+      try {
+        c = await rpc('carrier_pricing', { p_action: 'save', p_data: data });
+        if (version !== routeVersion) return;
+        el('mode').value = c.mode;
+        current();
+        sync();
+        msg.textContent = 'Settings saved. Existing shipments are unchanged.';
+        msg.classList.add('notice-success');
+      } catch (ex) {
+        msg.textContent = ex.message;
+      } finally {
+        f.querySelectorAll('input,select,button').forEach((input) => (input.disabled = false));
+      }
+    };
+  } catch (e) {
+    if (version === routeVersion) {
+      shell('Booking settings', '');
+      message(e.message);
+    }
+  }
 }
 
 function field(name, label, type = 'text', value = '', extra = '') {
@@ -4121,7 +6557,13 @@ function packageMeasurements() {
     '" value="' +
     esc(value ?? '') +
     '" placeholder=" " required min="0.001" max="' +
-    (name === 'weight' ? 2204 : 1968) +
+    (name === 'weight'
+      ? shippingUnit === 'imperial'
+        ? 2204.6226
+        : 1000
+      : shippingUnit === 'imperial'
+        ? 196.85039
+        : 500) +
     '" step="any"><span>' +
     label +
     '*</span><i class="unit">' +
@@ -4285,7 +6727,7 @@ function ship() {
   shippingShell(
     'Create a Shipment',
     0,
-    '<form id="shipping-form" novalidate><section class="booking-mode"><p>United States domestic shipping · 50 states and Washington, DC</p><p>Enter the actual pickup origin and delivery address to create your shipment.</p></section>' +
+    '<form id="shipping-form" novalidate><section class="booking-mode"><p>US domestic service · 50 states and Washington, DC</p><p>Start typing a street and select a matching address, or choose Enter manually. Include the area code for each phone number.</p></section>' +
       shippingAddress('from_', 'Ship From', shipDraft?.sender) +
       shippingAddress('to_', 'Ship To', shipDraft?.recipient) +
       '<section class="ship-panel" id="packaging-panel">' +
@@ -4295,11 +6737,11 @@ function ship() {
   bindCountries();
   bindPackaging();
   styleShippingForm();
-  rpc('booking_config')
-    .then((c) => {
-      if (document.querySelector('#shipping-form')) bindAddressSuggestions(c.address_public_key);
-    })
-    .catch(() => {});
+  bindAddressSuggestions($('#shipping-form'));
+  if (pendingAddress && pendingAddress.owner === session?.user.id) {
+    setFormAddress($('#shipping-form'), pendingAddress.prefix, pendingAddress.entry);
+  }
+  pendingAddress = null;
   $('#shipping-form').onsubmit = async (e) => {
     e.preventDefault();
     message('');
@@ -4317,21 +6759,7 @@ function ship() {
     }
     rememberMeasurements();
     const d = Object.fromEntries(new FormData(f));
-    const addr = (p) =>
-      Object.fromEntries(
-        [
-          'name',
-          'contact_name',
-          'email',
-          'phone',
-          'address',
-          'address2',
-          'city',
-          'region',
-          'postal_code',
-          'country',
-        ].map((k) => [k, (d[p + k] || '').trim()]),
-      );
+    const addr = (p) => serializeAddress(f, p);
     const factor = shippingUnit === 'imperial' ? 2.54 : 1;
     const measurements = {
       weight: Number((+d.weight * (shippingUnit === 'imperial' ? 0.45359237 : 1)).toFixed(6)),
@@ -4365,7 +6793,11 @@ function ship() {
     busy(f, true);
     try {
       quotes = await getQuotes(shipDraft);
-      if (f.isConnected) service();
+      if (f.isConnected) {
+        if (!quotes.some((q) => q.service_code === selected && q.booking_enabled))
+          selected = quotes.find((q) => q.booking_enabled)?.service_code || 'standard';
+        service();
+      }
     } catch (err) {
       message(err.message);
       busy(f, false);
@@ -4402,6 +6834,8 @@ function service() {
         service();
       }),
   );
+  $('#shipping-next').disabled =
+    !shipDraft.is_test && !quotes.some((q) => q.booking_enabled && q.service_code === selected);
   $('#shipping-next').onclick = additionalShipping;
 }
 function additionalShipping() {
@@ -4446,7 +6880,7 @@ function addressText(a) {
 function requireUser() {
   if (session) return true;
   shell(
-    pageNames[location.hash.slice(1)] || 'Your shipments, in one place',
+    pageNames[location.hash.slice(1).split('/')[0]] || 'Your shipments, in one place',
     '<section class="card"><h2>Log in to continue</h2><p>Create and manage shipments securely with your Fulfillment account.</p><a class="btn" href="#sign-in" data-login-return>Log in / create account ›</a></section>',
   );
   const resume = location.hash;
@@ -4868,18 +7302,6 @@ function resetPassword() {
   authScreen('reset-password');
 }
 
-function support() {
-  shell(
-    'How can we help you?',
-    '<section class="card"><h2>Shipping & tracking support</h2><details open><summary>What does Label Created mean?</summary><p>The sender has created shipment information. Pickup has not yet been recorded. Contact your sender to arrange handover.</p></details><details><summary>How is billable weight calculated?</summary><p>The higher of actual weight and length × width × height ÷ 5000 (cm/kg), rounded up to the next half kilogram. Service rates are set by Fulfillment.</p></details><details><summary>Can I track a UPS package here?</summary><p>This site tracks Fulfillment shipments beginning with F. For a UPS shipment, use the UPS website.</p></details><details><summary>Can I cancel my shipment?</summary><p>You can cancel from My shipments while it is awaiting pickup. After pickup, contact the carrier.</p></details><details><summary>How do updates work?</summary><p>Authorized operators record physical pickup, transit and delivery events. Tracking receives live update notifications and checks for new records every 10 seconds as a fallback.</p></details><details><summary>How do I pay or arrange pickup?</summary><p>Contact Fulfillment to confirm coverage, payment and handover arrangements. Online card payment and automatic pickup dispatch are not currently available.</p></details><p><a class="btn" href="mailto:cityoftrader@gmail.com">Contact Fulfillment ›</a></p></section>',
-  );
-}
-function privacy() {
-  shell(
-    'Privacy',
-    '<section class="card"><p>Fulfillment stores account details, sender and recipient information, package measurements and shipment events to operate the shipping service. Signed-in customers can access their own shipments; authorized carrier operators can access operational records.</p><p>Public tracking shows status, event time, facility/city and public notes. It does not show sender or recipient addresses or phone numbers. Treat your tracking number as private when sharing it.</p><p>Supabase provides authentication and database hosting. This website uses browser storage to keep you signed in and save your recent tracking numbers and watchlist on this device. Contact cityoftrader@gmail.com for account and data requests.</p></section>',
-  );
-}
 const usStates =
   'AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colorado|CT:Connecticut|DE:Delaware|DC:District of Columbia|FL:Florida|GA:Georgia|HI:Hawaii|ID:Idaho|IL:Illinois|IN:Indiana|IA:Iowa|KS:Kansas|KY:Kentucky|LA:Louisiana|ME:Maine|MD:Maryland|MA:Massachusetts|MI:Michigan|MN:Minnesota|MS:Mississippi|MO:Missouri|MT:Montana|NE:Nebraska|NV:Nevada|NH:New Hampshire|NJ:New Jersey|NM:New Mexico|NY:New York|NC:North Carolina|ND:North Dakota|OH:Ohio|OK:Oklahoma|OR:Oregon|PA:Pennsylvania|RI:Rhode Island|SC:South Carolina|SD:South Dakota|TN:Tennessee|TX:Texas|UT:Utah|VT:Vermont|VA:Virginia|WA:Washington|WV:West Virginia|WI:Wisconsin|WY:Wyoming'
     .split('|')
@@ -4962,33 +7384,7 @@ function shippingAddress(prefix, title, data = {}) {
     '</div></section>'
   );
 }
-function rateCards(choose = true) {
-  return quotes
-    .map(
-      (q) =>
-        '<div class="rate ' +
-        (selected === q.service_code ? 'selected' : '') +
-        '"><div><h3>Fulfillment ' +
-        esc(status(q.service_code)) +
-        '</h3><p class="muted">' +
-        Number((q.billable_weight_kg / (shippingUnit === 'imperial' ? 0.45359237 : 1)).toFixed(2)) +
-        (shippingUnit === 'imperial' ? ' lb' : ' kg') +
-        ' billable weight</p><small>US domestic service. Pickup and delivery timing confirmed by the carrier.</small></div><div><strong>' +
-        (q.amount == null ? 'Quote pending' : money(q.amount, q.currency)) +
-        '</strong>' +
-        (choose
-          ? '<p><button type="button" class="btn outline" data-service="' +
-            q.service_code +
-            '" aria-pressed="' +
-            (selected === q.service_code) +
-            '">' +
-            (selected === q.service_code ? 'Selected' : 'Select') +
-            '</button></p>'
-          : '') +
-        '</div></div>',
-    )
-    .join('');
-}
+
 function paymentShipping() {
   const q = quotes.find((q) => q.service_code === selected);
   shippingShell(
@@ -5047,7 +7443,7 @@ function review() {
       (shipDraft.is_test
         ? '<p>This creates a test record only. Do not use the label to ship a real parcel.</p>'
         : !q.booking_enabled
-          ? '<div class="notice">Live booking is awaiting carrier pricing approval. Your details are kept while you navigate this page.</div>'
+          ? '<div class="notice">New bookings are currently paused. Contact us before sending this parcel.</div>'
           : '<p>Your tracking number is generated after you confirm. Pickup must be arranged with the carrier.</p>') +
       (!session
         ? '<div class="notice">Sign in to create your shipment. <a href="#sign-in">Sign In</a> · <a href="#register">Register</a><p>After signing in, choose Resume shipment in Your Account.</p></div>'
@@ -5064,7 +7460,7 @@ function review() {
     button.disabled = true;
     button.textContent = 'Creating shipment…';
     try {
-      const s = await rpc('book', {
+      const s = await rpc('reserve', {
         p_sender: shipDraft.sender,
         p_recipient: shipDraft.recipient,
         p_weight: shipDraft.weight,
@@ -5073,13 +7469,16 @@ function review() {
         p_height: shipDraft.height,
         p_service: selected,
         p_idempotency_key: requestId,
-        p_test: false,
+        p_revision: q.revision,
+        p_expected: q.amount,
       });
       rows = [s, ...rows];
       resetCustomerDraft();
       location.hash = 'shipment/' + s.id;
     } catch (err) {
+      if (!button.isConnected) return;
       message(err.message);
+      $('#message')?.scrollIntoView({ block: 'center' });
       button.disabled = false;
       button.textContent = 'Retry Create Shipment';
     }
@@ -5988,174 +8387,6 @@ async function ebayIntegration(version, selectedTracking = '') {
   await Promise.all([readiness(), loadList()]);
 }
 
-async function settings(version) {
-  if (!requireUser()) return;
-  try {
-    const data = await rpc('settings');
-    if (version !== routeVersion) return;
-    const c = data.settings;
-    shell(
-      'Carrier Settings',
-      '<form id="settings-form" class="ship-panel"><h2>United States domestic shipping</h2><p>Currency: USD · All 50 states and Washington, DC. International shipping is not available.</p><label class="ship-check"><input type="checkbox" name="manual_open" ' +
-        (c.manual_booking_enabled ? 'checked' : '') +
-        '>Accept booking requests now; confirm each shipping charge separately</label><p class="field-hint">Customers receive a tracking number. No online payment is collected and the charge stays pending until an admin confirms it.</p><h2>US Address Suggestions</h2><label>Geoapify browser API key (optional)<input name="address_key" maxlength="150" value="' +
-        esc(c.address_public_key || '') +
-        '" autocomplete="off"></label><p class="field-hint">Use a browser key restricted to fulfilment.site. This public key is visible to visitors; never enter a secret key. Without a key, customers can enter their address manually.</p><button class="btn">Save Settings</button>' +
-        authMessageSlot() +
-        '</form>',
-    );
-    const f = $('#settings-form');
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      busy(f, true);
-      try {
-        await rpc('domestic_settings', {
-          p_manual_open: f.elements.manual_open.checked,
-          p_address_key: f.elements.address_key.value.trim(),
-        });
-        authFeedback(f, 'Settings saved.', 'success');
-      } catch (err) {
-        authFeedback(f, err.message);
-      } finally {
-        busy(f, false);
-      }
-    };
-  } catch (e) {
-    shell('Carrier Settings', '');
-    message(e.message);
-  }
-}
-function bindAddressSuggestions(key) {
-  if (!key) return;
-  for (const prefix of ['from_', 'to_']) {
-    const input = document.querySelector('[name="' + prefix + 'address"]');
-    if (!input) continue;
-    const wrap = input.closest('.full');
-    const menu = document.createElement('div');
-    menu.className = 'address-suggestions';
-    menu.hidden = true;
-    wrap.append(menu);
-    const credit = document.createElement('small');
-    credit.className = 'address-credit';
-    credit.innerHTML =
-      'Address suggestions: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-    wrap.append(credit);
-    input.setAttribute('role', 'combobox');
-    input.setAttribute('aria-autocomplete', 'list');
-    input.setAttribute('aria-expanded', 'false');
-    input.autocomplete = 'off';
-    menu.id = prefix + 'suggestions';
-    input.setAttribute('aria-controls', menu.id);
-    let timer,
-      controller,
-      items = [],
-      active = -1,
-      seq = 0;
-    const close = () => {
-      menu.hidden = true;
-      input.setAttribute('aria-expanded', 'false');
-      input.removeAttribute('aria-activedescendant');
-    };
-    const select = (item) => {
-      input.value = item.line1;
-      for (const [k, v] of Object.entries({ city: item.city, region: item.state, postal_code: item.zip })) {
-        const el = document.querySelector('[name="' + prefix + k + '"]');
-        el.value = v;
-        showFieldError(el);
-      }
-      showFieldError(input);
-      close();
-    };
-    input.addEventListener('input', () => {
-      clearTimeout(timer);
-      controller?.abort();
-      const ticket = ++seq;
-      close();
-      const text = input.value.trim();
-      if (text.length < 5) return;
-      timer = setTimeout(async () => {
-        controller = new AbortController();
-        try {
-          const params = new URLSearchParams({
-            text,
-            filter: 'countrycode:us',
-            format: 'json',
-            lang: 'en',
-            limit: '5',
-            apiKey: key,
-          });
-          const r = await fetch('https://api.geoapify.com/v1/geocode/autocomplete?' + params, {
-            signal: controller.signal,
-          });
-          if (!r.ok) throw Error();
-          const data = await r.json();
-          if (ticket !== seq || !input.isConnected || document.activeElement !== input) return;
-          items = (data.results || [])
-            .filter(
-              (r) =>
-                r.country_code === 'us' && r.housenumber && r.street && usStates.some((x) => x[0] === r.state_code),
-            )
-            .map((r) => ({
-              line1: r.housenumber + ' ' + r.street,
-              city: r.city || r.town || r.village || '',
-              state: r.state_code,
-              zip: r.postcode || '',
-              label: r.formatted,
-            }));
-          active = -1;
-          menu.innerHTML = items.length
-            ? '<ul role="listbox">' +
-              items
-                .map(
-                  (r, i) =>
-                    '<li role="option" id="' +
-                    prefix +
-                    'suggestion-' +
-                    i +
-                    '" aria-selected="false">' +
-                    esc(r.label || r.line1 + ', ' + r.city) +
-                    '</li>',
-                )
-                .join('') +
-              '</ul>'
-            : '<p>No matching address. You can enter it manually.</p>';
-          menu.querySelectorAll('li').forEach((el, i) => {
-            el.onpointerdown = (e) => e.preventDefault();
-            el.onclick = () => select(items[i]);
-          });
-          menu.hidden = false;
-          input.setAttribute('aria-expanded', 'true');
-        } catch (err) {
-          if (err.name === 'AbortError' || ticket !== seq || document.activeElement !== input) return;
-          menu.innerHTML = '<p>Suggestions unavailable. Enter your address manually.</p>';
-          menu.hidden = false;
-          input.setAttribute('aria-expanded', 'true');
-        }
-      }, 400);
-    });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        seq++;
-        controller?.abort();
-        close();
-      } else if (!menu.hidden && items.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
-        e.preventDefault();
-        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-        menu.querySelectorAll('li').forEach((x, i) => x.setAttribute('aria-selected', String(i === active)));
-        input.setAttribute('aria-activedescendant', prefix + 'suggestion-' + active);
-      } else if (e.key === 'Enter' && !menu.hidden && active >= 0) {
-        e.preventDefault();
-        select(items[active]);
-      }
-    });
-    input.addEventListener('blur', () => {
-      seq++;
-      controller?.abort();
-      close();
-    });
-  }
-}
-
 async function route() {
   afterLeave();
   trackingChannels.forEach((c) => db.removeChannel(c));
@@ -6180,13 +8411,6 @@ async function route() {
       return;
     }
     document.title = (pageNames[page] || 'Ship & Track') + ' | Fulfillment';
-    if (page === 'international') {
-      shell(
-        'US Domestic Shipping',
-        '<section class="ship-panel"><h2>Shipping within the United States</h2><p>Fulfillment currently accepts domestic shipments within the 50 states and Washington, DC. International shipping is not available.</p><a class="btn" href="#ship">Create a US Shipment</a></section>',
-      );
-      return;
-    }
     if (contentRoute(page, arg)) return;
     switch (page) {
       case 'watchlist':
@@ -6199,6 +8423,11 @@ async function route() {
         quote();
         break;
       case 'ship':
+        if (arg === 'own') {
+          packagingMode = 'standard';
+          unpackaged = false;
+        }
+        if (['standard', 'express'].includes(arg)) selected = arg;
         if (arg && packageTypes.some((p) => p.id === arg)) {
           packagingMode = 'branded';
           packageType = arg;
@@ -6247,29 +8476,17 @@ async function route() {
       case 'reset-password':
         resetPassword();
         break;
-      case 'support':
-        support();
+      case 'requests':
+        await requestsPage(version, false, arg);
         break;
-      case 'privacy':
-        privacy();
+      case 'request-inbox':
+        await requestsPage(version, true, arg);
         break;
-      case 'about':
-        shell(
-          'About Fulfillment',
-          '<div class="card"><h2>Connecting senders and receivers.</h2><p>For the past six months, Fulfillment has supported customers as an independent carrier. We bring shipment creation, package labels and delivery tracking together in one place.</p><a class="btn" href="#ship">Ship with Fulfillment ›</a></div>',
-        );
+      case 'address-book':
+        await addressBookPage(version);
         break;
-      case 'guide':
-        shell(
-          'Shipping Guides and Resources',
-          '<div class="card"><h2>Prepare your shipment</h2><ol><li>Use a strong box and cushion the contents.</li><li>Measure length, width and height in centimetres. Weigh the packed parcel in kilograms.</li><li>Enter complete sender and recipient addresses.</li><li>Compare available services and confirm your shipment.</li><li>Print the shipping label and attach it flat, keeping the barcode visible.</li><li>Arrange pickup with Fulfillment support. A label alone does not confirm pickup.</li></ol><a class="btn" href="#quote">Calculate a rate ›</a></div>',
-        );
-        break;
-      case 'safety':
-        shell(
-          'Protect Against Fraud',
-          '<div class="card"><h2>Keep your shipment information safe</h2><p>Track packages directly on this website. Do not share your password or verification codes. Contact cityoftrader@gmail.com if you receive an unexpected payment request claiming to be from Fulfillment.</p></div>',
-        );
+      case 'service-notices':
+        await noticesPage(version);
         break;
       case 'home':
       case '':
@@ -6288,411 +8505,493 @@ async function route() {
 }
 
 const contentPages = {
-  'proof-help': {
-    title: 'How to View Delivery Photos',
-    intro: 'Use your tracking number to find the delivery method, time and any available photo.',
-    sections: [
-      [
-        'Open tracking',
-        'Enter the number from your label in Track a Package. If delivery has been recorded, look for Delivery confirmation and select View delivery proof.',
-      ],
-      [
-        'Who can see a photo?',
-        'A shared photo is visible to anyone with the tracking number. Sign in to the sender account to see private photos. A photo is optional.',
-      ],
-      [
-        'If a detail looks wrong',
-        'Contact Fulfillment with the tracking number and describe the issue. The carrier can review the event and correct the record.',
-      ],
-    ],
-    related: ['track', 'status', 'tracking-support'],
-  },
   status: {
-    title: 'Understanding Tracking Status',
-    intro: 'Find out what each recorded step means for your Fulfillment package.',
+    title: 'Tracking status explained',
+    intro:
+      'Read the newest event first. Times are shown in US Eastern Time, including the applicable daylight saving adjustment.',
     sections: [
       [
-        'Label Created',
-        'The sender has entered shipment information and created a label. This does not mean the parcel has been collected. Contact the sender if you are waiting for the first pickup update.',
+        'Label created',
+        'The sender has a tracking number. Check for a pickup event before assuming that the package has left the sender.',
       ],
       [
-        'Picked Up and In Transit',
-        'Picked Up confirms collection was recorded by the carrier. In Transit means your parcel is moving through the delivery process. Updates appear when an authorized operator records an event.',
+        'Picked up',
+        'A driver has recorded collection. Compare the location with the pickup city and state on your booking.',
       ],
       [
-        'Out for Delivery',
-        'Your package has been marked for the delivery stage. This status is not a guaranteed arrival time. Contact support if you need help coordinating receipt.',
+        'In transit',
+        'The package is moving between stops. Each update reflects a recorded event. There may be a gap between updates on longer routes.',
+      ],
+      [
+        'Out for delivery',
+        'A driver has the parcel for the final leg. Make sure the entrance is accessible and the name or unit is easy to find.',
       ],
       [
         'Delivered',
-        'A delivery event has been recorded. If you cannot find the parcel, check with people at your address and contact Fulfillment with the tracking number.',
+        'Check the handoff time, delivery method and any photo that the sender or carrier has shared. If the package is missing, ask the people at your delivery address and then contact us.',
       ],
       [
-        'Exception or Cancelled',
-        'Exception means the carrier has recorded an issue; read the event notes. Cancelled means the shipment was cancelled before pickup.',
+        'Exception, returned or cancelled',
+        'An exception needs attention. Read the event note before requesting help. A return sends the package back. A cancellation closes an unused label.',
       ],
     ],
-    related: ['track', 'where-package', 'delivery-change', 'claims'],
+    related: ['track', 'proof-help', 'where-package', 'claims'],
+    action: 'track',
+    cta: 'Track a package',
   },
   'where-package': {
-    title: 'Where Is My Package?',
-    intro: 'Start with your tracking number to see the most recent recorded event.',
+    title: 'Where is my package?',
+    intro: 'Enter the number from your label or the sender’s message to see the last recorded location.',
     sections: [
       [
-        'Check the latest update',
-        'Open Track a Package and enter your F tracking number. The result shows status, event time and any public location or note recorded by the carrier.',
+        'Look for the latest event',
+        'Check the city, state, date and time in the shipment history. This is a record of stops, not continuous GPS.',
       ],
       [
-        'There is no pickup update',
-        'Label Created means information has been received. Ask the sender whether the parcel has been handed over. A label alone does not confirm collection.',
+        'Only a label is showing',
+        'Ask the sender whether a driver collected the box. A label can be printed before a pickup is requested.',
       ],
       [
-        'The status has not changed',
-        'Movement may occur between recorded events. Contact support with your tracking number when you need an investigation or an update on arrangements.',
+        'No recent updates',
+        'Check for a delivery exception. If an agreed arrival window has passed, include the last event and your tracking number in a support request.',
       ],
       [
-        'Delivered, but you cannot find it',
-        'Check the delivery address, nearby safe places and anyone who may have accepted it. If it is still missing, contact the sender and Fulfillment.',
+        'It says delivered',
+        'Check your doorstep, mailroom and anyone who could have accepted the package. Review any available delivery photo and report a missing item promptly.',
       ],
     ],
-    related: ['track', 'status', 'claims', 'contact'],
+    related: ['tracking-support', 'status', 'delivery-notice', 'claims'],
+    action: 'track',
+    cta: 'Track a package',
+    topic: 'missing',
+  },
+  'proof-help': {
+    title: 'How to view delivery photos',
+    intro:
+      'A driver can include a photo when recording delivery. Look for the delivery confirmation in your tracking result.',
+    sections: [
+      [
+        'Find the handoff',
+        'Open the delivered package and check the delivery time, location and handoff method. Select View delivery proof when an image is available.',
+      ],
+      [
+        'Who can see the photo?',
+        'Anyone with the tracking number can view a shared image. A private image is available to the signed-in sender and authorized carrier staff.',
+      ],
+      [
+        'When no photo appears',
+        'A photo is optional. Some handoffs only have a time and delivery method. Contact us if the image or delivery details appear to belong to another package.',
+      ],
+    ],
+    related: ['track', 'status', 'claims', 'privacy'],
+    action: 'track',
+    cta: 'Find delivery proof',
+    topic: 'missing',
   },
   'delivery-notice': {
-    title: 'Missed Package Delivery',
-    intro: 'Get help arranging the next step after an unsuccessful delivery attempt.',
+    title: 'Missed a delivery?',
+    intro: 'Use your most recent event to find the reason and ask the carrier about a new attempt.',
     sections: [
       [
-        'Read the tracking event',
-        'Check your package history for the reason and any instructions entered by the carrier.',
+        'Read the attempted delivery note',
+        'Look for access instructions, an address issue or a request for someone to receive the parcel.',
       ],
       [
-        'Confirm contact and address details',
-        'Ask your sender to confirm the recipient phone number, street, city and postal code. Contact Fulfillment with corrections.',
+        'Request a new attempt',
+        'Include the tracking number, a preferred day and any building hours. Avoid posting gate codes or other private credentials.',
       ],
       [
-        'Arrange another attempt',
-        'Contact our team to confirm the next handover arrangement. A request does not automatically schedule or guarantee a new delivery attempt.',
+        'Wait for a reply',
+        'Keep the original tracking number. Check Service requests for confirmation before planning around the new date.',
       ],
     ],
-    related: ['track', 'delivery-change', 'contact'],
+    related: ['track', 'delivery-change', 'requests'],
+    action: 'requests/redelivery',
+    cta: 'Request redelivery',
+    topic: 'redelivery',
   },
   'delivery-change': {
-    title: 'Change a Delivery',
-    intro: 'Tell Fulfillment when your delivery details or receiving arrangements need attention.',
+    title: 'Change a delivery',
+    intro:
+      'Tell us what needs to change. The team checks the shipment and verifies the request before making any change.',
     sections: [
       [
-        'Before pickup',
-        'The sender can cancel an eligible shipment from My Shipments and create a corrected shipment when booking is available.',
+        'Before collection',
+        'The sender can open My shipments and cancel an unused label. If you create a replacement, use the new barcode and discard the cancelled label.',
       ],
       [
         'After pickup',
-        'Contact Fulfillment with the tracking number and requested change. Our team must confirm whether the change is possible.',
+        'Request help with the tracking number, the detail that is wrong and the best time to reach you. We may need to check with the sender.',
       ],
       [
-        'Protect recipient information',
-        'Only the sender or an authorized person should request changes. Do not put passwords or verification codes in your message.',
+        'Follow the decision',
+        'Look in Service requests for the reply. Keep using the original address and timing until a change is confirmed.',
       ],
     ],
-    related: ['shipments', 'cancel-shipment', 'contact'],
+    related: ['shipments', 'cancel-shipment', 'delivery-notice', 'requests'],
+    action: 'requests/change',
+    cta: 'Request a change',
+    topic: 'change',
   },
   pickup: {
-    title: 'Schedule a Package Pickup',
-    intro: 'Coordinate collection directly with the Fulfillment team.',
+    title: 'Request a pickup',
+    intro: 'Have your shipment number ready. Choose a day and pickup window at the sender address on the label.',
     sections: [
       [
-        'Prepare your package',
-        'Pack securely, measure and weigh the parcel, and keep the pickup address and contact number ready.',
+        'Create a label',
+        'Enter the actual collection address when you create the shipment. A label alone does not schedule a driver.',
       ],
       [
-        'Confirm availability',
-        'Share the pickup city, destination city, package count and preferred handover time with support. Coverage and collection times require confirmation.',
+        'Choose a time',
+        'Use the sender account to select an eligible label and enter a preferred day and window in local pickup time. Add business hours and a safe meeting point.',
       ],
       [
-        'Receive confirmation',
-        'Pickup is arranged by the team. This website does not automatically dispatch a driver or reserve a time slot.',
+        'Check for confirmation',
+        'The team checks the route and shipping charge, then replies in Service requests. Keep the sealed, labeled parcel ready for the confirmed time.',
       ],
-      ['Follow the handover', 'Once the carrier records collection, your tracking history shows Picked Up.'],
+      [
+        'At handoff',
+        'Give the correct package to the driver. Open tracking to see the pickup once it has been recorded.',
+      ],
     ],
-    related: ['contact', 'coverage', 'packing', 'track'],
+    related: ['ship', 'shipments', 'requests', 'labels', 'coverage'],
+    action: 'requests/pickup',
+    cta: 'Choose a pickup time',
+    topic: 'pickup',
+    photo: 'sealing',
   },
   labels: {
-    title: 'Create and Print Shipping Labels',
-    intro: 'Keep the address and barcode clear so your package can be identified.',
+    title: 'Create and print a shipping label',
+    intro: 'Each package needs its own active label and a readable tracking number.',
     sections: [
       [
-        'Create your shipment',
-        'Enter accurate sender and recipient details, package measurements and service selection. A saved shipment receives a unique Fulfillment tracking number.',
+        'Generate the label',
+        'Complete Create a shipment and review the two addresses. Once you confirm, open Shipment details to find your tracking number.',
       ],
       [
-        'Open your label',
-        'Sign in to My Shipments, find the package and select Print Label. The label includes a barcode and the shipment addresses.',
+        'Print or save a PDF',
+        'Open My shipments, select Print label and use the print preview. Make sure the full address and both codes fit on the page. You can save a PDF from the print dialog.',
       ],
       [
-        'Print and attach',
-        'Print at actual size on a 4 × 6 inch label or suitable paper. Keep the barcode sharp, flat and visible. Remove old labels from reused packaging.',
+        'Secure the label',
+        'Remove old labels. Attach the new one to a flat surface clear of seams and edges. Avoid glare across the barcode.',
       ],
       [
-        'Reprint when needed',
-        'Return to the same shipment to print its existing label. Printing again does not create a new tracking number.',
+        'Need another copy?',
+        'Reprint the same active label from your account. Never reuse one number on two different parcels.',
       ],
     ],
-    related: ['ship', 'shipments', 'address-guide', 'packing'],
+    related: ['ship', 'shipments', 'pickup', 'cancel-shipment'],
+    action: 'shipments',
+    cta: 'Find a label',
+    topic: null,
+    photo: 'sealing',
   },
   measurements: {
-    title: 'Package Size and Weight',
-    intro: 'Accurate measurements help calculate the space and weight your parcel uses.',
+    title: 'Package size and weight',
+    intro: 'Weigh the sealed parcel. Measure the outside edges in inches, including any parts that stick out.',
     sections: [
       [
-        'Measure the packed parcel',
-        'Measure the outside length, width and height at their widest points, including bulges. Weigh the entire parcel with its packaging.',
+        'Start with the longest side',
+        'Record length first, then width and height. For a round tube, measure the widest cross section twice. Use the outer box for an irregular object.',
       ],
       [
-        'Choose your units',
-        'The shipping form supports pounds and inches or kilograms and centimetres. Changing units converts the measurements you entered.',
+        'Weigh everything together',
+        'Include the box, padding, tape and contents. There are 16 ounces in one pound. A 2 lb 8 oz package weighs 2.5 lb.',
       ],
       [
-        'Understand billable weight',
-        'The calculator compares actual weight with dimensional weight: length × width × height in centimetres divided by the configured divisor. The current default is 5000. Billable weight rounds up to the next half kilogram.',
+        'Check dimensional weight',
+        'Larger boxes can take up more space than their scale weight suggests. Our calculator explains the volume, weight and rounding used for the estimate.',
       ],
       [
-        'Carrier packaging',
-        'Tube, Pak and Express Box choices use the dimensions shown in the shipping form. Letter and your own packaging require actual measurements. Availability and acceptance must be confirmed with our team.',
+        'If your box changes',
+        'Recalculate after repacking. The carrier confirms the charge using the package actually presented for pickup.',
       ],
     ],
-    related: ['quote', 'packaging', 'ship', 'contact'],
+    related: ['quote', 'packaging', 'packing', 'billing'],
+    action: 'quote',
+    cta: 'Calculate a rate',
   },
   packing: {
-    title: 'Packaging Tips and Supplies',
-    intro: 'Give your parcel a secure start before it enters the delivery process.',
+    title: 'Pack a parcel for shipping',
+    intro: 'Protect the contents, seal the seams and check your final measurements before booking.',
     sections: [
       [
-        'Choose a strong outer package',
-        'Use an undamaged box suitable for the contents. Remove old labels and avoid weak or overfilled packaging.',
+        'Choose a clean, rigid box',
+        'Avoid crushed corners and torn cardboard. Remove any old shipping labels and barcodes. Allow space for padding on every side.',
       ],
       [
-        'Protect the contents',
-        'Wrap items separately, cushion fragile surfaces and fill empty spaces so contents cannot move freely.',
+        'Keep the contents still',
+        'Wrap pieces separately. Fill empty spaces so nothing shifts when the closed box is gently moved. Use extra protection around corners.',
       ],
       [
-        'Seal the parcel',
-        'Use suitable parcel tape on the main seam and edges. Keep closures secure and the label on a flat surface.',
+        'Seal the top and bottom',
+        'Apply packing tape along the center seam and both edge seams to form an H on each side. Leave a broad, even spot for the shipping label.',
       ],
       [
-        'Check special requirements',
-        'Contact Fulfillment before sending fragile, high-value, oversized or special-care items. Acceptance must be confirmed before handover.',
+        'Run the final check',
+        'Weigh and measure the closed package and check the recipient’s address. For special-care contents, contact us before you book.',
       ],
     ],
-    related: ['packaging', 'measurements', 'restricted', 'contact'],
+    related: ['packaging', 'measurements', 'restricted', 'labels'],
+    action: 'packaging',
+    cta: 'Compare packaging',
+    topic: null,
+    photo: 'sealing',
   },
   'address-guide': {
-    title: 'How To Write a Shipping Address',
-    intro: 'Complete addresses and reachable contacts help avoid delivery problems.',
+    title: 'Write a US shipping address',
+    intro:
+      'Use a street address with a full name, city, state and ZIP code. Put the apartment or suite on its own line.',
     sections: [
       [
-        'Sender information',
-        'Enter the full name or company, street address, city, region, postal code and country. Include a contact name, email and phone number where requested.',
+        'Address line 1',
+        'Type a building number and street name. Pick the matching result to fill the city, state and ZIP. Similar street names can appear in several states.',
       ],
       [
-        'Recipient information',
-        'Enter the recipient name and phone number. Add a building, floor, apartment or unit in the second address line when needed.',
+        'Apartment or suite',
+        'Add the unit number on the second line. Keep gate codes and sensitive information out of the address.',
       ],
       [
-        'Check before creating the label',
-        'Review spelling, postal codes and both phone numbers. Confirm the state and ZIP code for both US addresses.',
+        'City, state and ZIP',
+        'Check the two-letter state and five-digit ZIP or ZIP+4. You can type all fields manually if a suggestion is missing.',
+      ],
+      [
+        'Contact information',
+        'Use an active US phone number including the area code. Provide the name of a person who can arrange access at a business.',
       ],
     ],
-    related: ['ship', 'coverage', 'labels'],
+    related: ['address-book', 'ship', 'coverage', 'delivery-change'],
+    action: 'ship',
+    cta: 'Enter shipping details',
   },
   returns: {
-    title: 'How To Return a Package',
-    intro: 'Agree the return arrangements with your sender before preparing a return shipment.',
+    title: 'Start a return',
+    intro: 'Ask the original seller or sender which address to use and who will pay the return charge.',
     sections: [
       [
-        'Contact the original sender',
-        'Confirm that the return is accepted and obtain the correct return address and any reference the sender needs.',
+        'Confirm the return first',
+        'Get the return address, any authorization number and instructions for packaging. Use a return label already provided by the seller if you have one.',
       ],
       [
-        'Repack securely',
-        'Use protective packaging and remove the previous shipping label. Include any return information requested by the sender inside the parcel.',
+        'Prepare a new shipment',
+        'For a new return, enter your location as Ship from and the approved return location as Ship to. Use the authorization number as the reference.',
       ],
       [
-        'Confirm the return shipment',
-        'Contact Fulfillment to confirm coverage, charges and pickup. A return requires its own shipment and tracking number; the original label is not reusable.',
+        'Send and track',
+        'Remove the previous label, add the new one and request collection. Keep the return tracking number until the receiving party confirms receipt.',
       ],
     ],
-    related: ['contact', 'packing', 'ship', 'track'],
+    related: ['ship', 'labels', 'pickup', 'track'],
+    action: 'ship',
+    cta: 'Create a return shipment',
+    topic: 'returns',
+    photo: 'order',
   },
   'cancel-shipment': {
-    title: 'How To Cancel a Shipment',
-    intro: 'Cancel eligible shipments from your account before the carrier records pickup.',
+    title: 'Cancel a shipment',
+    intro: 'Unused labels can be cancelled by the sender while they are still at Label created.',
     sections: [
-      ['Find the shipment', 'Sign in to My Shipments and locate the tracking number you want to cancel.'],
+      ['Choose the right label', 'In My shipments, compare the tracking number and destination with your parcel.'],
       [
-        'Check eligibility',
-        'The cancellation action is available while a shipment is at Label Created. After pickup, contact support to discuss the available options.',
+        'Confirm cancellation',
+        'Select Cancel shipment and confirm. The unused label is void and the history stays in your account. Remove it from the package.',
       ],
       [
-        'Confirm the result',
-        'A successful cancellation changes the shipment status to Cancelled. Do not use its old label. Any payment adjustment must be confirmed separately with the team.',
+        'Already collected?',
+        'Contact the team with your tracking number. A return or an address change may require approval instead.',
       ],
     ],
-    related: ['shipments', 'delivery-change', 'contact'],
+    related: ['requests', 'returns', 'delivery-change'],
+    action: 'shipments',
+    cta: 'Open my shipments',
+    topic: 'change',
   },
   international: {
-    title: 'US Domestic Shipping',
-    intro: 'Confirm route availability before planning a cross-border shipment.',
+    title: 'US domestic shipping',
+    intro:
+      'Fulfillment serves domestic routes within the 50 states and Washington, DC. Both addresses must be in the United States.',
     sections: [
       [
-        'Check the destination first',
-        'International booking is not enabled on this website. Contact Fulfillment with your origin, destination and package details to discuss whether service can be arranged.',
+        'Check both addresses',
+        'Use a US state and ZIP code for pickup and delivery. Confirm the route with our team before arranging a handoff.',
       ],
       [
-        'Prepare accurate information',
-        'Keep the contents description, quantity, weight and declared value available for the team to review.',
-      ],
-      [
-        'Confirm all arrangements',
-        'Get confirmation of acceptance, documentation, charges and handover before sending goods. A selectable country is not a promise of service.',
+        'Shipping abroad',
+        'We do not accept international parcels, customs shipments or destinations outside the listed service area.',
       ],
     ],
-    related: ['coverage', 'contact', 'packing'],
+    related: ['coverage', 'address-guide', 'services'],
+    action: 'coverage',
+    cta: 'Check US coverage',
   },
   restricted: {
-    title: 'Special-Care and Restricted Items',
-    intro: 'Check acceptance with Fulfillment before handing over items that need special handling.',
+    title: 'Special-care and restricted items',
+    intro: 'Check with us before preparing a parcel that could leak, spoil, break or pose a safety risk.',
     sections: [
       [
-        'Describe your contents',
-        'Tell support what you intend to send, including fragile, perishable, liquid, battery-powered, high-value or oversized items.',
+        'Describe the item',
+        'Tell us what you plan to send and how it is packaged. Include the quantity, size and any storage or temperature requirements.',
       ],
       [
-        'Get explicit acceptance',
-        'Do not assume that an item is accepted because a label can be created. Our team must confirm service and packaging requirements.',
+        'Pause before booking',
+        'Ask for a review for batteries, chemicals, liquids, perishables and other items with special handling needs. Do not hand over a dangerous or prohibited item.',
       ],
       [
-        'Do not send unapproved goods',
-        'This website does not provide dangerous-goods booking or specialized transport approval. Ask the team before arranging collection.',
+        'Get a decision',
+        'Wait for written instructions about acceptance, packaging and route availability. Creating a label does not establish eligibility.',
       ],
     ],
-    related: ['contact', 'packing', 'coverage'],
+    related: ['packing', 'coverage', 'contact'],
+    action: 'requests/contents',
+    cta: 'Ask about an item',
+    topic: 'contents',
   },
   claims: {
-    title: 'Lost or Damaged Packages',
-    intro: 'Contact the team to investigate a missing parcel or damage reported after delivery.',
+    title: 'Report a lost or damaged package',
+    intro: 'Start with your tracking number and describe what was missing or damaged and when you noticed it.',
     sections: [
       [
-        'Check shipment history',
-        'Review the latest tracking events and confirm the delivery address with the sender.',
+        'Compare the tracking record',
+        'Check the last scan, delivery location and any shared delivery photo. Ask people at the address if they accepted the package.',
       ],
       [
         'Keep the evidence',
-        'Keep the original packaging, tracking number and relevant photos or purchase records available. Share supporting material only when requested by support.',
+        'Retain the box, label, packing materials and the item. Take clear photos of the damage. Keep your proof of value until the review is complete.',
       ],
       [
-        'Contact Fulfillment',
-        'Email the tracking number, a short description and a contact method. Our team will review the situation. This website does not automatically submit or adjudicate a claim.',
+        'Open a request',
+        'Describe the issue and include the tracking number. We will use your request thread to ask for any additional documents. A report starts a review and does not guarantee payment.',
       ],
     ],
-    related: ['track', 'where-package', 'email', 'contact'],
+    related: ['proof-help', 'where-package', 'requests', 'contact'],
+    action: 'requests/claim',
+    cta: 'Report a problem',
+    topic: 'claim',
   },
   billing: {
-    title: 'Billing and Payment Support',
-    intro: 'Confirm charges and payment arrangements directly with Fulfillment.',
+    title: 'Shipping charges and payment',
+    intro:
+      'The booking shows your charge status in US dollars. Check it again if the weight, size or route changes.',
     sections: [
       [
-        'Check the quote',
-        'The calculator shows package-based estimates. Estimates awaiting carrier approval are identified before booking.',
+        'Before booking',
+        'Use the calculator to compare weight and size. A published postal comparison helps you plan. A pending Fulfillment quote still requires carrier review.',
       ],
       [
-        'Confirm payment instructions',
-        'Online card payment and automatic invoice settlement are not connected. Contact Fulfillment to agree the final charge and payment method.',
+        'After booking',
+        'Open Shipment details to see the latest charge. Confirm the amount and pickup arrangements with the team. Creating a label does not debit a card.',
       ],
       [
-        'Question a charge',
-        'Include the tracking number and describe the charge you want checked. Never send card details, passwords or one-time codes by email.',
+        'Ask about a charge',
+        'Include the shipment number and the amount in question. Never send card numbers, passwords or bank information in a service request.',
       ],
     ],
-    related: ['quote', 'email', 'safety'],
+    related: ['quote', 'shipments', 'safety', 'requests'],
+    action: 'shipments',
+    cta: 'View shipping charges',
+    topic: 'billing',
   },
   'account-help': {
-    title: 'Manage Your Fulfillment Account',
-    intro: 'Access your shipments and keep your account secure.',
+    title: 'Manage your account',
+    intro: 'Your account brings together shipments, labels, saved addresses, watched packages and requests.',
     sections: [
       [
-        'Log in or create an account',
-        'Use your email address to access your own shipments. New accounts may require email confirmation.',
+        'Sign in or register',
+        'Use your email address and confirm it through the link in your inbox. On a shared device, leave Remember me unchecked.',
       ],
       [
-        'Recover access',
-        'Choose Forgot Password on the login page and follow the recovery email. You choose and enter the replacement password yourself.',
+        'Recover your password',
+        'Select Forgot password on the sign-in page and use the most recent link. Check spam and wait for the resend option if no message arrives.',
       ],
       [
-        'Manage shipments',
-        'My Shipments lets you view saved shipments, print labels and cancel eligible packages before pickup. Recent tracking stays on this device. Watch a package to save it across your signed-in devices.',
+        'Update your profile',
+        'Open Your account to edit your display name or change your password. Existing shipment labels keep their original addresses.',
       ],
     ],
-    related: ['account', 'shipments', 'privacy', 'contact'],
+    related: ['sign-in', 'register', 'forgot-password', 'privacy'],
+    action: 'account',
+    cta: 'Open my account',
   },
   coverage: {
-    title: 'Service Areas and Availability',
-    intro: 'Confirm pickup and destination coverage with the Fulfillment team.',
+    title: 'US service area',
+    intro:
+      'Our booking form supports the 50 US states and Washington, DC. Collection and delivery depend on availability for the specific route.',
     sections: [
       [
-        'Check both ends of the route',
-        'Provide your pickup city and destination city when contacting support. Booking eligibility depends on the carrier-approved service area.',
+        'Check pickup and delivery',
+        'Use the state and ZIP code for each address. Street suggestions can help you fill in the form. Confirm that the suggested address is correct.',
       ],
-      ['Domestic shipments', 'Use a US pickup and delivery address in the 50 states or Washington, DC.'],
       [
-        'Book a shipment',
-        'Enter both addresses and your package measurements. Select a service and sign in to create a tracking number. Arrange pickup with the carrier.',
+        'Confirm a route',
+        'Tell us both ZIP codes, the size of the package and your preferred day. Wait for confirmation before promising a delivery date.',
+      ],
+      [
+        'Outside the service area',
+        'We cannot book international shipments or routes outside the 50 states and Washington, DC.',
       ],
     ],
-    related: ['contact', 'quote', 'services'],
+    related: ['address-guide', 'ship', 'services', 'international'],
+    action: 'requests/coverage',
+    cta: 'Ask about a route',
+    topic: 'coverage',
   },
   alerts: {
-    title: 'Service Alerts and Updates',
-    intro: 'Current information about using the Fulfillment website.',
+    title: 'Service alerts',
+    intro: 'Check posted service notices and your own tracking history before planning a pickup or delivery.',
     sections: [
       [
-        'Online booking',
-        'Create a US shipment online. If the charge is pending, confirm the rate and handover details with the team.',
+        'For a specific package',
+        'Look at the latest tracking event for an exception, a change of route or delivery instructions.',
       ],
       [
-        'Tracking updates',
-        'Tracking shows events recorded by authorized carrier staff. It is not a live GPS location feed.',
-      ],
-      [
-        'Email and payment',
-        'Customer email notifications and online payment are not activated. Contact the team to confirm pickup and payment arrangements.',
+        'For planned shipments',
+        'If timing is critical, request a route check using both ZIP codes. The team will confirm the pickup window.',
       ],
     ],
-    related: ['track', 'coverage', 'contact'],
+    related: ['track', 'coverage', 'requests'],
+    action: 'track',
+    cta: 'Check a shipment',
+    topic: 'coverage',
   },
   preferences: {
-    title: 'Communication Preferences',
-    intro: 'Understand which notifications and saved tracking features are available.',
+    title: 'Communication preferences',
+    intro: 'Choose what to keep in your account and how to follow a shipment.',
     sections: [
       [
-        'Shipment notifications',
-        'Automatic email and SMS shipment notifications are not activated. Track your package on this site for recorded updates.',
+        'Watch a package',
+        'Sign in and select Watch package from a tracking result. To stop watching, open Watchlist and remove the package.',
       ],
       [
-        'Recent tracking and watchlist',
-        'Sign in and choose Watch package on a tracking result. Your watchlist follows your account. Older bookmarks stay on this device until you choose Save to account.',
+        'Manage recent tracking',
+        'Recent lookups stay in this browser for your account. Use the controls in Recently tracked to remove a number.',
       ],
       [
-        'Contact preferences',
-        'Email the support team if you need to update the contact arrangements for an existing shipment.',
+        'Read replies',
+        'Open Service requests to see replies from the carrier. Watchlist changes do not sign you up for marketing emails or text messages.',
       ],
     ],
-    related: ['track', 'account', 'contact', 'privacy'],
+    related: ['account', 'track', 'requests', 'privacy'],
+    action: 'watchlist',
+    cta: 'Open watchlist',
   },
 };
+
 const pageNames = {
   home: 'Home',
+  zip: 'ZIP code lookup',
+  watchlist: 'Watchlist',
+  requests: 'Service requests',
+  'request-inbox': 'Support inbox',
+  'address-book': 'Address book',
+  'service-notices': 'Manage notices',
+  ebay: 'eBay connection',
+  'sign-in': 'Sign in',
+  register: 'Create an account',
+  'forgot-password': 'Forgot password',
   track: 'Track a Package',
   ship: 'Create a Shipment',
-  quote: 'Calculate Time and Cost',
+  quote: 'Calculate a rate',
   shipments: 'My Shipments',
   support: 'Help and Support Center',
   'tracking-support': 'Tracking Support',
@@ -6744,45 +9043,7 @@ function faqMarkup(items) {
     '</div>'
   );
 }
-function cardsMarkup(items) {
-  return (
-    '<div class="topic-grid">' +
-    items
-      .map(
-        ([id, description, title]) =>
-          '<article class="topic-card"><h3>' +
-          esc(title || pageNames[id]) +
-          '</h3><p>' +
-          description +
-          '</p>' +
-          linkTo(id, 'Learn More') +
-          '</article>',
-      )
-      .join('') +
-    '</div>'
-  );
-}
-function relatedMarkup(ids = ['track', 'support']) {
-  return (
-    '<aside class="article-side"><h3>Related Information</h3>' + ids.map((id) => linkTo(id)).join('') + '</aside>'
-  );
-}
-function articlePage(id) {
-  const p = contentPages[id];
-  app.innerHTML =
-    (id === 'where-package'
-      ? splitHero(p.title, p.intro, 'track', 'Track Now')
-      : editorialHero(p.title, esc(p.intro), id === 'labels' ? 'shipments' : '')) +
-    '<div class="content-width editorial-article"><article class="article-main">' +
-    p.sections.map(([h, b]) => '<section><h2>' + esc(h) + '</h2><p>' + esc(b) + '</p></section>').join('') +
-    '</article>' +
-    relatedMarkup(p.related) +
-    '</div>' +
-    contactBand();
-}
-function contactBand() {
-  return '<section class="editorial-band"><h2>Still Need Help?</h2><p>Get help with your package, shipping details or account.</p><a class="btn outline" href="#contact">Contact Fulfillment ›</a></section>';
-}
+
 const commonFaq = [
   [
     'Where is my package?',
@@ -6807,409 +9068,6 @@ const commonFaq = [
       linkTo('measurements'),
   ],
 ];
-function supportHub() {
-  const groups = [
-    ['Tracking', ['status', 'proof-help', 'delivery-notice', 'where-package'], 'tracking-support', '⌖'],
-    ['Shipping', ['quote', 'how-to-ship', 'packaging', 'international'], 'guide', '▱'],
-    ['Delivery Changes', ['delivery-change', 'pickup', 'returns'], 'delivery-change', '↶'],
-    ['Claims', ['claims', 'where-package'], 'claims', '▤'],
-    ['My Account', ['billing', 'account-help', 'preferences'], 'account-help', '♙'],
-    ['Contact Us', ['contact', 'email', 'coverage'], 'contact', '☏'],
-  ];
-  app.innerHTML =
-    editorialHero(
-      'Help and Support Center',
-      session
-        ? 'Find a parcel, view delivery photos or <a href="#shipments">open your shipments</a>.'
-        : 'Sign in to your shipper account to manage your shipments. <a href="#sign-in">Log In ›</a>',
-    ) +
-    '<section class="editorial-section content-width support-main"><div class="guided-help"><div class="guided-head"><img class="fulfillment-logo" src="assets/fulfillment.svg" width="1220" height="162" alt="Fulfillment" decoding="async"><span>Help</span></div><div class="guided-body"><h2>How can we help?</h2><p>Choose a topic to find the next step for your package.</p><div class="guided-actions">' +
-    ['track', 'where-package', 'delivery-change', 'pickup'].map((id) => linkTo(id)).join('') +
-    '</div><small>Guided support resources. To speak with our team, use Contact Fulfillment.</small></div></div><div class="topic-grid">' +
-    groups
-      .map(
-        ([name, ids, last, icon]) =>
-          '<section class="topic-card"><span class="topic-icon" aria-hidden="true">' +
-          glyph(
-            {
-              Tracking: 'pin',
-              Shipping: 'box',
-              'Delivery Changes': 'undo',
-              Claims: 'file',
-              'My Account': 'user',
-              'Contact Us': 'help',
-            }[name],
-            27,
-          ) +
-          '</span><h3>' +
-          name +
-          '</h3><div class="topic-links">' +
-          ids.map((id) => linkTo(id)).join('') +
-          '</div>' +
-          linkTo(last, 'Get ' + name + ' Help') +
-          '</section>',
-      )
-      .join('') +
-    '</div></section><section class="editorial-section content-width"><h2 class="section-title">FAQ</h2><div class="support-tabs" role="tablist" aria-label="Support topics">' +
-    ['Shipping and Tracking', 'Lost or Damaged Packages', 'Billing', 'Account and Password', 'Additional Contacts']
-      .map(
-        (t, i) =>
-          '<button role="tab" id="faq-tab-' +
-          i +
-          '" aria-controls="faq-panel" aria-selected="' +
-          (i === 0) +
-          '" tabindex="' +
-          (i === 0 ? '0' : '-1') +
-          '">' +
-          t +
-          '</button>',
-      )
-      .join('') +
-    '</div><div id="faq-panel" role="tabpanel" aria-labelledby="faq-tab-0"></div></section>' +
-    contactBand();
-  const sets = [
-    commonFaq,
-    [
-      [
-        'My package is missing. What should I do?',
-        'Check the tracking history and contact the sender. ' + linkTo('claims'),
-      ],
-      [
-        'Should I keep damaged packaging?',
-        'Keep packaging and relevant photos available for the team to review. ' + linkTo('claims'),
-      ],
-    ],
-    [
-      [
-        'How do I pay?',
-        'Payment arrangements are confirmed directly by the team. Online card payment is not connected. ' +
-          linkTo('billing'),
-      ],
-    ],
-    [
-      ['How do I reset my password?', 'Choose Forgot Password on the login page. ' + linkTo('account')],
-      [
-        'Where are my shipments?',
-        'Log in using the account that created them, then open My Shipments. ' + linkTo('shipments'),
-      ],
-    ],
-    [
-      [
-        'How can I contact Fulfillment?',
-        'Email cityoftrader@gmail.com or use our email preparation page. ' + linkTo('email'),
-      ],
-    ],
-  ];
-  function choose(i) {
-    all('[role=tab]').forEach((b, j) => {
-      b.setAttribute('aria-selected', String(i === j));
-      b.tabIndex = i === j ? 0 : -1;
-    });
-    $('#faq-panel').setAttribute('aria-labelledby', 'faq-tab-' + i);
-    $('#faq-panel').innerHTML = faqMarkup(sets[i]);
-  }
-  all('[role=tab]').forEach((b, i) => {
-    b.onclick = () => choose(i);
-    b.onkeydown = (e) => {
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-        e.preventDefault();
-        const n = e.key === 'Home' ? 0 : e.key === 'End' ? 4 : (i + (e.key === 'ArrowRight' ? 1 : 4)) % 5;
-        choose(n);
-        $('#faq-tab-' + n).focus();
-      }
-    };
-  });
-  choose(0);
-}
-function trackingSupport() {
-  app.innerHTML =
-    editorialHero(
-      'Fulfillment Tracking Support',
-      'Track your shipment, understand status updates and find help with delivery questions.',
-      'track',
-      'Track a Package',
-    ) +
-    '<section class="editorial-section content-width"><h2 class="section-title">Support for Every Tracking Stage</h2>' +
-    cardsMarkup([
-      ['status', 'Learn what each recorded status means.', 'Understand Tracking Status'],
-      ['proof-help', 'See where to find an optional photo and who can view it.'],
-      ['delivery-change', 'Ask about a correction or change to delivery arrangements.'],
-      ['where-package', 'Find the latest recorded event and get help locating a package.'],
-      ['preferences', 'Understand watchlists and available communication options.'],
-      ['claims', 'Get help with a missing or damaged package.'],
-    ]) +
-    '</section><section class="editorial-band"><h2>Tracking Through Recorded Carrier Events</h2><p>Pickup, transit and delivery updates appear when authorized operators record them.</p><a href="#status" class="btn outline">Understand the Journey ›</a></section><section class="editorial-section content-width"><h2 class="section-title">FAQ</h2>' +
-    faqMarkup(commonFaq) +
-    '</section>' +
-    contactBand();
-}
-function shippingGuide() {
-  app.innerHTML =
-    editorialHero(
-      'Shipping Guides and Resources',
-      'Prepare your package with clear guidance from packing and measuring to labels and handover.',
-      'ship',
-      'Ship Now',
-    ) +
-    '<section class="editorial-section content-width"><h2 class="section-title">Know Before You Ship</h2><p class="section-lead">Practical guidance for every step of your shipment.</p>' +
-    cardsMarkup([
-      ['how-to-ship', 'Follow the process from preparing a box to arranging handover.'],
-      ['labels', 'Create and print a clear label for your package.'],
-      ['measurements', 'Check actual and dimensional weight before shipping.'],
-      ['packing', 'Choose suitable packaging and protect the contents.'],
-      ['address-guide', 'Enter complete sender and recipient addresses.'],
-      ['packaging', 'Explore Letter, Tube, Pak and Express Box options.'],
-    ]) +
-    '</section><section class="editorial-band"><h2>Confirm Your Shipping Route</h2><p>Check pickup and destination coverage before handing over a parcel.</p><a href="#coverage" class="btn">Explore Service Availability ›</a></section><section class="editorial-section content-width"><h2 class="section-title">Fulfillment Shipping Best Practices</h2>' +
-    cardsMarkup([
-      ['restricted', 'Check acceptance for items requiring special care.'],
-      ['cancel-shipment', 'Cancel an eligible shipment before pickup.'],
-      ['returns', 'Prepare a return with the original sender.'],
-      ['pickup', 'Arrange collection directly with our team.'],
-      ['international', 'Find which US destinations are served.'],
-      ['billing', 'Understand quotes and payment arrangements.'],
-    ]) +
-    '</section>' +
-    contactBand();
-}
-function howToShip() {
-  const steps = [
-    ['Prepare Your Package', 'Choose a strong box and protect the contents.', 'packing'],
-    [
-      'Measure and Weigh Your Package',
-      'Measure the outside dimensions and weigh the complete packed parcel.',
-      'measurements',
-    ],
-    [
-      'Create a Shipping Label',
-      'Enter sender and recipient details, choose your packaging and review the service.',
-      'labels',
-    ],
-    ['Arrange Handover', 'Contact Fulfillment to confirm coverage, pickup and payment arrangements.', 'pickup'],
-  ];
-  app.innerHTML =
-    splitHero(
-      'How To Pack and Ship a Package',
-      'Follow the steps to prepare your parcel, enter shipping details and arrange handover.',
-      'ship',
-      'Ship Now',
-    ) +
-    '<section class="editorial-section content-width"><div class="support-tabs" role="tablist" aria-label="Shipping guide steps">' +
-    steps
-      .map(
-        (s, i) =>
-          '<button role="tab" id="guide-tab-' +
-          i +
-          '" aria-controls="guide-panel" aria-selected="' +
-          (i === 0) +
-          '">' +
-          (i + 1) +
-          '. ' +
-          s[0] +
-          '</button>',
-      )
-      .join('') +
-    '</div><div id="guide-panel" role="tabpanel"></div></section>' +
-    contactBand();
-  function choose(i) {
-    all('[role=tab]').forEach((b, j) => {
-      b.setAttribute('aria-selected', String(i === j));
-      b.tabIndex = i === j ? 0 : -1;
-    });
-    $('#guide-panel').setAttribute('aria-labelledby', 'guide-tab-' + i);
-    $('#guide-panel').innerHTML =
-      '<div class="about-feature"><div class="about-visual">' +
-      measurementArt() +
-      '</div><div><h2>' +
-      (i + 1) +
-      '. ' +
-      steps[i][0] +
-      '</h2><p>' +
-      steps[i][1] +
-      '</p>' +
-      linkTo(steps[i][2], 'Read the Guide') +
-      '<p><a class="btn" href="#ship">Create a Shipment ›</a></p></div></div>';
-  }
-  all('[role=tab]').forEach((b, i) => {
-    b.onclick = () => choose(i);
-    b.onkeydown = (e) => {
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        e.preventDefault();
-        const n = (i + (e.key === 'ArrowRight' ? 1 : 3)) % 4;
-        choose(n);
-        $('#guide-tab-' + n).focus();
-      }
-    };
-  });
-  choose(0);
-}
-function servicesPage() {
-  app.innerHTML =
-    editorialHero(
-      'Fulfillment Shipping Services',
-      'Explore the shipment tools and service options available to our customers.',
-      'quote',
-      'Calculate Time and Cost',
-    ) +
-    '<section class="editorial-section content-width"><h2 class="section-title">Choose the Right Next Step</h2>' +
-    cardsMarkup([
-      ['ship', 'Prepare a Standard or Express shipment using your package details.', 'Create a Shipment'],
-      ['coverage', 'Confirm that both pickup and destination cities are served.'],
-      ['pickup', 'Coordinate collection with the carrier team.'],
-      ['returns', 'Agree return arrangements with the sender.'],
-      ['business', 'Bring shipment details, labels and tracking together.'],
-      ['international', 'See the domestic shipping area.'],
-    ]) +
-    '</section><section class="editorial-section content-width"><h2 class="section-title">Before You Book</h2>' +
-    faqMarkup([
-      [
-        'Are Standard and Express available now?',
-        'Choose a service when you book. Confirm the route, timing and any pending charge with Fulfillment before pickup.',
-      ],
-      [
-        'Is a delivery date guaranteed?',
-        'Service estimates depend on route availability and operational confirmation. A quote is not a guaranteed delivery appointment.',
-      ],
-    ]) +
-    '</section>' +
-    contactBand();
-}
-function packagingPage() {
-  app.innerHTML =
-    editorialHero(
-      'Fulfillment Packaging',
-      'Select your own package or explore carrier packaging choices in the shipping form.',
-      'ship',
-      'Create a Shipment',
-    ) +
-    '<section class="editorial-section content-width"><h2 class="section-title">Find Your Packaging Option</h2><p class="section-lead">Confirm physical packaging availability with our team. Choosing an option does not order supplies.</p><div class="topic-grid">' +
-    packageTypes
-      .map(
-        (p) =>
-          '<article class="topic-card"><div style="width:100%;height:140px;text-align:center">' +
-          packageArt(p.id).replace('viewBox=', 'style="height:140px;width:160px" viewBox=') +
-          '</div><h3>' +
-          p.name +
-          '</h3><p>' +
-          (p.dims
-            ? p.dims.join(' × ') + ' in. Enter the actual packed weight.'
-            : 'Enter the actual envelope dimensions and weight.') +
-          '</p><a href="#ship/' +
-          p.id +
-          '">Use in Shipping Form ›</a></article>',
-      )
-      .join('') +
-    '</div></section>' +
-    contactBand();
-}
-function aboutPage(business = false) {
-  app.innerHTML =
-    editorialHero(
-      business ? 'Shipping for Your Business' : 'About Fulfillment',
-      business
-        ? 'Manage shipment information, labels and delivery records in one place.'
-        : 'Six months of connecting senders and receivers as an independent carrier.',
-      business ? 'ship' : 'contact',
-      business ? 'Create a Shipment' : 'Connect With Us',
-    ) +
-    '<section class="editorial-section content-width"><div class="about-feature"><div class="about-visual">' +
-    measurementArt() +
-    '</div><div><h2>' +
-    (business ? 'From Your Business to Their Door' : 'Every Package. Every Connection.') +
-    '</h2><p>Fulfillment brings package preparation, shipment records and carrier tracking together. Our team has supported customers as a carrier for the past six months.</p><p>Clear shipment information helps senders, recipients and operators follow the same delivery journey.</p><a class="btn" href="#services">Explore Our Services ›</a></div></div></section><section class="editorial-section content-width"><h2 class="section-title">Shipping With Fulfillment</h2>' +
-    cardsMarkup([
-      ['guide', 'Prepare packages with practical shipping guidance.'],
-      ['track', 'Follow recorded pickup, transit and delivery events.'],
-      ['contact', 'Get help from the team with shipment arrangements.'],
-    ]) +
-    '</section>' +
-    contactBand();
-}
-function contactPage(emailOnly = false) {
-  app.innerHTML =
-    editorialHero(
-      emailOnly ? 'Email Fulfillment' : 'Contact Fulfillment',
-      'Get help with your shipment, account or shipping arrangements.',
-    ) +
-    '<section class="editorial-section content-width">' +
-    (!emailOnly
-      ? '<div class="topic-grid"><article class="topic-card"><h3>Shipment Support</h3><p>Have your tracking number ready so we can identify your package.</p>' +
-        linkTo('track', 'Track Your Package') +
-        '</article><article class="topic-card"><h3>Email Our Team</h3><p>cityoftrader@gmail.com</p>' +
-        linkTo('email', 'Prepare an Email') +
-        '</article><article class="topic-card"><h3>Shipping Arrangements</h3><p>Confirm service areas, collection and payment with the carrier team.</p>' +
-        linkTo('coverage') +
-        '</article></div>'
-      : '') +
-    '<form class="contact-form" id="contact-compose"><h2>How Can We Help?</h2><label>Topic<select name="topic"><option>Tracking and delivery</option><option>Pickup arrangements</option><option>Shipping services</option><option>Missing or damaged package</option><option>Billing question</option><option>Account support</option></select></label><label>Tracking number (optional)<input name="tracking" maxlength="100" autocomplete="off"></label><label>Your message<textarea name="message" required maxlength="3000"></textarea></label><p class="notice">This opens a prepared email in your email app. Review it and press Send there. No message is sent by this form.</p><button class="btn">Open Email Draft ↗</button></form></section>';
-  $('#contact-compose').onsubmit = (e) => {
-    e.preventDefault();
-    const d = new FormData(e.target);
-    location.href =
-      'mailto:cityoftrader@gmail.com?subject=' +
-      encodeURIComponent('Fulfillment: ' + d.get('topic')) +
-      '&body=' +
-      encodeURIComponent(
-        (d.get('tracking') ? 'Tracking number: ' + d.get('tracking') + '\n\n' : '') + d.get('message'),
-      );
-  };
-}
-function privacyPage() {
-  app.innerHTML =
-    editorialHero('Privacy Notice', 'How information is used in the Fulfillment website.') +
-    '<div class="content-width editorial-article"><article class="article-main"><h2>Shipment and Account Information</h2><p>Fulfillment stores account details, sender and recipient information, package measurements and shipment events to operate its shipping service. Signed-in customers can access their own shipments; authorized carrier staff can access operational records.</p><h2>Public Tracking</h2><p>Public tracking shows status, event time, facility or city and public notes. It does not show private sender or recipient addresses or phone numbers. When a delivery photo is shared, anyone with the tracking number can view it. A private photo is available only to the sender and authorized carrier staff. Share tracking numbers carefully.</p><h2>Website Storage and Hosting</h2><p>Supabase provides authentication and database hosting. Browser storage keeps you signed in and stores recent tracking and older bookmarks on this device. Choosing Watch package or Save to account stores that bookmark with your account until you remove it. GitHub Pages hosts this website.</p><h2>Contact and Data Requests</h2><p>Contact cityoftrader@gmail.com for account or data requests. Do not include passwords or verification codes in messages.</p></article>' +
-    relatedMarkup(['account-help', 'preferences', 'contact']) +
-    '</div>';
-}
-function safetyPage() {
-  app.innerHTML =
-    editorialHero('Protect Against Fraud', 'Keep your account and shipment information safe.') +
-    '<section class="editorial-section content-width"><h2 class="section-title">Check Before You Respond</h2>' +
-    cardsMarkup([
-      ['track', 'Use this website to verify a Fulfillment tracking number.', 'Check Your Package'],
-      ['contact', 'Confirm unexpected payment or delivery messages with our team.', 'Verify a Request'],
-      ['account-help', 'Do not share passwords or one-time verification codes.', 'Protect Your Account'],
-    ]) +
-    '</section>' +
-    contactBand();
-}
-
-function contentRoute(page, arg) {
-  if (contentPages[page]) {
-    articlePage(page);
-    return true;
-  }
-  const handlers = {
-    support: supportHub,
-    'tracking-support': trackingSupport,
-    guide: shippingGuide,
-    'how-to-ship': howToShip,
-    services: servicesPage,
-    packaging: packagingPage,
-    about: companyPage,
-    business: () => aboutPage(true),
-    contact: () => contactPage(),
-    email: () => contactPage(true),
-    privacy: privacyPage,
-    safety: safetyPage,
-    search: () => searchPage(arg),
-    sitemap: () => {
-      app.innerHTML =
-        editorialHero('Fulfillment Site Map', 'Find shipping tools, support topics and account pages.') +
-        '<section class="editorial-section content-width site-map">' +
-        Object.keys(pageNames)
-          .filter((k) => k !== 'sitemap' && canSeePage(k) && !['proof', 'shipment', 'scan', 'label'].includes(k))
-          .map((k) => linkTo(k))
-          .join('') +
-        '</section>';
-    },
-  };
-  if (handlers[page]) {
-    handlers[page]();
-    return true;
-  }
-  return false;
-}
 
 // Shared interruptible disclosure motion; native keyboard interaction is retained.
 const disclosureMotion = new WeakMap();
@@ -7367,47 +9225,56 @@ db.auth.onAuthStateChange((event, s) => {
   }
 });
 
-function carrierScene() {
-  return '<svg viewBox="0 0 640 390" role="img" aria-label="Illustration of Fulfillment packages and a delivery van"><defs><linearGradient id="scene-sky" x2="0" y2="1"><stop stop-color="#b9dce4"/><stop offset="1" stop-color="#edf3ed"/></linearGradient></defs><path fill="url(#scene-sky)" d="M0 0h640v390H0z"/><circle cx="530" cy="68" r="38" fill="#fff4bf"/><path d="M0 245 120 170l100 55 170-105 250 115v155H0Z" fill="#a8c9c1"/><path d="M0 285q160-80 320-30t320-15v150H0" fill="#e1e5da"/><path d="M0 335h640" stroke="#bac2bc" stroke-width="3"/><g transform="translate(245 150)"><rect x="0" y="0" width="224" height="135" rx="7" fill="#513326"/><path d="M224 40h57l54 65v30H224Z" fill="#71503a"/><path d="M239 52h34l34 42h-68Z" fill="#c7e7ec"/><path d="M6 109h323v24H6Z" fill="#38261d"/><rect x="18" y="18" width="70" height="76" rx="13" fill="#ffc400"/><text x="37" y="75" font-family="Arial" font-size="60" fill="#351c15" font-weight="bold">F</text><text x="103" y="65" fill="white" font-family="Arial" font-size="19">Fulfillment</text><circle cx="60" cy="139" r="28" fill="#343532"/><circle cx="60" cy="139" r="13" fill="#b5bbb7"/><circle cx="278" cy="139" r="28" fill="#343532"/><circle cx="278" cy="139" r="13" fill="#b5bbb7"/></g><g transform="translate(40 235)"><path d="m0 20 75-24 80 25-76 28Z" fill="#dfb576"/><path d="m0 20 79 29v91L0 107Z" fill="#bd8c4d"/><path d="m79 49 76-28v90l-76 29Z" fill="#a36f37"/><path d="m32 10 80 28 18-6-80-28Z" fill="#f0d7a9"/><rect x="13" y="48" width="40" height="43" rx="4" fill="#351c15"/><text x="23" y="81" font-size="30" font-family="Arial" font-weight="bold" fill="#ffc400">F</text></g><g fill="#39785e"><path d="m600 135-30 70h60z"/><path d="m600 173-38 80h76z"/></g><path d="M600 245v50" stroke="#79563b" stroke-width="10"/></svg>';
-}
-function splitHero(title, intro, action, label) {
-  return (
-    '<header class="editorial-hero hero-split"><nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a><span>/</span><a href="#guide">Shipping and Support</a><span>/</span><span aria-current="page">' +
-    esc(title) +
-    '</span></nav><div class="hero-copy"><h1>' +
-    esc(title) +
-    '</h1><p>' +
-    esc(intro) +
-    '</p><a class="btn" href="#' +
-    action +
-    '">' +
-    esc(label) +
-    ' ›</a></div><div class="hero-art">' +
-    carrierScene() +
-    '</div></header>'
-  );
-}
-function companyPage() {
-  app.innerHTML =
-    '<section class="content-width"><h1 class="company-heading">Connecting people through every delivery.</h1><div class="company-story">' +
-    carrierScene() +
-    '<article class="story-copy"><p class="eyebrow">Our Company</p><h2>Six months of serving senders and receivers.</h2><p>Fulfillment is an independent carrier bringing shipment preparation, labels and recorded delivery updates into one place.</p><a class="btn" href="#services">Explore Our Services ›</a></article></div></section><section class="company-facts"><h2 class="section-title">Built Around Your Shipment</h2><div class="carrier-facts"><div><strong>6 Months</strong><p>Supporting customers as a carrier</p></div><div><strong>One Place</strong><p>Shipment details, labels and tracking</p></div><div><strong>Every Step</strong><p>Recorded carrier updates</p></div></div></section><section class="editorial-section content-width"><h2 class="section-title">Get to Know Fulfillment</h2>' +
-    cardsMarkup([
-      ['business', 'Shipping tools for your business and your customers.'],
-      ['guide', 'Practical preparation guidance for your next parcel.'],
-      ['contact', 'Contact the team about shipping and delivery arrangements.'],
-    ]) +
-    '</section>';
-}
-
 const navigationGroups = [
-  ['Quick Tools', [['Quick Tools', ['track', 'quote', 'ship', 'pickup']]]],
-  ['Send', [['Send', ['ship', 'quote', 'packaging', 'guide']]]],
-  ['Receive', [['Receive', ['track', 'shipments', 'delivery-change', 'returns']]]],
-  ['Shop', [['Shop', ['packaging']]]],
-  ['Business', [['Business', ['business', 'services', 'contact']]]],
-  ['Help', [['Help', ['support', 'tracking-support', 'claims', 'account-help']]]],
+  ['Quick Tools', [['Quick Tools', ['track', 'ship', 'quote', 'pickup', 'zip', 'shipments', 'requests']]]],
+  ['Send', [['Send', ['ship', 'quote', 'pickup', 'how-to-ship', 'address-book', 'returns', 'restricted']]]],
+  [
+    'Receive',
+    [
+      [
+        'Receive',
+        ['track', 'watchlist', 'proof-help', 'where-package', 'delivery-change', 'delivery-notice', 'claims'],
+      ],
+    ],
+  ],
+  ['Shop', [['Shop', ['packaging', 'packing', 'measurements', 'labels']]]],
+  ['Business', [['Business', ['business', 'services', 'coverage', 'billing', 'about', 'contact']]]],
+  ['Help', [['Help', ['support', 'tracking-support', 'account-help', 'alerts', 'requests', 'contact']]]],
 ];
+const menuLabels = {
+  'tracking-support': 'Tracking help',
+  restricted: 'Restricted items',
+  'delivery-notice': 'Missed a delivery?',
+  'delivery-change': 'Change a delivery',
+  'account-help': 'Account help',
+  'where-package': 'Find a package',
+  packing: 'Packing tips',
+  measurements: 'Size and weight',
+  'proof-help': 'Delivery photos',
+  coverage: 'Service area',
+  labels: 'Print a label',
+  claims: 'Lost or damaged packages',
+  international: 'Domestic shipping only',
+  requests: 'Service requests',
+  'address-book': 'Address book',
+  shipments: 'My shipments',
+  alerts: 'Service alerts',
+  business: 'Business shipping',
+  account: 'My account',
+  billing: 'Billing and charges',
+  packaging: 'Packaging options',
+  quote: 'Calculate a rate',
+  ship: 'Create a shipment',
+  pickup: 'Request a pickup',
+  'how-to-ship': 'How to ship',
+  services: 'Shipping services',
+  track: 'Track a package',
+  returns: 'Start a return',
+  contact: 'Contact us',
+  support: 'Help center',
+  about: 'About Fulfillment',
+  watchlist: 'Watchlist',
+};
 let openPanel = null;
 function closeSitePanel(restore = false, immediate = false) {
   if (!openPanel) return;
@@ -7450,9 +9317,7 @@ function openSitePanel(kind) {
               '</button><div class="drawer-links" id="drawer-group-' +
               i +
               '" hidden>' +
-              groups
-                .map(([heading, ids]) => '<h3>' + heading + '</h3>' + ids.map((id) => linkTo(id)).join(''))
-                .join('') +
+              groups.map(([heading, ids]) => ids.map((id) => linkTo(id, menuLabels[id])).join('')).join('') +
               '</div></section>',
           )
           .join('') +
@@ -7545,55 +9410,97 @@ initSiteNavigation();
 
 document
   .querySelectorAll('[data-page-label]')
-  .forEach((a) => (a.textContent = pageNames[a.dataset.pageLabel] || a.dataset.pageLabel));
+  .forEach(
+    (a) =>
+      (a.textContent = menuLabels[a.dataset.pageLabel] || pageNames[a.dataset.pageLabel] || a.dataset.pageLabel),
+  );
 const primaryGroups = [...document.querySelectorAll('.primary-group')];
+// One group owns a delayed hover at a time. A mouseleave timer must never close another group.
+const primaryState = new Map();
+function closeGroup(g) {
+  const state = primaryState.get(g);
+  if (!state) return;
+  clearTimeout(state.timer);
+  state.hover = false;
+  state.b.setAttribute('aria-expanded', 'false');
+  smoothDisclosure(state.p, false);
+}
 function closePrimary(except) {
   primaryGroups.forEach((g) => {
-    if (g === except) return;
-    g.querySelector('button').setAttribute('aria-expanded', 'false');
-    smoothDisclosure(g.querySelector('.primary-panel'), false);
+    if (g !== except) closeGroup(g);
   });
 }
-primaryGroups.forEach((g) => {
+primaryGroups.forEach((g, order) => {
   const b = g.querySelector('button'),
     p = g.querySelector('.primary-panel');
-  let timer;
-  const open = () => {
-    clearTimeout(timer);
+  const item = { b, p, hover: false, timer: 0 };
+  primaryState.set(g, item);
+  const expanded = () => b.getAttribute('aria-expanded') === 'true';
+  const open = (hover = false) => {
+    clearTimeout(item.timer);
     closePrimary(g);
     closeAccountMenu();
     closeSitePanel();
+    item.hover = hover;
     b.setAttribute('aria-expanded', 'true');
     smoothDisclosure(p, true);
   };
   b.onclick = () => {
-    clearTimeout(timer);
-    b.getAttribute('aria-expanded') === 'true' ? closePrimary() : open();
+    clearTimeout(item.timer);
+    if (!expanded() || item.hover) open(false);
+    else closeGroup(g);
   };
   g.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse' && matchMedia('(min-width:1100px)').matches) timer = setTimeout(open, 160);
+    if (e.pointerType !== 'mouse' || !matchMedia('(min-width:1100px)').matches) return;
+    clearTimeout(item.timer);
+    if (!expanded()) item.timer = setTimeout(() => open(true), 160);
   });
   g.addEventListener('pointerleave', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (!g.contains(document.activeElement)) closePrimary();
-    }, 140);
+    clearTimeout(item.timer);
+    item.timer = setTimeout(() => {
+      if (item.hover || !g.contains(document.activeElement)) closeGroup(g);
+    }, 150);
   });
   g.addEventListener('focusout', (e) => {
-    if (!g.contains(e.relatedTarget)) closePrimary();
+    if (!g.contains(e.relatedTarget)) closeGroup(g);
   });
   g.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      closePrimary();
-      b.focus();
-    }
-    if (e.key === 'ArrowDown' && e.target === b) {
       e.preventDefault();
-      open();
-      p.querySelector('a').focus();
+      closeGroup(g);
+      b.focus();
+      return;
+    }
+    if (e.target === b && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      e.preventDefault();
+      const dir = e.key === 'ArrowLeft' ? -1 : 1;
+      const next = primaryGroups[(order + dir + primaryGroups.length) % primaryGroups.length];
+      closeGroup(g);
+      next.querySelector('button').focus();
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      e.preventDefault();
+      const links = [...p.querySelectorAll('a')];
+      if (!links.length) return;
+      const at = links.indexOf(e.target),
+        last = links.length - 1;
+      open(false);
+      const index =
+        e.key === 'Home'
+          ? 0
+          : e.key === 'End'
+            ? last
+            : e.key === 'ArrowDown'
+              ? (at + 1) % links.length
+              : at <= 0
+                ? last
+                : at - 1;
+      links[index].focus();
     }
   });
 });
+
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.primary-group')) closePrimary();
 });

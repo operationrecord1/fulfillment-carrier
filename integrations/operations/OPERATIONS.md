@@ -36,9 +36,23 @@ The eBay edge handler in `integrations/ebay/edge-index.ts` excludes trial bookin
 From a checkout with Node.js 22 or later run
 
 ```sh
-node --test integrations/operations/operations.test.mjs "integrations/ebay/*.test.mjs"
+node --test "integrations/operations/*.test.mjs" "integrations/ebay/*.test.mjs"
 ```
 
 The tests read the shipped files. They do not send a shipment or change an account. Run the SQL files ending `_test.sql` only in an isolated session with a verified private trial account configured in `qa.customer`. Use a trial with at least one shipment for the watchlist check. Keep the explicit rollback. Review operator and unauthenticated permissions after any change to functions or policies.
 
 For browser checks use separate administrator and trial customer sessions, never a real order. Open the same private shipment in both, update a scan, change a photo, withdraw a delivery and check the timeline on both screens. Confirm a third signed-out session cannot retrieve the trial by number. Check active and void labels separately. For each release compare the served root, linked assets and cache-revalidated root to the build before announcing a deployment.
+
+## Domestic service desk and rates
+
+The additional incremental migrations on this project, in order, are `fulfillment_us_lookup`, `fulfillment_address_book`, `fulfillment_desk`, `fulfillment_service_notices`, `fulfillment_pound_rates` and `fulfillment_account_summary`. They are already applied. The paired SQL checks are transactional. Set a private trial user's UUID in `qa.customer` locally in the QA transaction and roll it back. Keep real shipment data out of tests.
+
+- Customers go to **Your account → My shipments → Shipment details → Request a pickup**. Pickup requests require an uncollected label. Select a local time zone, day and window and wait for confirmation in **Service requests**.
+- Administrators use **Manage tracking → Support inbox**. Confirm only an eligible time with an available driver. Customer and trial requests are separate. Confirmation schedules the collection. A driver taking possession is a separate physical event.
+- **Manage tracking → Service notices** publishes an expiring public notice. Use area or route names only. Retiring removes it from the public list. The alerts page checks for changes every 30 seconds while visible.
+- **Booking settings** starts with individual quote review. For instant prices, an administrator must explicitly approve the first pound and each additional pound in USD for each service, and the largest supported weight for instant quotes. These apply to domestic bookings uniformly. Above that weight request individual review. Do not put a competitor's rates in this form unless those are the operator's approved prices.
+- The Fulfillment weight is the larger of actual whole pounds and dimensional pounds. Round each outside edge up to an inch, divide cubic inches by 139 and round up. The reservation RPC rechecks the tariff revision and amount before creating a label. Retries with the same booking identifier return the original authorized shipment. Online payment collection is unchanged.
+- Compare published retail prices separately for ordinary rectangular parcels. The October 4, 2026 [USPS Notice 123](https://pe.usps.com/text/dmm300/Notice123.htm) comparison covers zones 1 through 8. The browser stops showing it at the published January change. A new tariff needs review of the [Ground Advantage](https://pe.usps.com/text/dmm300/133.htm) and [Priority Mail Express](https://pe.usps.com/text/dmm300/113.htm) rules, effective date, fees and automated fixtures. The extractor `retail-build.mjs` uses an official local HTML file and a target assets directory as arguments.
+- Address suggestions use the deployed `us-address` function. The approved provider credential stays in Supabase Vault under `fulfillment_address_provider`. The service role is the only API role allowed to request this value. Frontend and signup are never given the provider credential. Only the entered street search text is sent for a lookup. The customer can use manual entry. Throttling and network failure must leave manual input available.
+- US ZIP data is derived from the [GeoNames postal download](https://download.geonames.org/export/zip/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `postal-build.mjs` takes the unzipped `US.txt` and the output assets directory. It omits ambiguous ZIPs and places outside the service area. Local postal names are suggestions. They do not guarantee delivery or certify a street address.
+- Photography attribution and source links are in `assets/photography.txt`. The pictures illustrate the service and cannot serve as proof of an individual delivery.
