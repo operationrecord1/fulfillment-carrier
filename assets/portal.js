@@ -5437,7 +5437,7 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
     empty.className = 'field-hint';
     empty.textContent = controls
       ? 'No delivery photo attached. A photo is optional.'
-      : 'No delivery photo is available. The delivery details are shown above.';
+      : 'No photo is available for this delivery.';
     fragment.append(empty);
   }
   if (!target.isConnected || target.dataset.read !== ticket) return;
@@ -5535,6 +5535,27 @@ function photoDialog(s, action, photo, afterSave) {
     }
   };
 }
+function proofSummary(s) {
+  const event = s.events?.at(-1);
+  const confirmed = s.status === 'delivered' && event?.status === 'delivered' && !!event.occurred_at;
+  return `<section class="detail-body proof-report">
+    <div class="proof-facts">
+      <div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}${testBadge(s)}</div>
+      ${
+        confirmed
+          ? `<h2 class="proof-confirmed">${glyph('check', 24)} Delivered</h2>
+      <dl class="proof-timeline">
+       <div><dt>${glyph('clock', 17)} Delivery time</dt><dd><time datetime="${esc(event.occurred_at)}">${esc(date(event.occurred_at))}</time></dd></div>
+       <div><dt>${glyph('pin', 17)} Location</dt><dd>${esc(event.location || 'Not recorded')}</dd></div>
+       <div><dt>${glyph('box', 17)} Delivery method</dt><dd>${esc(event.delivery_method || 'Not recorded')}</dd></div>
+      </dl>`
+          : `<h2>${s.status === 'delivered' ? 'Awaiting delivery details' : esc(status(s.status))}</h2><p>There is no current delivery confirmation for this package.</p>`
+      }
+      <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full tracking history', 'btn outline')}<button id="refresh-proof" class="plain" type="button">Refresh</button></div><span id="proof-status" role="status"></span>
+    </div>
+    ${confirmed ? `<div class="proof-images"><h3>Delivery photos</h3><div id="proof-view" class="proof-gallery" aria-label="Delivery photos"><p class="field-hint">Checking for photos…</p></div><p class="field-hint">${s.is_test ? 'Only the trial customer and administrator can see these photos.' : 'Only photos shared by the carrier appear on public tracking.'} <a href="#proof-help">About delivery photos</a></p></div>` : ''}
+   </section>`;
+}
 async function deliveryProof(code, version) {
   shell('Delivery proof', '<p>Loading delivery details…</p>');
   let active = false,
@@ -5558,25 +5579,18 @@ async function deliveryProof(code, version) {
         );
         return;
       }
-      const e = s.events.at(-1),
-        delivered = s.status === 'delivered';
+      const delivered = s.status === 'delivered';
       if (last !== s.updated_at) {
         if (!last) {
           onResume = refresh;
           startTrackingStream(s, refresh, version, 15000);
         }
         last = s.updated_at;
-        shell(
-          'Delivery proof',
-          `<section class="detail-body proof-report"><div class="proof-facts">${testBadge(s)}<div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
-     <h2>${esc(status(s.status))}</h2>
-     ${delivered ? `<p>${esc(date(e.occurred_at))} · ${esc(e.location)}</p><p>${esc(e.delivery_method)}</p>` : '<p>There is no current delivery confirmation for this package.</p>'}
-     <p class="field-hint">All times are US Eastern. Only photos explicitly shared by the carrier are public.</p>
-     <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full tracking history', 'btn outline')}<button id="refresh-proof" class="plain">Refresh</button></div><span id="proof-status" role="status"></span></div>${delivered ? '<div id="proof-view" class="proof-gallery"></div>' : ''}</section>`,
-        );
+        shell('Delivery proof', proofSummary(s));
         $('#refresh-proof').onclick = refresh;
       }
-      if (delivered) await publicProofGallery(s.tracking_number, $('#proof-view'));
+      if (delivered && $('#proof-view')) await publicProofGallery(s.tracking_number, $('#proof-view'));
+      if (version !== routeVersion) return;
       if ($('#proof-status')) $('#proof-status').textContent = '';
     } catch (e) {
       if (version === routeVersion) {
@@ -6430,7 +6444,7 @@ function adjustDialog(s, index, undo, afterSave) {
    <ol class="undo-list">${rest.map((e) => `<li>${esc(status(e.status))} · ${esc(date(e.occurred_at))}</li>`).join('')}</ol>
    ${s.status === 'delivered' ? '<p class="notice">All attached delivery photos will also leave tracking and the owner’s view. You can add proof again after a new, confirmed delivery.</p>' : ''}`
     : `<label>Location<input name="location" value="${esc(chosen.location)}" required minlength="2" maxlength="120"></label>
-  <label>Public update<textarea name="note" minlength="3" maxlength="500" rows="3" required>${esc(chosen.note || '')}</textarea></label>
+  <label>Public update<textarea name="note" minlength="3" maxlength="500" rows="3" required>${esc(statusDraftText(chosen.note, s.is_test))}</textarea></label>
   ${chosen.status === 'delivered' ? methodSelect(chosen.delivery_method) : ''}
   ${
     index
@@ -6454,12 +6468,14 @@ function adjustDialog(s, index, undo, afterSave) {
     busy(form, true);
     try {
       const fields = new FormData(form);
+      const content = undo ? null : statusDraftText(fields.get('note'), s.is_test);
+      if (!undo && content.length < 3) throw Error('Enter an update of at least 3 characters.');
       const dt = fields.get('at'),
         when = dt && dt !== original ? easternInstant(dt) : chosen.occurred_at;
       if (
         !undo &&
         fields.get('location').trim() === chosen.location &&
-        fields.get('note').trim() === chosen.note &&
+        content === statusDraftText(chosen.note, s.is_test) &&
         when === chosen.occurred_at &&
         (fields.get('delivery_method') || null) === (chosen.delivery_method || null)
       )
@@ -6472,7 +6488,7 @@ function adjustDialog(s, index, undo, afterSave) {
         p_reason: fields.get('reason').trim(),
         p_request_id: rid,
         p_location: fields.get('location'),
-        p_note: fields.get('note'),
+        p_note: content,
         p_occurred_at: undo ? null : when,
         p_delivery_method: fields.get('delivery_method'),
       });
@@ -6519,6 +6535,12 @@ async function showRevisions(id, target) {
   }
 }
 
+// save_scan adds its own trial marker. Keep live event notes intact.
+function statusDraftText(input, trial = false) {
+  const value = String(input ?? '').trim();
+  return trial ? value.replace(/^(?:\[TEST\]\s*)+/i, '').trim() : value;
+}
+
 function scanEditor(s) {
   const opts = [...(eventTransitions[s.status] || [])];
   if (s.status === 'in_transit') opts.unshift(...opts.splice(opts.indexOf('out_for_delivery'), 1));
@@ -6552,14 +6574,17 @@ function bindScanForm(s, afterSave, setSaving) {
   const draft = f.querySelector('#scan-draft');
   const updatePreview = () => {
     if (!draft) return;
-    const content = fields.note.value.trim();
+    const content = statusDraftText(fields.note.value, s.is_test);
+    fields.note.setCustomValidity(content.length < 3 ? 'Enter an update of at least 3 characters.' : '');
     draft.hidden = !content;
     if (draft.hidden) return;
     draft.querySelector('h3').textContent = status(fields.status.value);
-    draft.querySelector('div').textContent = fields.location.value.trim();
-    draft.querySelector('p').textContent = content;
+    const method = fields.status.value === 'delivered' ? fields.delivery_method.value : '';
+    draft.querySelector('div').textContent = [fields.location.value.trim(), method].filter(Boolean).join(' · ');
+    draft.querySelector('p').textContent = (s.is_test ? '[TEST] ' : '') + content;
   };
   f.addEventListener('input', updatePreview);
+  fields.delivery_method.addEventListener('change', updatePreview);
   const place = (v) => {
     fields.location.value = cityLabel(v);
     fields.location.dispatchEvent(new Event('input', { bubbles: true }));
@@ -6595,7 +6620,7 @@ function bindScanForm(s, afterSave, setSaving) {
       p_expected_status: s.status,
       p_previous_id: s.history.at(-1).id,
       p_status: chosen,
-      p_note: fields.note.value.trim(),
+      p_note: statusDraftText(fields.note.value, s.is_test),
       p_location: fields.location.value.trim(),
       p_delivery_method: delivery ? fields.delivery_method.value : null,
       p_publish: delivery && !!fields.publish?.checked,
@@ -6726,10 +6751,7 @@ async function scan(id, version, demo = false) {
         watchLabelPickup(s, true, () => reload(), version);
       }
       if (note)
-        $('.workflow-success')?.scrollIntoView({
-          block: 'nearest',
-          behavior: releaseMotion ? 'smooth' : 'instant',
-        });
+        $('.workspace-title')?.scrollIntoView({ block: 'start', behavior: releaseMotion ? 'smooth' : 'instant' });
     } catch (e) {
       if (version !== routeVersion) return;
       if (current) {

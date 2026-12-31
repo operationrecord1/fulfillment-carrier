@@ -19,7 +19,7 @@ const definitions=[
  part('const esc =','const $ ='),part('const symbolPaths = {','\n};')+'\n};',
  part('const packageTypes = [','\n];')+'\n];',part('const deliveryLegs = [','\n];')+'\n];',
  "const parcelAxes=['length','width','height']; const US_TIME_ZONE='America/New_York';",
- ...['parcelSketch','mapPin','parcelVan','deliverySketch','glyph','guideArtwork','workflowSteps','trackingForm','trackingIntro','trackingShortcuts','diagramValues','parcelGeometry','measurementArt','guideTicks','shippingSteps','packageArt','safeAccountReturn','eventHistory','actionLink','bindRowHistory','parseTracking','trackingID','normalizeTracking','toolIcon'].map(fn)
+ ...['parcelSketch','mapPin','parcelVan','deliverySketch','glyph','guideArtwork','workflowSteps','trackingForm','trackingIntro','trackingShortcuts','diagramValues','parcelGeometry','measurementArt','guideTicks','shippingSteps','packageArt','safeAccountReturn','eventHistory','actionLink','bindRowHistory','parseTracking','trackingID','normalizeTracking','toolIcon','copyButton','testBadge','proofSummary','statusDraftText'].map(fn)
 ].join('\n');
 const run=(expr,vars={})=>runInNewContext(definitions+'\n'+expr,vars,{timeout:800});
 test('The shipment guide follows the real five states and never writes shipment data',()=>{
@@ -124,4 +124,33 @@ test('The status guide keeps one labelled, interactive tab panel at a time and a
  assert.match(view,/panels\[j\]\.hidden = n !== j/);
  assert.match(css,/\.journey-notes\s*>\s*\.journey-copy\[hidden\]/);
  assert.match(fn('renderFooter'),/timeZone: 'America\/New_York'/);
+});
+
+test('Trial status draft removes duplicate service markers only for private notes',()=>{
+ for(const input of ['[TEST] [TEST] Arrived',' [test] Arrived ','Arrived','[Test]   [test]Arrived']){
+  assert.equal(run('statusDraftText(input,true)',{input}),'Arrived');
+  assert.equal(run('statusDraftText(input,false)',{input}),input.trim());
+ }
+ assert.equal(run('statusDraftText("[TEST]",true)'),'');
+ assert.match(fn('bindScanForm'),/p_note:\s*statusDraftText\(fields.note.value, s.is_test\)/);
+ assert.match(fn('bindScanForm'),/\.setCustomValidity\(/);
+ assert.match(fn('adjustDialog'),/dt !== original \? easternInstant\(dt\) : chosen.occurred_at/);
+});
+test('The proof page requires a matching delivered event before rendering any handoff or photo',()=>{
+ const time='2026-12-31T18:38:00.000Z';
+ const s={tracking_number:'F'+'01234'.repeat(4),status:'delivered',events:[]};
+ for(const event of [null,{status:'in_transit',occurred_at:time},{status:'delivered'}]){
+  const view=run('proofSummary(s)',{s:{...s,events:event?[event]:[]}});
+  assert.ok(view.includes('no current delivery confirmation'));
+  assert.doesNotMatch(view,/proof-confirmed|proof-view|proof-timeline/);
+ }
+ const ok={status:'delivered',occurred_at:time,location:'<img src=x>',delivery_method:'Front <door>'};
+ const view=run('proofSummary(s)',{s:{...s,is_test:true,events:[ok]}});
+ assert.match(view,/proof-confirmed/);
+ assert.match(view,/proof-view/);
+ assert.match(view,/1:38 PM EST/);
+ assert.match(view,/Only the trial customer/);
+ assert.match(view,/&lt;door&gt;/);
+ assert.doesNotMatch(view,/<img src=x>|<door>/);
+ assert.doesNotMatch(run('proofSummary(s)',{s:{...s,status:'returned',events:[ok]}}),/proof-confirmed|proof-view/);
 });
