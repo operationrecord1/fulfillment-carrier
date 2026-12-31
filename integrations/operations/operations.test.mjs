@@ -25,7 +25,7 @@ const src=[
  part('const photoTypes =','function validateProof'),
  "let session=null,role=null,shippingUnit='imperial',packageType='letter',packagingMode='standard';",
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
- ...['inkRuns','grayInk','printRows','tokenShape','matchPrintedRow','parcelSummary','previewMarkup','blankShelf','printedNumbers','drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
+ ...['inkRuns','grayInk','printRows','tokenShape','matchPrintedRow','parcelSummary','previewMarkup','blankShelf','printedNumbers','drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','appendScans','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
  'displayName','accountPanel','watchedItems','trackGroups','eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
@@ -249,4 +249,13 @@ test('Static OCR code and model parts are checked against the build digests',()=
    const buf=Buffer.concat(Array.from({length:meta.parts},(_,i)=>Buffer.from(load('assets/ocr-'+id+'-'+meta.tag.slice(0,8)+'-'+i+'.txt'),'base64')));
    assert.equal(createHash('sha256').update(buf).digest('hex'),meta.tag);
  }
+});
+
+test('A reviewed image can add one or multiple numbers without exceeding 25 or changing any order',()=>{
+ const list=Array.from({length:25},(_,i)=>'F'+i.toString(16).toUpperCase().padStart(20,'0'));
+ assert.equal(run('appendScans("",list).value',{list}),list.join('\n'));
+ assert.equal(run('appendScans(list[0],[list[0],list[1]]).value',{list}),list.slice(0,2).join('\n'));
+ assert.ok(run('appendScans(num,list).error',{num,list}));
+ assert.ok(run("appendScans('',[num,'bad']).error",{num}));
+ assert.ok(!fn('offerNumbers').includes('rpc('));
 });

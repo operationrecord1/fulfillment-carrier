@@ -5594,15 +5594,83 @@ body.shipping-mode .shipment-page {
   border-bottom: 1px solid var(--line);
   padding-bottom: 16px;
 }
-[data-read-text] input,
-[data-read-text] select {
-  font: 620 clamp(12px, 3.7vw, 17px) var(--font);
-  width: 100%;
-  margin: 9px 0 11px;
-  padding: 11px 9px;
+body .modal [data-read-text] .read-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font: 600 14px/1.45 var(--font);
+  margin: 14px 0 10px;
 }
-[data-read-text] .btn {
+body .modal [data-read-text] .read-heading .plain {
+  min-height: 28px;
+  line-height: 1.3;
+  color: var(--blue);
+  padding: 2px 0;
+  margin: 0;
+  font-size: 14px;
+}
+.print-matches {
+  display: grid;
+  gap: 9px;
+  max-height: min(38dvh, 280px);
+  overflow: auto;
+  min-width: 0;
+}
+.print-match {
+  border: 1px solid #adbdce;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 5px 12px;
+  gap: 10px;
+  background: white;
+}
+.print-match:has(:checked) {
+  border-color: #85a2c1;
+  background: #f1f6fc;
+}
+.print-match:focus-within {
+  box-shadow: inset 0 0 0 2px var(--blue);
+}
+body .modal .print-match input[type="text"] {
+  flex: 1 1 auto;
+  background: none;
+  padding: 6px 2px;
+  border: none;
+  outline: none;
+  color: var(--navy);
+  height: 38px;
+  min-width: 0;
   width: 100%;
+  font:
+    650 clamp(13px, 3.8vw, 17px) / 1.4 ui-monospace,
+    Consolas,
+    monospace;
+  margin: 0;
+}
+body .modal .print-match input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--navy);
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+body .modal [data-read-text] button.btn {
+  margin: 15px 0 2px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.read-error:not(:empty) {
+  color: #a20c26;
+  line-height: 1.5;
+  margin-top: 9px;
+  font-size: 14px;
 }
 @media (max-width: 375px) {
   .scan-actions > * {
@@ -5612,5 +5680,22 @@ body.shipping-mode .shipment-page {
   .scan-actions .choose-label {
     padding: 10px 6px;
     font-size: 14px;
+  }
+  .print-match {
+    gap: 6px;
+    padding: 4px 7px;
+  }
+}
+@media (max-width: 315px) {
+  body .modal .print-match input[type="text"] {
+    font-size: clamp(10px, 4.1vw, 12px);
+  }
+  .print-match {
+    padding: 3px 4px;
+    gap: 4px;
+  }
+  body .modal .print-match input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
   }
 }

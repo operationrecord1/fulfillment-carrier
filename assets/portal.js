@@ -891,39 +891,74 @@ function offerNumbers(dialog, values, info, accept) {
   const panel = dialog.querySelector('[data-read-text]');
   const list = Array.from(new Set(values)).filter(trackingID).slice(0, 25);
   if (!list.length || !dialog.isConnected) return false;
-  info.dataset.scanSource = 'review';
   info.textContent =
     list.length > 1
-      ? 'Found ' + list.length + ' numbers. Choose one and check it against the image.'
+      ? 'Found ' + list.length + ' numbers. Check each selected number against your image.'
       : 'Check the number against your original image before using it.';
-  panel.innerHTML = `<label for="scan-read">Printed tracking number</label>
- ${list.length > 1 ? `<select aria-label="Numbers found in image">${list.map((n) => '<option>' + esc(n) + '</option>').join('')}</select>` : ''}
- <input type="text" value="${esc(list[0])}" id="scan-read" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="45">
- <button class="btn" type="button">Use this number ${glyph('arrow', 16)}</button>`;
+  const many = list.length > 1;
+  panel.innerHTML =
+    '<div class="read-heading"><strong>' +
+    (many ? 'Select tracking numbers' : 'Printed tracking number') +
+    '</strong>' +
+    (many ? '<button type="button" class="plain" data-all>Select all</button>' : '') +
+    '</div>' +
+    '<div class="print-matches">' +
+    list
+      .map(
+        (n, i) => `<div class="print-match">
+ ${many ? '<input type="checkbox" title="Include this number" aria-label="Select number ' + (i + 1) + '" ' + (i === 0 ? 'checked' : '') + '>' : ''}
+ <input type="text" value="${esc(n)}" id="${i ? 'scan-read-' + i : 'scan-read'}" aria-label="${many ? 'Tracking number ' + (i + 1) : 'Printed tracking number'}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="45">
+ </div>`,
+      )
+      .join('') +
+    '</div><div class="read-error" role="alert"></div><button class="btn" data-use type="button"></button>';
   panel.hidden = false;
-  const field = panel.querySelector('input'),
-    choices = panel.querySelector('select');
-  if (choices)
-    choices.onchange = () => {
-      field.value = choices.value;
+  const rows = Array.from(panel.querySelectorAll('.print-match')),
+    apply = panel.querySelector('[data-use]'),
+    allBtn = panel.querySelector('[data-all]'),
+    err = panel.querySelector('.read-error');
+  const selected = () => rows.filter((row) => !many || row.querySelector('[type=checkbox]').checked);
+  const render = () => {
+    const chosen = selected().length;
+    apply.disabled = !chosen;
+    apply.innerHTML = (chosen > 1 ? 'Use ' + chosen + ' numbers' : 'Use this number') + glyph('arrow', 16);
+    if (allBtn) allBtn.textContent = chosen === rows.length ? 'Deselect all' : 'Select all';
+    err.textContent = '';
+  };
+  if (allBtn)
+    allBtn.onclick = () => {
+      const checked = selected().length !== rows.length;
+      rows.forEach((r) => (r.querySelector('[type=checkbox]').checked = checked));
+      render();
     };
-  panel.querySelector('button').onclick = () => {
-    const n = normalizeTracking(field.value);
-    if (!trackingID(n)) {
-      info.textContent = 'Check the number. Use F followed by 20 digits or letters A to F.';
-      field.focus();
-      return;
-    }
-    accept(n);
+  panel.onchange = render;
+  panel.oninput = (e) => {
+    if (many && e.target.type === 'text')
+      e.target.closest('.print-match').querySelector('[type=checkbox]').checked = true;
+    render();
   };
-  field.onkeydown = (e) => {
-    if (e.key === 'Enter') {
+  apply.onclick = () => {
+    const numbers = [];
+    for (const row of selected()) {
+      const field = row.querySelector('[type=text]'),
+        n = normalizeTracking(field.value);
+      if (!trackingID(n)) {
+        err.textContent = 'Use F followed by 20 digits or letters A to F.';
+        field.focus();
+        return;
+      }
+      numbers.push(n);
+    }
+    if (numbers.length) accept(numbers);
+  };
+  panel.onkeydown = (e) => {
+    if (e.key === 'Enter' && e.target.type === 'text') {
       e.preventDefault();
-      panel.querySelector('button').click();
+      apply.click();
     }
   };
+  render();
   panel.scrollIntoView({ block: 'nearest' });
-  return true;
 }
 
 // A full label often places its Code 128 well below the center of the picture.
@@ -1036,8 +1071,18 @@ async function scanLabelFile(reader, file, cancelled) {
 function addScan(existing, incoming) {
   const codes = [...new Set([...parseTracking(existing), scanCode(incoming)])];
   if (!trackingID(scanCode(incoming))) return { error: 'This barcode is not a Fulfillment tracking number.' };
-  if (codes.length > 25) return { error: 'Your list already contains 25 numbers. Track these packages first.' };
+  if (codes.length > 25)
+    return { error: 'Use up to 25 tracking numbers. Choose fewer numbers or track your list first.' };
   return { value: codes.join('\n') };
+}
+function appendScans(existing, input) {
+  let result = { value: existing };
+  const values = Array.isArray(input) ? input : [input];
+  for (const code of values) {
+    result = addScan(result.value, code);
+    if (result.error) return result;
+  }
+  return result;
 }
 function scanCamera() {
   const m = modal(
@@ -1075,7 +1120,7 @@ function scanCamera() {
     if (closed) return;
     const area = $('#tracking-form')?.elements.tracking;
     if (!area) return;
-    const result = addScan(area.value, text);
+    const result = appendScans(area.value, text);
     if (result.error) {
       info.textContent = result.error;
       return;
@@ -1139,7 +1184,6 @@ function scanCamera() {
     if (!file || closed || reading) return;
     stop();
     m.querySelector('[data-read-text]').hidden = true;
-    delete info.dataset.scanSource;
     if (
       !file.size ||
       file.size > 16 * 1024 * 1024 ||
