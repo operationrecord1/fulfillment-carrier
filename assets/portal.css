@@ -2760,6 +2760,200 @@ body .modal.wide-label input[readonly] {
   }
 }
 
+/* Personal information stays separate from the list of shipping tools. */
+.profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(298px, 1fr);
+  gap: clamp(36px, 5vw, 70px);
+  align-items: start;
+  margin-top: 34px;
+}
+#app .profile-page h2 {
+  font-size: clamp(20px, 1.85vw, 25px);
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  margin: 0 0 21px;
+  overflow-wrap: anywhere;
+}
+.profile-main nav {
+  border-top: 1px solid var(--line);
+}
+#app .profile-action {
+  color: var(--navy);
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 20px;
+  gap: 18px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding: 21px 6px 21px 0;
+  text-decoration: none;
+}
+.profile-action > svg:first-child {
+  align-self: start;
+  margin-top: 3px;
+}
+.profile-action strong,
+.profile-action small {
+  display: block;
+}
+.profile-action strong {
+  font: 740 18px/1.5 var(--display);
+  letter-spacing: -0.015em;
+}
+.profile-action small {
+  color: var(--secondary);
+  font-size: 15px;
+  line-height: 1.5;
+  margin-top: 4px;
+}
+.profile-action:focus-visible strong,
+.profile-action:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.profile-action svg:last-child {
+  transition: transform 0.2s ease;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .profile-action:hover svg:last-child {
+    transform: translateX(3px);
+  }
+}
+.profile-side,
+.draft-notice {
+  padding: clamp(19px, 2.35vw, 33px);
+  border-radius: 12px;
+  background: var(--fog);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-person,
+.draft-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.draft-notice {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 16px;
+}
+.profile-person > svg {
+  color: var(--navy);
+  flex-shrink: 0;
+}
+#app .profile-person h2 {
+  margin-bottom: 3px;
+  font-size: 21px;
+}
+.profile-person span,
+.profile-contact {
+  font-size: 15px;
+  color: var(--secondary);
+}
+.profile-contact {
+  border-top: 1px solid #ced9e5;
+  margin: 19px 0 14px;
+  padding-top: 19px;
+}
+.profile-contact strong {
+  display: block;
+  font-size: 14px;
+  color: var(--navy);
+}
+#app .profile-contact p {
+  margin: 4px 0 7px;
+  line-height: 1.5;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.verified-email,
+.profile-result,
+.bookmark-feedback {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--green);
+}
+.verified-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.profile-result:not(:empty),
+.bookmark-feedback:not(:empty) {
+  margin: 12px 0;
+}
+.bookmark-feedback.failed,
+.watch-retry {
+  color: #9f172f;
+}
+.profile-links {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 17px;
+  border-top: 1px solid #ced9e5;
+  padding-top: 18px;
+  margin-top: 20px;
+}
+#app .profile-links a,
+#app .profile-side .plain {
+  font-size: 15px;
+  font-weight: 620;
+}
+#app .profile-side .plain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  text-align: left;
+}
+#app .profile-links .btn {
+  margin-top: 5px;
+}
+@media (max-width: 760px) {
+  .profile-layout {
+    grid-template-columns: 1fr;
+    gap: 29px;
+    margin-top: 27px;
+  }
+  .profile-layout .profile-side {
+    padding: 22px;
+  }
+}
+@media (max-width: 360px) {
+  #app .profile-action {
+    gap: 9px;
+    grid-template-columns: 22px minmax(0, 1fr) 16px;
+    padding: 16px 0;
+  }
+  .profile-action strong {
+    font-size: 16px;
+  }
+  .profile-action small {
+    font-size: 14px;
+  }
+  .profile-layout .profile-side {
+    padding: 16px;
+  }
+  .profile-action svg:first-child {
+    width: 20px;
+  }
+  .profile-person {
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+@media (max-width: 303px) {
+  #app .profile-action {
+    grid-template-columns: minmax(0, 1fr) 16px;
+  }
+  .profile-action > svg:first-child,
+  .profile-person > svg {
+    display: none;
+  }
+}
+
 /* Shared charge, packaging and booking form. */
 #app .shipment-page {
   max-width: 1060px;
@@ -4253,6 +4447,81 @@ body.auth-mode .foot .foot-start {
   }
 }
 
+#app .watch-rows,
+#app .watch-row {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#app .watch-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 9px 21px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+#app .watch-row:last-child {
+  border-bottom: 1px solid var(--line);
+}
+#app .watch-row .number {
+  font-size: clamp(12px, 4.2vw, 16px);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  max-width: 100%;
+  font-weight: 650;
+}
+#app .watch-row .watch-state {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 550;
+  color: var(--navy);
+  flex: 1 1 auto;
+}
+#app .watch-overview,
+#app .watch-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+#app .watch-overview {
+  justify-content: space-between;
+  padding: 5px 0 15px;
+}
+#app .watch-overview p {
+  font-size: 15px;
+  margin: 0;
+  color: var(--secondary);
+}
+#app .watch-actions .plain,
+#app .watch-actions a,
+#app .watch-retry .plain {
+  font-size: 15px;
+  padding: 6px 0;
+  line-height: 1.4;
+}
+#app .watch-retry {
+  padding: 8px 0;
+}
+#app .tracking-item .bookmark-feedback {
+  text-align: right;
+}
+@media (max-width: 520px) {
+  #app .tracking-item .bookmark-feedback {
+    text-align: left;
+  }
+  #app .watch-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
 /* Guard the narrowest widths with reflow, not a clipped page. */
 @media (max-width: 1080px) {
   .parcel-row {
@@ -4832,5 +5101,12 @@ body.shipping-mode .shipment-page {
   }
   #app .labelsheet .paper-code #barcode {
     min-height: 0;
+  }
+}
+@media (max-width: 315px) {
+  #app .proof-report .number-line .number,
+  #app .tracking-page .number-line .number {
+    font-size: clamp(12px, 4.6vw, 14px);
+    letter-spacing: 0;
   }
 }

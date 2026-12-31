@@ -339,7 +339,9 @@ function showSignInResult(form) {
   const resuming = shipDraft?.sender && quotes.length;
   const target = resuming
     ? 'resume'
-    : /^#(?:operations|shipment|proof|label|scan|settings|shipments)(?:\/[A-Za-z0-9-]+)?$/.test(nextAfterLogin)
+    : /^#(?:operations|shipment|proof|label|scan|settings|shipments|watchlist|track)(?:\/[A-Za-z0-9-]+)?$/.test(
+          nextAfterLogin,
+        )
       ? nextAfterLogin.slice(1)
       : isAdmin()
         ? 'operations'
@@ -1164,6 +1166,7 @@ function referenceModal() {
   form.elements.reference.focus();
 }
 const extraWords = {
+  watchlist: 'watch list saved tracking bookmark packages shared devices',
   track: 'tracking number search parcel status locate watchlist barcode scan where is my order track by reference',
   ship: 'ship create new tracking generation generate book send from address origin recipient print label buy postage',
   shipments: 'orders package history manage shipment tracking number print labels my parcels cancel new booking',
@@ -2064,13 +2067,431 @@ async function deliveryProof(code, version) {
   await refresh();
 }
 
+function displayName(user) {
+  const value =
+    user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'My account';
+  return typeof value === 'string' ? value.slice(0, 90) : 'My account';
+}
+function profileEdit() {
+  const person = session?.user;
+  if (!person) return;
+  const layer = modal(
+    'Edit display name',
+    `<form class="clean-form">
+  <label>Display name<input type="text" name="name" autocomplete="name" maxlength="80" required value="${esc(displayName(person))}"></label>
+  <p class="field-hint">This is the name in your account and header. Existing labels keep their original details.</p>
+  <div class="button-row"><button class="btn outline" type="button" data-back>Cancel</button><button class="btn" type="submit">Save name</button></div>
+  <div role="alert" class="inline-alert"></div></form>`,
+  );
+  const form = layer.querySelector('form'),
+    field = form.elements.name,
+    err = layer.querySelector('[role=alert]');
+  layer.querySelector('[data-back]').onclick = closeModal;
+  field.focus();
+  field.select();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const name = field.value.trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 80 || /[\u0000-\u001f\u007f]/.test(name)) {
+      err.textContent = 'Use a display name of up to 80 characters.';
+      field.focus();
+      return;
+    }
+    if (!session || session.user.id !== person.id) return;
+    if (name === displayName(person)) {
+      closeModal();
+      return;
+    }
+    busy(form, true);
+    err.textContent = '';
+    try {
+      const { data, error } = await db.auth.updateUser({ data: { full_name: name } });
+      if (error) throw error;
+      if (data.user?.id !== person.id || session?.user.id !== person.id) return;
+      session.user = data.user;
+      updateAccountHeader();
+      if (!form.isConnected) return;
+      closeModal();
+      const target = $('#display-name');
+      if (target) target.textContent = displayName(data.user);
+      const line = $('#profile-result');
+      if (line) {
+        line.textContent = 'Display name updated.';
+        line.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      err.textContent = authError(error);
+    } finally {
+      busy(form, false);
+    }
+  };
+}
+function accountPanel(user, admin, trial, pending) {
+  const menu = admin
+    ? [
+        ['operations', 'van', 'Manage tracking', 'Find a parcel, record a scan or correct a delivery.'],
+        ['operations/trial', 'history', 'Trial shipments', 'Practice the full workflow in a private list.'],
+        ['settings', 'edit', 'Carrier settings', 'Review domestic booking options.'],
+      ]
+    : [
+        ['ship', 'add', 'Create a shipment', 'Enter the addresses and choose a service.'],
+        ['shipments', 'box', 'My shipments', 'Find a label, a delivery photo or the shipment history.'],
+        ['track', 'pin', 'Track a package', 'Enter a number, scan a label or look up a reference.'],
+      ];
+  const extra = admin ? [['shipments', 'box', 'My shipments', 'Open the parcels you created yourself.']] : [];
+  const shortcut = ([path, icon, label, subtitle]) =>
+    `<a class="profile-action" href="#${path}">${glyph(icon, 24)}<span><strong>${esc(label)}</strong><small>${esc(subtitle)}</small></span>${glyph('right', 18)}</a>`;
+  return `<section class="workspace wide-frame profile-page">
+  <div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier operations' : 'Fulfillment'}</p><h1>Your account</h1></div>
+  <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage tracking' : 'Create shipment'}</a></div>
+  ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
+  ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
+  <div class="profile-layout"><section class="profile-main">
+   <h2>${admin ? 'Manage shipments' : 'Shipping and tracking'}</h2>
+   <nav aria-label="Shipment shortcuts">
+    ${[...menu, ...extra, ['watchlist', 'history', 'Watchlist', 'Open saved tracking numbers on your devices.']].map(shortcut).join('')}
+   </nav>
+  </section>
+  <aside class="profile-side" aria-label="Profile details">
+   <div class="profile-person">${glyph('user', 25)}<div><h2 id="display-name">${esc(displayName(user))}</h2><span>${admin ? 'Administrator' : 'Customer'}</span></div></div>
+   <div class="profile-contact"><strong>Email address</strong><p>${esc(user.email)}</p>
+   ${user.email_confirmed_at ? '<span class="verified-email">' + glyph('check', 15) + ' Email verified</span>' : ''}
+   </div>
+   <button type="button" class="plain" id="edit-profile">${glyph('edit', 17)} Edit display name</button>
+   <div class="profile-result" role="status" id="profile-result" tabindex="-1"></div>
+   <nav class="profile-links" aria-label="Account and help"><a href="#forgot-password">Reset password</a><a href="#support">Help and support</a>
+   <button type="button" class="btn outline" id="logout">Log out</button></nav><div id="message" role="status"></div>
+  </aside></div>
+ </section>`;
+}
+function account() {
+  if (!session) {
+    authScreen('sign-in');
+    return;
+  }
+  document.body.classList.remove('auth-mode');
+  document.title = 'Your account | Fulfillment';
+  app.innerHTML = accountPanel(session.user, !!isAdmin(), trialMode, !!(shipDraft?.sender && quotes.length));
+  $('#edit-profile').onclick = profileEdit;
+  $('.profile-links a[href="#forgot-password"]').onclick = () => {
+    authEmail = session?.user?.email || '';
+  };
+  $('#logout').onclick = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    button.textContent = 'Signing out…';
+    try {
+      const { error } = await db.auth.signOut({ scope: 'local' });
+      if (error && !/session.*missing|session_not_found/i.test(error.message + ' ' + error.code)) throw error;
+      authStorage.removeItem('sb-gbkvcpeejqsoyjrtfywq-auth-token');
+      session = null;
+      role = null;
+      trialMode = false;
+      nextAfterLogin = '';
+      authEmail = '';
+      resetCustomerDraft();
+      updateAccountHeader();
+      location.hash = 'home';
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = 'Log out';
+      message(authError(error));
+    }
+  };
+}
+
+function watchedItems(records, local) {
+  const selected = new Set(),
+    items = [];
+  for (const item of Array.isArray(records) ? records : []) {
+    const n = item?.tracking_number;
+    if (!trackingID(n) || selected.has(n)) continue;
+    selected.add(n);
+    items.push({ number: n, status: item.status, is_test: !!item.is_test, account: true });
+  }
+  for (const n of Array.isArray(local) ? local : []) {
+    if (!trackingID(n) || selected.has(n)) continue;
+    selected.add(n);
+    items.push({ number: n, account: false });
+  }
+  return items;
+}
+function trackGroups(items) {
+  const groups = [];
+  for (let i = 0; i < items.length; i += 25) {
+    const some = items.slice(i, i + 25),
+      label = items.length <= 25 ? 'Track all' : 'Track ' + (i + 1) + '–' + (i + some.length);
+    groups.push(
+      `<a class="text-action" href="#track/${encodeURIComponent(some.map((x) => x.number).join(','))}">${label} ${glyph('arrow', 16)}</a>`,
+    );
+  }
+  return items.length > 1 ? groups.join('') : '';
+}
+function startWatchlist(version, watchOnly) {
+  const owner = session?.user?.id,
+    host = $('#tracking-saved');
+  let active = watchOnly ? 'watch' : 'recent',
+    remote = [],
+    ready = false,
+    problem = '',
+    writing = false,
+    stamp = 0;
+  const valid = () => version === routeVersion && host.isConnected && owner === session?.user?.id;
+  const local = () => (owner ? savedTracking('watch') : []);
+  const published = (n) => remote.some((r) => r.tracking_number === n);
+  function toggleButtons() {
+    for (const btn of all('[data-watch]')) {
+      const n = btn.dataset.watch,
+        subscribed = published(n),
+        offline = local().includes(n);
+      if (!owner) {
+        btn.textContent = 'Sign in to save';
+        btn.disabled = false;
+        continue;
+      }
+      btn.disabled = writing || (!ready && !problem);
+      btn.textContent = !ready
+        ? problem
+          ? 'Retry watchlist'
+          : 'Checking watchlist…'
+        : subscribed
+          ? 'Remove from watchlist'
+          : offline
+            ? 'Save to account'
+            : 'Watch package';
+      btn.title = subscribed
+        ? 'Remove this bookmark from your account'
+        : 'Save this tracking number to your account';
+    }
+  }
+  function bindRow(slot) {
+    const btn = slot.querySelector('[data-watch]');
+    if (!btn) return;
+    btn.onclick = () => {
+      const n = btn.dataset.watch;
+      if (!owner) {
+        nextAfterLogin = '#track/' + n;
+        location.hash = 'sign-in';
+        return;
+      }
+      if (!ready) {
+        reload();
+        return;
+      }
+      changeWatch(n, published(n) ? 'remove' : 'save', true);
+    };
+    toggleButtons();
+  }
+  const hint = document.createElement('div');
+  hint.className = 'bookmark-feedback';
+  hint.setAttribute('role', 'status');
+  host.after(hint);
+  function feedback(description, failure = false, code = '') {
+    const notice = code ? all('[data-bookmark-note]').find((p) => p.dataset.bookmarkNote === code) : hint;
+    if (!notice) return;
+    notice.classList.toggle('failed', failure);
+    notice.textContent = description;
+  }
+  function saved(key) {
+    if (!valid()) return;
+    active = key;
+    const list = active === 'watch',
+      oldFocus = document.activeElement;
+    for (const k of ['recent', 'watch']) {
+      const b = $('#' + k + '-tab');
+      b.classList.toggle('active', active === k);
+      b.setAttribute('aria-pressed', String(active === k));
+    }
+    let view = '';
+    if (!owner)
+      view =
+        '<p>Sign in to save and manage tracking numbers.</p>' + actionLink('sign-in', 'Sign in', 'btn outline');
+    else {
+      const items = list ? watchedItems(remote, local()) : watchedItems([], savedTracking('recent'));
+      const explanation = list
+        ? 'Bookmarks saved to your account appear on your other signed-in devices.'
+        : 'Recently viewed on this device.';
+      const row = (item) => {
+        const n = esc(item.number);
+        const actions = list
+          ? (item.account
+              ? ''
+              : `<button type="button" class="plain" data-save="${n}" ${ready ? '' : 'disabled'}>Save to account</button>`) +
+            `<button type="button" class="plain" data-forget="${n}" aria-label="Remove ${n}">Remove</button>`
+          : '';
+        return `<li class="watch-row"><a class="number" href="#track/${n}">${n}</a>
+       ${list ? `<span class="watch-state">${item.account ? esc(status(item.status)) : 'This device only'} ${testBadge(item)}</span><div class="watch-actions">${actions}</div>` : ''}</li>`;
+      };
+      const warning =
+        list && problem
+          ? '<div class="watch-retry" role="status">Watchlist sync interrupted. <button class="plain" type="button" data-reload>Try again</button></div>'
+          : '';
+      const empty =
+        list && !ready
+          ? problem
+            ? ''
+            : 'Loading your watchlist…'
+          : list
+            ? 'Choose Watch package on a tracking result to save it here.'
+            : 'Track a package to see it here.';
+      view = `<div class="watch-overview"><p>${explanation}</p><div class="watch-actions">${trackGroups(items)}
+     ${!list && items.length ? '<button class="plain" type="button" data-clear-recent>Clear recent</button>' : ''}</div></div>${warning}
+     ${items.length ? '<ul class="watch-rows">' + items.map(row).join('') + '</ul>' : empty ? '<p>' + empty + '</p>' : ''}`;
+    }
+    const html = '<div class="tracking-empty">' + view + '</div>';
+    if (host._savedView !== html) {
+      const prior = host.contains(oldFocus)
+        ? { cmd: oldFocus.dataset.save || oldFocus.dataset.forget, href: oldFocus.getAttribute('href') }
+        : null;
+      host.innerHTML = html;
+      host._savedView = html;
+      if (!owner)
+        host.querySelector('a')?.addEventListener('click', () => {
+          nextAfterLogin = list ? '#watchlist' : '#track';
+        });
+      if (prior) {
+        const next = Array.from(host.querySelectorAll('a,button')).find((b) =>
+          prior.href
+            ? b.getAttribute('href') === prior.href
+            : prior.cmd && (b.dataset.save === prior.cmd || b.dataset.forget === prior.cmd),
+        );
+        (next || $('#' + active + '-tab')).focus({ preventScroll: true });
+      }
+    }
+    if (owner) toggleButtons();
+  }
+  async function reload() {
+    if (!owner || !valid() || writing) return;
+    const rev = ++stamp;
+    try {
+      const records = await rpc('watchlist');
+      if (!valid() || stamp !== rev) return;
+      if (!Array.isArray(records)) throw Error();
+      remote = records;
+      ready = true;
+      problem = '';
+    } catch {
+      if (!valid() || stamp !== rev) return;
+      problem = 'retry';
+    }
+    saved(active);
+  }
+  async function changeWatch(n, how, fromRow = false) {
+    if (writing || !valid() || !owner || !trackingID(n)) return;
+    const place = fromRow ? n : '',
+      add = how === 'save';
+    if (!ready) {
+      await reload();
+      if (!valid() || !ready) return;
+    }
+    if (writing) return;
+    writing = true;
+    stamp++;
+    toggleButtons();
+    host.setAttribute('aria-busy', 'true');
+    feedback(add ? 'Saving…' : 'Removing…', false, place);
+    try {
+      if (add || published(n)) {
+        const records = await rpc('set_watch', { p_tracking: n, p_watch: add });
+        if (!valid()) return;
+        if (!Array.isArray(records) || records.some((r) => r.tracking_number === n) !== add) throw Error();
+        remote = records;
+        ready = true;
+        problem = '';
+      }
+      if (local().includes(n))
+        saveTracking(
+          'watch',
+          local().filter((x) => x !== n),
+        );
+      feedback(add ? 'Saved to your account.' : 'Removed from your watchlist.', false, place);
+    } catch (error) {
+      if (!valid()) return;
+      feedback(
+        /limit is 100/.test(error.message)
+          ? 'Remove a package before adding another. Up to 100 bookmarks are allowed.'
+          : 'Could not confirm that change. Check your watchlist and try again.',
+        true,
+        place,
+      );
+    } finally {
+      writing = false;
+      host.removeAttribute('aria-busy');
+      if (valid()) {
+        saved(active);
+        reload();
+      }
+    }
+  }
+  host.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!owner || !b || !valid()) return;
+    if (b.hasAttribute('data-clear-recent')) {
+      saveTracking('recent', []);
+      saved(active);
+      feedback(
+        savedTracking('recent').length
+          ? 'Unable to clear this browser.'
+          : 'Recent tracking cleared on this device.',
+        !!savedTracking('recent').length,
+      );
+      return;
+    }
+    if (b.hasAttribute('data-reload')) {
+      reload();
+      return;
+    }
+    if (b.dataset.save || b.dataset.forget)
+      changeWatch(b.dataset.save || b.dataset.forget, b.dataset.save ? 'save' : 'remove');
+  });
+  $('#recent-tab').onclick = () => {
+    feedback('');
+    saved('recent');
+  };
+  $('#watch-tab').onclick = () => {
+    feedback('');
+    saved('watch');
+    reload();
+  };
+  saved(active);
+  if (owner) {
+    reload();
+    trackingChannel = db
+      .channel('fulfillment-owner:' + owner, { config: { private: true } })
+      .on('broadcast', { event: 'watchlist_changed' }, reload)
+      .on('broadcast', { event: 'workspace_changed' }, () => {
+        if (active === 'watch') reload();
+      })
+      .subscribe((state) => {
+        if (state === 'SUBSCRIBED') reload();
+      });
+    const refresh = () => {
+      if (!document.hidden && valid()) reload();
+    };
+    const fallback = setInterval(() => {
+      if (active === 'watch' || problem) refresh();
+    }, 30000);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    const cleanup = routeCleanup;
+    routeCleanup = () => {
+      cleanup();
+      clearInterval(fallback);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }
+  return { saved, activeTab: () => active, bindRow };
+}
+
 function trackingCard(s) {
   const last = s.events.at(-1),
     code = s.tracking_number,
     delivered = s.status === 'delivered';
   return `<article class="tracking-item" data-tracking="${esc(code)}">
   <div class="resource-head"><div class="number-line"><span class="number">${esc(code)}</span>${copyButton(code)}</div>${testBadge(s)}
-    <button class="plain" data-watch="${esc(code)}">${session && savedTracking('watch').includes(code) ? 'Remove from watchlist' : 'Watch package'}</button></div>
+    <button class="plain" data-watch="${esc(code)}">Watch package</button></div>
+  <div role="status" class="bookmark-feedback" data-bookmark-note="${esc(code)}"></div>
   <div class="tracking-main">
    <div><p class="scene-label">Fulfillment ${esc(status(s.service))}</p><h2 class="state-${esc(s.status)}">${esc(status(s.status))}</h2>
     <p>${esc(s.status === 'label_created' ? 'Shipment details received. Awaiting carrier pickup.' : last?.note || 'Waiting for a carrier update.')}</p></div>
@@ -2098,10 +2519,10 @@ function parseTracking(value) {
     .map(normalizeTracking)
     .filter(Boolean);
 }
-async function track(code, version) {
+async function track(code, version, watchOnly = false) {
   const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
   const showResult = codes.length > 0 && codes.length <= 25 && codes.every(trackingID);
-  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>Track a package</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + 'Track another package</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
+  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>${watchOnly ? 'Saved tracking' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + 'Track another package</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
  ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
  <div class="tracking-tabs" role="group" aria-label="Saved tracking"><button id="recent-tab">Recently tracked</button><button id="watch-tab">Watchlist</button></div><div id="tracking-saved"></div></div></section>`;
@@ -2134,34 +2555,7 @@ async function track(code, version) {
     openCameraOnTrack = false;
     scanCamera();
   }
-  let active = 'recent';
-  function saved(key) {
-    active = key;
-    for (const k of ['recent', 'watch']) {
-      const b = $('#' + k + '-tab');
-      b.classList.toggle('active', key === k);
-      b.setAttribute('aria-pressed', String(key === k));
-    }
-    const nums = session ? savedTracking(key) : [];
-    $('#tracking-saved').innerHTML =
-      `<div class="tracking-empty">${!session ? '<p>Sign in to save and manage tracking numbers.</p>' + actionLink('sign-in', 'Sign in', 'btn outline') : nums.length ? nums.map((n) => `<p><a class="number" href="#track/${encodeURIComponent(n)}">${esc(n)}</a>${key === 'watch' ? ` <button type="button" class="plain" data-forget="${esc(n)}">Remove</button>` : ''}</p>`).join('') : '<p>No saved tracking numbers yet.</p>'}</div>`;
-    all('[data-forget]').forEach((b) => (b.onclick = () => watch(b.dataset.forget)));
-  }
-  function watch(n) {
-    if (!session) {
-      location.hash = 'sign-in';
-      return;
-    }
-    const old = savedTracking('watch');
-    saveTracking('watch', old.includes(n) ? old.filter((x) => x !== n) : [n, ...old]);
-    all('[data-watch]')
-      .filter((x) => x.dataset.watch === n)
-      .forEach((b) => (b.textContent = old.includes(n) ? 'Watch package' : 'Remove from watchlist'));
-    saved(active);
-  }
-  $('#recent-tab').onclick = () => saved('recent');
-  $('#watch-tab').onclick = () => saved('watch');
-  saved('recent');
+  const { saved, activeTab, bindRow } = startWatchlist(version, watchOnly);
   if (!codes.length) return;
   const results = $('#track-result');
   if (codes.length > 25) {
@@ -2216,8 +2610,7 @@ async function track(code, version) {
         slot.innerHTML = html;
         markup.set(slot, html);
         if (closed) slot.querySelector('details')?.removeAttribute('open');
-        const btn = slot.querySelector('[data-watch]');
-        if (btn) btn.onclick = () => watch(n);
+        bindRow(slot);
         revealPanel(slot);
       }
       const gallery = slot.querySelector('[data-public-proof]');
@@ -2230,7 +2623,7 @@ async function track(code, version) {
       if (session && found.size && first) {
         const nums = codes.filter((c) => found.has(c));
         saveTracking('recent', [...nums, ...savedTracking('recent').filter((n) => !found.has(n))]);
-        saved(active);
+        saved(activeTab());
         first = false;
       }
       $('#tracking-connection').textContent = errors
@@ -2845,7 +3238,10 @@ function bindTrack() {
 }
 function savedTracking(key) {
   try {
-    return JSON.parse(localStorage.getItem('fulfillment:' + session.user.id + ':' + key) || '[]');
+    const arr = JSON.parse(localStorage.getItem('fulfillment:' + session.user.id + ':' + key) || '[]');
+    return Array.isArray(arr)
+      ? Array.from(new Set(arr.filter((n) => typeof n === 'string' && trackingID(n)))).slice(0, 100)
+      : [];
   } catch {
     return [];
   }
@@ -3381,54 +3777,12 @@ function updateAccountHeader() {
   const navLink = document.getElementById('admin-nav-link');
   if (navLink) navLink.hidden = !(session && role === 'admin');
   const user = session?.user;
-  const name =
-    user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'My account';
+  const name = displayName(user);
   const button = document.getElementById('account-link');
   button.textContent = user ? name + ' ▾' : 'Register / Sign In';
   button.title = user ? 'Your account: ' + name : 'Register or sign in';
   button.setAttribute('aria-haspopup', user ? 'false' : 'true');
   updateSiteLinks();
-}
-function account() {
-  if (session) {
-    shell(
-      'Your account',
-      '<section class="card"><h2>' +
-        esc(session.user.email) +
-        '</h2><p>Account role: ' +
-        esc(role || 'Customer') +
-        '</p><div class="actions"><a class="btn" href="#shipments">My shipments ›</a><button id="logout" class="btn outline">Log out</button></div>' +
-        (shipDraft?.sender && quotes.length
-          ? '<p><button class="plain" id="resume">Resume shipment →</button></p>'
-          : '') +
-        (isAdmin()
-          ? '<p><a href="#operations">Open operations →</a> · <a href="#settings">Carrier settings →</a></p>'
-          : '') +
-        '</section>',
-    );
-    $('#logout').onclick = async () => {
-      const button = $('#logout');
-      button.disabled = true;
-      button.textContent = 'Signing out…';
-      const { error } = await db.auth.signOut({ scope: 'local' });
-      if (error && !/session.*missing|session_not_found/i.test(error.message + ' ' + error.code)) {
-        button.disabled = false;
-        button.textContent = 'Log out';
-        message(error.message);
-        return;
-      }
-      authStorage.removeItem('sb-gbkvcpeejqsoyjrtfywq-auth-token');
-      session = null;
-      role = null;
-      trialMode = false;
-      resetCustomerDraft();
-      updateAccountHeader();
-      location.hash = 'home';
-    };
-    if ($('#resume')) $('#resume').onclick = review;
-    return;
-  }
-  authScreen('sign-in');
 }
 
 const authScreenNames = {
@@ -5150,6 +5504,9 @@ async function route() {
     }
     if (contentRoute(page, arg)) return;
     switch (page) {
+      case 'watchlist':
+        if (requireUser()) await track('', version, true);
+        break;
       case 'track':
         await track(decodeURIComponent(arg || '').toUpperCase(), version);
         break;
@@ -5586,7 +5943,7 @@ const contentPages = {
       ],
       [
         'Manage shipments',
-        'My Shipments lets you view saved shipments, print labels and cancel eligible packages before pickup. Recent tracking and watchlist are saved on this browser for your account.',
+        'My Shipments lets you view saved shipments, print labels and cancel eligible packages before pickup. Recent tracking stays on this device. Watch a package to save it across your signed-in devices.',
       ],
     ],
     related: ['account', 'shipments', 'privacy', 'contact'],
@@ -5636,7 +5993,7 @@ const contentPages = {
       ],
       [
         'Recent tracking and watchlist',
-        'Sign in to use recent tracking and your watchlist. These lists are saved in this browser and are not synchronized across devices.',
+        'Sign in and choose Watch package on a tracking result. Your watchlist follows your account. Older bookmarks stay on this device until you choose Save to account.',
       ],
       [
         'Contact preferences',
@@ -5679,6 +6036,7 @@ Object.assign(pageNames, {
   scan: 'Update Status',
 });
 pageNames.label = 'Shipping Label';
+pageNames.watchlist = 'Watchlist';
 const linkTo = (id, label) => '<a href="#' + id + '">' + esc(label || pageNames[id] || id) + ' ›</a>';
 function editorialHero(title, intro = '', action = '', label = '') {
   return (
@@ -6114,7 +6472,7 @@ function contactPage(emailOnly = false) {
 function privacyPage() {
   app.innerHTML =
     editorialHero('Privacy Notice', 'How information is used in the Fulfillment website.') +
-    '<div class="content-width editorial-article"><article class="article-main"><h2>Shipment and Account Information</h2><p>Fulfillment stores account details, sender and recipient information, package measurements and shipment events to operate its shipping service. Signed-in customers can access their own shipments; authorized carrier staff can access operational records.</p><h2>Public Tracking</h2><p>Public tracking shows status, event time, facility or city and public notes. It does not show private sender or recipient addresses or phone numbers. When a delivery photo is shared, anyone with the tracking number can view it. A private photo is available only to the sender and authorized carrier staff. Share tracking numbers carefully.</p><h2>Website Storage and Hosting</h2><p>Supabase provides authentication and database hosting. Browser storage keeps you signed in and stores recent tracking and watchlists on this device. GitHub Pages hosts this website.</p><h2>Contact and Data Requests</h2><p>Contact cityoftrader@gmail.com for account or data requests. Do not include passwords or verification codes in messages.</p></article>' +
+    '<div class="content-width editorial-article"><article class="article-main"><h2>Shipment and Account Information</h2><p>Fulfillment stores account details, sender and recipient information, package measurements and shipment events to operate its shipping service. Signed-in customers can access their own shipments; authorized carrier staff can access operational records.</p><h2>Public Tracking</h2><p>Public tracking shows status, event time, facility or city and public notes. It does not show private sender or recipient addresses or phone numbers. When a delivery photo is shared, anyone with the tracking number can view it. A private photo is available only to the sender and authorized carrier staff. Share tracking numbers carefully.</p><h2>Website Storage and Hosting</h2><p>Supabase provides authentication and database hosting. Browser storage keeps you signed in and stores recent tracking and older bookmarks on this device. Choosing Watch package or Save to account stores that bookmark with your account until you remove it. GitHub Pages hosts this website.</p><h2>Contact and Data Requests</h2><p>Contact cityoftrader@gmail.com for account or data requests. Do not include passwords or verification codes in messages.</p></article>' +
     relatedMarkup(['account-help', 'preferences', 'contact']) +
     '</div>';
 }
@@ -6272,6 +6630,7 @@ document.addEventListener('click', (event) => {
 function retireSiteOverlay(overlay, immediate = false) {
   if (!overlay) return;
   overlay.inert = true;
+  overlay.setAttribute('aria-hidden', 'true');
   overlay.removeAttribute('id');
   if (!immediate && releaseMotion) {
     motionEngine.to(overlay, {

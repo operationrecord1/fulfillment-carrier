@@ -27,7 +27,7 @@ const src=[
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
  ...['drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
- 'eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
+ 'displayName','accountPanel','watchedItems','trackGroups','eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
 const run=(expr,vars={})=>runInNewContext(src+'\n'+expr,vars,{timeout:1200});
 const num='F'+'AB12'.repeat(5), ts='2026-12-30T07:11:22Z';
@@ -171,4 +171,44 @@ test('Search links never open a label or tracking detail page without a shipment
  const items=run("rankedPages('shipping label',100).map(([id])=>id)");
  assert.ok(items.includes('labels'));
  assert.equal(items.some(k=>['label','shipment','scan','proof'].includes(k)),false);
+});
+
+test('Customer and operator dashboards expose the right shortcuts and escape profile values',()=>{
+ const user={email:'a&b@example.invalid',user_metadata:{full_name:'<b>Example</b>'},email_confirmed_at:ts};
+ const customer=run('accountPanel(user,false,true,true)',{user});
+ assert.match(customer,/&lt;b&gt;Example&lt;\/b&gt;/);assert.match(customer,/a&amp;b/);
+ assert.ok(customer.includes('Private trial')&&customer.includes('#resume')&&customer.includes('Email verified'));
+ assert.ok(customer.includes('#watchlist')&&customer.includes('#shipments'));
+ assert.doesNotMatch(customer,/#operations|#settings|<b>Example|Administrator/);
+ const operator=run('accountPanel(user,true,false,false)',{user});
+ assert.ok(operator.includes('#operations')&&operator.includes('#operations/trial')&&operator.includes('#settings'));
+ assert.doesNotMatch(operator,/#resume|Private trial/);
+ assert.equal(run('displayName({email:"anonymous@example.invalid"})'),'anonymous');
+ assert.equal(run('displayName({user_metadata:{full_name:{}}})'),'My account');
+});
+
+test('Saved and local tracking stay separate and entries are deduplicated before rendering',()=>{
+ const second='F'+'0'.repeat(20),book=[{tracking_number:num,status:'delivered',is_test:true}];
+ const items=run('watchedItems(book,local)',{book,local:['<b>unsafe</b>',num,second,second]});
+ assert.deepEqual(JSON.parse(JSON.stringify(items)),[{number:num,status:'delivered',is_test:true,account:true},{number:second,account:false}]);
+ assert.deepEqual(Array.from(run('watchedItems({},null)')),[]);
+ assert.equal(run('trackGroups(watchedItems([],local))',{local:[num]}),'');
+ assert.ok(!part('function savedTracking(', 'function saveTracking(').includes('rpc('));
+});
+test('Batches of saved tracking preserve the exact order with at most 25 per link',()=>{
+ const items=Array.from({length:100},(_,i)=>({number:'F'+i.toString(16).toUpperCase().padStart(20,'0')}));
+ const html=run('trackGroups(items)',{items});
+ const groups=Array.from(html.matchAll(/href="#track\/([^"]+)"/g),a=>decodeURIComponent(a[1]).split(','));
+ assert.deepEqual(groups.map(a=>a.length),[25,25,25,25]);
+ assert.deepEqual(groups.flat(),items.map(x=>x.number));
+});
+test('A watch action checks the owner and route, uses explicit intent and refreshes after reconnecting',()=>{
+ const body=fn('startWatchlist');
+ for(const value of ['owner === session?.user?.id','version === routeVersion','watchlist_changed','set_watch','p_watch: add','visibilitychange','clearInterval(fallback)','if (!owner)'])assert.ok(body.includes(value),value);
+ assert.doesNotMatch(body,/submit_event|save_scan|correct_event|ebay-seller/);
+});
+test('Display name changes update profile metadata only',()=>{
+ const profile=fn('profileEdit');
+ assert.ok(profile.includes('db.auth.updateUser')&&profile.includes('full_name: name'));
+ assert.doesNotMatch(profile,/auth\.admin|user_role|app_metadata|password:|set_watch|shipments|rpc\(/);
 });
