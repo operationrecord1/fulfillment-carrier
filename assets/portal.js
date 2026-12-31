@@ -1566,7 +1566,7 @@ async function readThread(version, admin, trial, id) {
       }
       if (area.querySelector('form')) {
         const f = area.querySelector('form');
-        if (!sending && oldRev !== rev && f.elements.message.value.trim()) {
+        if (!sending && oldRev !== rev && (f.elements.message.value.trim() || f.elements.ack.checked)) {
           f.querySelector('[role=alert]').textContent = 'A new update arrived. Check it before sending your reply.';
           f.elements.ack.checked = false;
         }
@@ -1584,7 +1584,9 @@ async function readThread(version, admin, trial, id) {
         a.closest('label').hidden = !needed;
         a.nextElementSibling.textContent =
           s === 'confirmed'
-            ? 'I verified this pickup address, local window and driver availability.'
+            ? trial
+              ? 'Simulate this pickup in the private trial inbox only. No driver will be dispatched.'
+              : 'I verified this pickup address, local window and driver availability.'
             : 'I understand this closes the request.';
       }
       f.elements.state.onchange = mark;

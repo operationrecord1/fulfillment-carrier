@@ -126,3 +126,11 @@ test('Measurement conversions do not lose precision between the label and the bo
  assert.equal(view({...pack,weight_kg:1.41747615625,length_cm:30.1625}),'3.125 lb · 11.875 × 10 × 8 in');
  assert.equal(view({...pack,weight_kg:'1.2',sender:{measurement_unit:'metric'}}),'1.2 kg · 30.48 × 25.4 × 20.32 cm');
 });
+
+test('A private pickup confirmation makes no real driver claim and new replies reset acknowledgment',()=>{
+ const reply=take("async function readThread","async function showServiceAlerts");
+ assert.match(reply,/trial\s*\?\s*'Simulate this pickup in the private trial inbox only\. No driver will be dispatched\.'/);
+ assert.match(reply,/I verified this pickup address, local window and driver availability\./);
+ assert.match(reply,/f\.elements\.message\.value\.trim\(\)\s*\|\|\s*f\.elements\.ack\.checked/);
+ assert.match(reply,/f\.elements\.ack\.checked\s*=\s*false/);
+});
