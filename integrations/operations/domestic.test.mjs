@@ -143,12 +143,12 @@ test('A returning user keeps only an internal, known destination through sign-in
 test('A scheduled pickup replaces the create action and a closed label has no booking control',()=>{
  const {show,rev}=runInNewContext([fn('threadRoute'),fn('pickupSummary'),fn('shipmentRevision'),'({show:pickupSummary,rev:shipmentRevision})'].join('\n'),{actionLink:(href,title)=>href+' '+title,requestStatus:x=>x,dateWindow:x=>x.preferred_day});
  const s={status:'label_created',tracking_number:'F1234567890ABCDEFABCD',updated_at:'date',is_test:true};
- assert.match(show(s),/Request a pickup/);assert.equal(show(s,true),'');
+ assert.match(show(s),/Request a Pickup/);assert.equal(show(s,true),'');
  const t={...s,pickup:{id:'tid',rev:1,state:'open',preferred_day:'2027-01-04'}};
- assert.notEqual(rev(s),rev(t));assert.match(show(t),/Requested window/);
+ assert.notEqual(rev(s),rev(t));assert.match(show(t),/Requested Window/);
  const u={...t,pickup:{...t.pickup,rev:2,state:'confirmed'}};
- assert.notEqual(rev(t),rev(u));assert.doesNotMatch(show(u),/Request a pickup/);
- assert.match(show(u),/Confirmed window 2027-01-04/);assert.match(show(u),/requests\/tid/);
+ assert.notEqual(rev(t),rev(u));assert.doesNotMatch(show(u),/Request a Pickup/);
+ assert.match(show(u),/Confirmed Window 2027-01-04/);assert.match(show(u),/requests\/tid/);
  assert.match(show(u,true),/request-inbox\/trial~tid/);assert.equal(show({...u,status:'picked_up'}),'');
 });
 test('Previously cached site pages also request the credited photograph',()=>{

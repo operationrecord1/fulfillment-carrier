@@ -72,7 +72,11 @@ const esc = (v) =>
 const status = (v) =>
   String(v || '')
     .split('_')
-    .map((x) => x[0]?.toUpperCase() + x.slice(1))
+    .map((x, i, a) =>
+      i > 0 && i < a.length - 1 && ['of', 'for', 'and', 'to', 'by', 'in'].includes(x)
+        ? x
+        : x[0]?.toUpperCase() + x.slice(1),
+    )
     .join(' ');
 const date = (v) =>
   new Intl.DateTimeFormat('en-US', {
@@ -263,8 +267,8 @@ function revealPanel(node) {
   if (!canMove() || !node) return;
   motionEngine.fromTo(
     node,
-    { opacity: 0.5, y: 4 },
-    { opacity: 1, y: 0, duration: 0.2, overwrite: 'auto', ease: 'power3.out', clearProps: 'transform,opacity' },
+    { opacity: 0.45 },
+    { opacity: 1, duration: 0.17, overwrite: 'auto', ease: 'power2.out', clearProps: 'opacity' },
   );
 }
 // Only change the entrance on a new page. A live data refresh never moves a user's work.
@@ -284,13 +288,13 @@ function presentScreen() {
   if (!target) return;
   screenMotion = motionEngine
     .timeline({ defaults: { ease: 'power3.out' } })
-    .fromTo(target, { opacity: 0.72, y: 6 }, { opacity: 1, y: 0, duration: 0.25, clearProps: 'transform,opacity' });
+    .fromTo(target, { opacity: 0.68 }, { opacity: 1, duration: 0.18, clearProps: 'opacity' });
 }
 const routePaint = new MutationObserver(() => presentScreen());
 routePaint.observe(app, { childList: true });
 function animateDrawer(node) {
   if (!canMove() || !node) return;
-  const from = node.matches('.search-drawer') ? { y: -10 } : { xPercent: 12 };
+  const from = node.matches('.search-drawer') ? {} : { xPercent: 8 };
   motionEngine.fromTo(
     node,
     { ...from, opacity: 0.2 },
@@ -298,7 +302,7 @@ function animateDrawer(node) {
   );
 }
 function copyButton(code) {
-  return `<button type="button" class="copy-number" data-copy="${esc(code)}" aria-label="Copy tracking number" title="Copy tracking number">${glyph('copy', 17)}<span>Copy</span></button>`;
+  return `<button type="button" class="copy-number" data-copy="${esc(code)}" aria-label="Copy Tracking Number" title="Copy Tracking Number">${glyph('copy', 17)}<span>Copy</span></button>`;
 }
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-copy]');
@@ -310,12 +314,12 @@ app.addEventListener('click', async (e) => {
     setTimeout(() => {
       if (b.isConnected) {
         b.innerHTML = glyph('copy', 17) + '<span>Copy</span>';
-        b.setAttribute('aria-label', 'Copy tracking number');
+        b.setAttribute('aria-label', 'Copy Tracking Number');
       }
     }, 1700);
   } catch {
     const d = modal(
-      'Copy tracking number',
+      'Copy Tracking Number',
       '<label>Select the number and copy it<input readonly value="' + esc(b.dataset.copy) + '"></label>',
     );
     d.querySelector('input').select();
@@ -327,9 +331,9 @@ function updateSiteLinks() {
     mobile = document.createElement('a');
     mobile.id = 'mobile-operations';
     mobile.href = '#operations';
-    mobile.setAttribute('aria-label', 'Manage tracking');
-    mobile.title = 'Manage tracking';
-    mobile.innerHTML = glyph('van', 22) + '<span>Manage tracking</span>';
+    mobile.setAttribute('aria-label', 'Manage Tracking');
+    mobile.title = 'Manage Tracking';
+    mobile.innerHTML = glyph('van', 22) + '<span>Manage Tracking</span>';
     document.getElementById('search-open')?.before(mobile);
   }
   mobile.hidden = !isAdmin();
@@ -380,20 +384,20 @@ function showSignInResult(form) {
     : safeAccountReturn(nextAfterLogin) || (isAdmin() ? 'operations' : 'shipments');
   nextAfterLogin = '';
   const label = resuming
-    ? 'Resume shipment'
+    ? 'Resume Shipment'
     : target === 'operations' || target === 'operations/trial'
-      ? 'Manage tracking'
+      ? 'Manage Tracking'
       : target === 'shipments'
-        ? 'My shipments'
+        ? 'My Shipments'
         : target.startsWith('requests/pickup')
-          ? 'Continue to pickup'
+          ? 'Continue to Pickup'
           : target.startsWith('requests')
-            ? 'Service requests'
+            ? 'Service Requests'
             : target === 'address-book'
-              ? 'Address book'
+              ? 'Address Book'
               : 'Continue';
   area.querySelector('.auth-intro')?.remove();
-  area.querySelector('h1').textContent = 'Welcome back';
+  area.querySelector('h1').textContent = 'Welcome Back';
   const result = document.createElement('div');
   result.className = 'login-success';
   result.innerHTML =
@@ -401,7 +405,7 @@ function showSignInResult(form) {
     glyph('check', 20) +
     ' You are signed in. Your account is ready.</p><div class="button-row">' +
     actionLink(target, label, 'btn') +
-    actionLink('account', 'Your account') +
+    actionLink('account', 'Your Account') +
     '</div>';
   form.replaceWith(result);
   result.querySelector('[role=status]').focus({ preventScroll: true });
@@ -420,7 +424,6 @@ function detachDialog(layer) {
   layer.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
   box.removeAttribute('role');
   motionEngine.killTweensOf(box);
-  motionEngine.to(box, { y: 5, duration: 0.13, ease: 'power2.out' });
   motionEngine.to(layer, {
     opacity: 0,
     duration: 0.145,
@@ -435,7 +438,7 @@ const deliveryLegs = [
   [
     'label_created',
     'label',
-    'Print your shipping label',
+    'Print Your Shipping Label',
     'labels',
     'A tracking number is ready. A driver still needs to collect the parcel.',
     'If you’re sending it, attach the label and arrange pickup. If you’re receiving it, check back after the handoff.',
@@ -443,7 +446,7 @@ const deliveryLegs = [
   [
     'picked_up',
     'box',
-    'See pickup details',
+    'See Pickup Details',
     'pickup',
     'A Fulfillment driver has collected the package from the sender.',
     'The pickup entry shows the first handoff. Look for the next stop in the shipment history.',
@@ -451,7 +454,7 @@ const deliveryLegs = [
   [
     'in_transit',
     'van',
-    'Find a package',
+    'Find a Package',
     'where-package',
     'Your package is moving between stops on its way to the delivery address.',
     'Each scan adds a time and location to the history. Long stretches of the route can pass without a new scan.',
@@ -459,7 +462,7 @@ const deliveryLegs = [
   [
     'out_for_delivery',
     'pin',
-    'Missed a delivery?',
+    'Missed a Delivery?',
     'delivery-notice',
     'A local driver has your package and is on the way to the delivery address.',
     'Keep the entrance accessible. If the driver cannot reach you, check the latest note for instructions.',
@@ -467,7 +470,7 @@ const deliveryLegs = [
   [
     'delivered',
     'check',
-    'How to see delivery photos',
+    'How to See Delivery Photos',
     'proof-help',
     'The driver has recorded a handoff or left the package at its destination.',
     'Review the time and delivery method in tracking. If a photo was shared, select View delivery proof.',
@@ -573,30 +576,30 @@ function trackingGuide(arg) {
   const names = data.sections.slice(0, 5).map(([t]) => t);
   const issues = [
     [
-      'Delivery exception',
+      'Delivery Exception',
       'The driver couldn’t complete a step. Read the event note first. If the driver missed you, you can ask for another attempt.',
       'delivery-notice',
-      'Request redelivery',
+      'Request Redelivery',
     ],
     [
-      'Returned to sender',
+      'Returned to Sender',
       'The parcel is going back to the sender. Check the latest location and contact the sender about a replacement or another shipment.',
       'returns',
-      'Return instructions',
+      'Return Instructions',
     ],
     [
       'Cancelled',
       'An unused label was cancelled. Ask the sender for a new tracking number if you still expect the parcel.',
       'cancel-shipment',
-      'About cancellations',
+      'About Cancellations',
     ],
   ];
   app.innerHTML =
     `<section class="journey-guide wide-frame">
-   <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${glyph('right', 14)}<a href="#tracking-support">Tracking help</a>${glyph('right', 14)}<span aria-current="page">Status guide</span></nav>
-   <div class="journey-intro"><div><h1>Tracking status explained</h1><p>Choose a step to see what it means and what to do next.</p></div>${actionLink('track', 'Track my package', 'btn outline')}</div>
+   <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${glyph('right', 14)}<a href="#tracking-support">Tracking Help</a>${glyph('right', 14)}<span aria-current="page">Status Guide</span></nav>
+   <div class="journey-intro"><div><h1>Tracking Status Explained</h1><p>Choose a step to see what it means and what to do next.</p></div>${actionLink('track', 'Track My Package', 'btn outline')}</div>
    <div class="journey-book">
-    <div class="journey-tabs" role="tablist" aria-label="Delivery stages">${deliveryLegs.map(([, icon], i) => `<button type="button" id="journey-tab-${i}" role="tab" aria-controls="journey-panel-${i}" aria-selected="${i === current}" tabindex="${i === current ? 0 : -1}"><span>${glyph(icon, 23)}</span>${esc(names[i])}</button>`).join('')}</div>
+    <div class="journey-tabs" role="tablist" aria-label="Delivery Stages">${deliveryLegs.map(([, icon], i) => `<button type="button" id="journey-tab-${i}" role="tab" aria-controls="journey-panel-${i}" aria-selected="${i === current}" tabindex="${i === current ? 0 : -1}"><span>${glyph(icon, 23)}</span>${esc(names[i])}</button>`).join('')}</div>
     <div class="journey-stage" id="journey-stage">
      <div class="journey-visual"></div>
      <div class="journey-notes">
@@ -611,12 +614,12 @@ function trackingGuide(arg) {
       </section>`,
         )
         .join('')}
-      <nav aria-label="Guide controls"><button type="button" data-dir="-1" aria-label="Previous step">${glyph('arrow', 20)}</button><button type="button" data-dir="1" aria-label="Next step">${glyph('arrow', 20)}</button></nav>
+      <nav aria-label="Guide Controls"><button type="button" data-dir="-1" aria-label="Previous Step">${glyph('arrow', 20)}</button><button type="button" data-dir="1" aria-label="Next Step">${glyph('arrow', 20)}</button></nav>
      </div>
     </div>
    </div>
-   <div class="journey-help"><section><h2>Other tracking messages</h2>${issues.map(([name, copy, key, label], i) => `<details class="journey-issue" ${i === issueIndex ? 'open' : ''}><summary>${name}${glyph('down', 20)}</summary><div><p>${copy}</p>${actionLink(key, label)}</div></details>`).join('')}</section>
-   <aside><h2>Check a shipment</h2>${deliveryLookup()}<p>Tracking shows the latest recorded scan. All times use US Eastern Time.</p>${actionLink('where-package', 'Where is my package?')}</aside></div>
+   <div class="journey-help"><section><h2>Other Tracking Messages</h2>${issues.map(([name, copy, key, label], i) => `<details class="journey-issue" ${i === issueIndex ? 'open' : ''}><summary>${name}${glyph('down', 20)}</summary><div><p>${copy}</p>${actionLink(key, label)}</div></details>`).join('')}</section>
+   <aside><h2>Check a Shipment</h2>${deliveryLookup()}<p>Tracking shows the latest recorded scan. All times use US Eastern Time.</p>${actionLink('where-package', 'Where Is My Package?')}</aside></div>
   </section>` + companyBand();
   const tabs = all('.journey-tabs button'),
     stage = $('#journey-stage');
@@ -644,7 +647,7 @@ function trackingGuide(arg) {
       const tl = motionEngine.timeline({
         defaults: { ease: 'power3.out', overwrite: 'auto', clearProps: 'opacity,transform' },
       });
-      tl.fromTo(panels[n], { opacity: 0.35, y: 5 }, { opacity: 1, y: 0, duration: 0.22 }, 0);
+      tl.fromTo(panels[n], { opacity: 0.35 }, { opacity: 1, duration: 0.18 }, 0);
       if (sketch) tl.from(sketch, { x: -20 * dir, opacity: 0.35, duration: 0.34 }, 0);
       if (pin) tl.from(pin, { opacity: 0, y: '-=9', duration: 0.24, clearProps: 'opacity' }, 0.12);
     }
@@ -691,88 +694,7 @@ function trackingGuide(arg) {
   }
 }
 
-// Small printed-style objects for tools, guides and account pages. They share a
-// drawing vocabulary but never stand in for a real delivery or photo.
-function guideArtwork(kind) {
-  if (Number.isInteger(kind)) return deliverySketch(kind);
-  const scenes = {
-    messages: `<g transform="rotate(-8 163 124)"><path d="M78 61h153q13 0 13 13v90q0 13-13 13h-85l-45 31v-31H78q-13 0-13-13V74q0-13 13-13Z" fill="#5f8fc8"/><path d="M91 90h109M91 108h73m-73 18h94" stroke="white" stroke-width="7"/></g>
-    <g transform="translate(158 67)"><path d="M16 16h160q14 0 14 14v94q0 14-14 14h-16v27l-40-27H16q-14 0-14-14V30Q2 16 16 16Z" fill="#fff"/><path d="M55 76v-5a39 39 0 0 1 78 0v5m-1 18q0 20-26 20" fill="none" stroke-width="6"/><rect x="44" y="70" width="22" height="31" rx="8" fill="#e85061"/><rect x="122" y="70" width="22" height="31" rx="8" fill="#e85061"/><rect x="87" y="109" width="19" height="10" rx="4" fill="#254f7b"/></g><path d="m343 38-14 21m39 5-24 9m-37-45-1 21" stroke="#da1e42" stroke-width="6"/>`,
-    mail: `<path d="M78 102 216 23l139 79v108H78Z" fill="#91b5de"/>
-  <g transform="rotate(7 212 121)"><rect x="128" y="45" width="180" height="139" rx="7" fill="white"/><image href="assets/fulfillment.svg" x="152" y="62" width="112" height="20"/>
-  <path d="M155 99h126m-126 15h119m-119 15h81" stroke="#88a8ce" stroke-width="5"/></g>
-  <path d="m78 102 138 65 139-65v108H78Z" fill="#a5cdf7"/>
-  <path d="m78 210 124-60q14-6 28 0l125 60Z" fill="#edf6ff"/>${mapPin(344, 31, true)}`,
-    location: `<path d="m42 204 41-126 85 26 100-37 95 22 36 123-121-21-119 40Z" fill="#fff"/><path d="m168 104-9 127 119-40-10-124Z" fill="#dcecfb"/>
-  <path d="m71 118 87 23 113-40 99 16m-311 37 101 40 118-44 102 29m-275-93-22 127m230-133 20 120" stroke="#93bce4" stroke-width="7" stroke-linecap="butt"/>
-  <path d="M110 177q34-46 87-16t96-25" stroke="#154a82" stroke-width="6" stroke-dasharray="3 13"/>
-  <circle cx="108" cy="177" r="9" fill="#fff"/><ellipse cx="293" cy="135" rx="24" ry="6" stroke="none" fill="#274972" opacity=".23"/>
-  <g transform="translate(293 24) scale(1.93)">${mapPin(0, 0)}</g>
-  ${parcelSketch(72, 66, 0.67)}`,
-    calendar: `<g transform="rotate(-6 196 126)"><rect x="82" y="52" width="244" height="158" rx="12" fill="white"/><path d="M82 94V64q0-12 12-12h220q12 0 12 12v30Z" fill="#689cd5"/><path d="M118 38v31m54-31v31m58-31v31m57-31v31" stroke-width="8"/><path d="M116 118h16m28 0h16m28 0h16m28 0h16m28 0h8m-184 30h16m28 0h16m28 0h16m28 0h16m-148 30h16m28 0h16m28 0h16" stroke="#9db7d8" stroke-width="9"/><path d="m157 145 11 10 19-22" stroke="#ce123b" stroke-width="7"/></g>${parcelSketch(246, 106, 1.05)}`,
-    account: `<g transform="rotate(-6 200 124)"><rect x="78" y="57" rx="12" width="253" height="145" fill="white"/><path d="M78 87V69q0-12 12-12h229q12 0 12 12v18Z" fill="#5384ba"/><circle cx="146" cy="145" r="40" stroke="none" fill="#d9eafa"/><circle cx="146" cy="132" r="14" fill="white"/><path d="M120 171c0-30 51-30 51 0" fill="white"/><path d="M208 121h93m-93 21h68m-68 21h45" stroke="#8baed2" stroke-width="6"/></g>
-  <path d="M301 152v-20a25 25 0 1 1 50 0v20" stroke-width="10"/><rect x="284" y="147" rx="8" width="84" height="65" fill="#ffcf76"/><circle cx="326" cy="174" r="7" fill="#102f55"/><path d="M326 176v14" stroke-width="7"/>`,
-    measure: `${parcelSketch(70, 39, 1.55)}<g transform="rotate(9 310 126)"><rect x="241" y="45" width="120" height="162" rx="13" fill="#6493c7"/><rect x="257" y="63" width="87" height="38" rx="4" fill="white"/><path d="M263 121h8m24 0h8m24 0h8m-72 28h8m24 0h8m-40 28h8m24 0h8" stroke="white" stroke-width="11"/><rect x="321" y="141" width="20" height="45" rx="4" fill="#ef5567"/></g>
-  <path d="M55 225h179m-179-7v14m179-14v14" stroke="#3d6899"/>`,
-    return: `${parcelSketch(102, 52, 1.44)}<path d="M309 197c95-28 73-136-26-135V33l-55 46 55 47V96c54-4 73 60 26 101Z" fill="#5b8dca" />`,
-    shield: `${parcelSketch(78, 46, 1.48)}<path d="M296 66q27 20 71 22-1 94-71 130-70-36-71-130 44-2 71-22Z" fill="#fff"/><path d="M296 85q28 16 54 17-3 69-54 96-51-27-54-96 29-2 54-17Z" fill="#5e91c9" stroke="none"/>
-  <path d="m269 137 20 19 34-42" stroke="#fff" stroke-width="10"/>`,
-    issue: `${parcelSketch(76, 47, 1.49)}<path d="m281 78-73 121q-7 13 9 13h152q15 0 8-13L303 78q-11-17-22 0Z" fill="#ffcd61"/><path d="M292 121v38" stroke-width="12"/><circle cx="292" cy="183" r="6" fill="#102f55"/>`,
-    boxes: `${parcelSketch(172, 23, 1.22)}${parcelSketch(70, 98, 1.12)}${parcelSketch(249, 113, 0.95)}`,
-    photo: `<g transform="rotate(-9 209 120)"><rect x="83" y="47" width="249" height="149" rx="9" fill="white"/><path d="M99 62h217v110H99Z" fill="#e2f1ff"/><path d="M149 171V99h84v72m-68 0v-53h52v53" fill="#89b1df"/><path d="m136 111 55-42 56 42" fill="#c9e0fb"/>${parcelSketch(201, 110, 0.58)}</g>
-  <path d="M298 130h40l10 14h15q7 0 7 7v53q0 7-7 7h-90q-7 0-7-7v-53q0-7 7-7h15Z" fill="#6a9cd3"/><circle cx="318" cy="174" r="22" fill="#f4f8fc"/><circle cx="318" cy="174" r="12" fill="#244d78"/><circle cx="355" cy="157" r="4" fill="#ea294a"/>`,
-  };
-  return `<svg class="postal-sketch" viewBox="0 0 442 252" fill="none" stroke="#102f55" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
- <ellipse cx="219" cy="127" rx="170" ry="109" fill="#d9e9fd" stroke="none"/><ellipse cx="225" cy="214" rx="166" ry="9" fill="#b7d0eb" stroke="none"/>
- <g class="sketch-subject">${scenes[kind] || scenes.boxes}</g></svg>`;
-}
-const artworkFor = {
-  'tracking-support': 2,
-  'where-package': 'location',
-  'proof-help': 'photo',
-  'delivery-notice': 4,
-  'delivery-change': 'location',
-  pickup: 'calendar',
-  labels: 0,
-  measurements: 'measure',
-  packing: 'boxes',
-  'address-guide': 'mail',
-  returns: 'return',
-  'cancel-shipment': 'return',
-  international: 'location',
-  restricted: 'issue',
-  claims: 'issue',
-  billing: 'measure',
-  'account-help': 'account',
-  coverage: 'location',
-  alerts: 'issue',
-  preferences: 'account',
-  support: 'messages',
-  guide: 1,
-  'how-to-ship': 'boxes',
-  services: 2,
-  packaging: 'boxes',
-  contact: 'messages',
-  email: 'mail',
-  safety: 'shield',
-  privacy: 'account',
-  zip: 'location',
-  'address-book': 'mail',
-  requests: 'messages',
-  'request-inbox': 'messages',
-  'service-notices': 'issue',
-  watchlist: 3,
-  shipments: 1,
-  account: 'account',
-  operations: 2,
-  'sign-in': 'account',
-  register: 'boxes',
-  'forgot-password': 'mail',
-  'check-email': 'mail',
-  'reset-password': 'account',
-  'verify-email': 'mail',
-  sitemap: 'location',
-};
+// Package diagrams accompany the sizes in the catalog and shipment picker.
 function packageArt(type = 'large') {
   const ink = '#12315a',
     seal = '#d61e3b';
@@ -829,7 +751,7 @@ const navNotes = {
   'account-help': ['user', 'Get help with signing in'],
   alerts: ['clock', 'See current service notices'],
   privacy: ['file', 'Read about your information'],
-  'address-guide': ['mail', 'Write a US shipping address'],
+  'address-guide': ['mail', 'Write a US Shipping Address'],
   safety: ['stop', 'Stay safe online'],
   international: ['pin', 'Domestic shipping routes'],
   'cancel-shipment': ['stop', 'Close an unused label'],
@@ -838,18 +760,18 @@ const navNotes = {
   guide: ['file', 'Explore the shipping guide'],
 };
 const navStories = [
-  ['status', 'What does my status mean?', 2],
-  ['packaging', 'Find the right packaging', 0],
-  ['status', 'Explore the tracking guide', 4],
-  ['ship', 'Ship with your own box', 1],
-  ['how-to-ship', 'Plan your first shipment', 3],
-  ['where-package', 'Where is my package?', 2],
+  [],
+  ['packaging', 'Compare Packaging', 'Check the dimensions of each box, envelope and tube before you ship.'],
+  ['status', 'Tracking Guide', 'See what each scan means, from pickup through delivery.'],
+  ['ship', 'Use Your Own Box', 'Enter the outside dimensions and weight of your packed box to get started.'],
+  ['how-to-ship', 'Shipping Guide', 'Prepare a package, create a label and arrange a pickup.'],
+  ['where-package', 'Where Is My Package?', 'Use your latest tracking update to decide what to do next.'],
 ];
 function enrichNavigation() {
   const old = document.querySelector('#account-popover');
   old.innerHTML = `<h2>Welcome to Fulfillment</h2><p>Sign in to print labels, manage shipments and follow your watchlist.</p>
- <a class="btn" href="#sign-in">Sign In</a><a class="btn outline" href="#register">Create an account</a>
- <a href="#forgot-password">Forgot password?</a>`;
+ <a class="btn" href="#sign-in">Sign In</a><a class="btn outline" href="#register">Create an Account</a>
+ <a href="#forgot-password">Forgot Password?</a>`;
   old.addEventListener('click', (e) => {
     if (e.target.closest('a')) closeAccountMenu();
   });
@@ -872,11 +794,12 @@ function enrichNavigation() {
     const p = g.querySelector('.primary-panel'),
       b = g.querySelector('.primary-toggle');
     const links = [...p.querySelectorAll('[data-page-label]')];
-    const [id, title, scene] = navStories[i];
+    const [id, title, description] = navStories[i];
     const groupName = b.textContent;
     b.insertAdjacentHTML('beforeend', glyph('down', 14));
-    p.innerHTML = `<div class="wide-frame menu-directory">
-      <div class="menu-index"></div><a href="#${id}" class="menu-feature">${deliverySketch(scene)}<span>${esc(title)} ${glyph('arrow', 17)}</span></a>
+    p.innerHTML = `<div class="wide-frame menu-directory${i === 0 ? ' quick-directory' : ''}">
+      <div class="menu-index"></div>
+      ${i === 0 ? '' : `<aside class="directory-tip">${glyph(navNotes[id][0], 30)}<a href="#${id}" class="menu-feature">${esc(title)} ${glyph('arrow', 18)}</a><p>${esc(description)}</p></aside>`}
      </div>`;
     const index = p.querySelector('.menu-index');
     index.setAttribute('role', 'group');
@@ -886,12 +809,12 @@ function enrichNavigation() {
         [icon, note] = navNotes[key] || ['file', ''];
       const label = a.textContent;
       a.innerHTML =
-        glyph(icon, 22) +
+        glyph(icon, i === 0 ? 34 : 22) +
         '<span><strong>' +
         esc(label) +
-        '</strong><small aria-hidden="true">' +
-        esc(note) +
-        '</small></span>';
+        '</strong>' +
+        (i ? '<small aria-hidden="true">' + esc(note) + '</small>' : '') +
+        '</span>';
       index.append(a);
     }
     p.addEventListener('click', (e) => {
@@ -912,8 +835,8 @@ function polishDrawer(overlay) {
 }
 function renderFooter() {
   const groups = [
-    ['Track & receive', ['track', 'watchlist', 'status', 'proof-help', 'where-package', 'delivery-change']],
-    ['Send a package', ['ship', 'quote', 'pickup', 'guide', 'packaging', 'returns', 'cancel-shipment']],
+    ['Track & Receive', ['track', 'watchlist', 'status', 'proof-help', 'where-package', 'delivery-change']],
+    ['Send a Package', ['ship', 'quote', 'pickup', 'guide', 'packaging', 'returns', 'cancel-shipment']],
     ['Support', ['support', 'tracking-support', 'account-help', 'alerts', 'requests', 'contact']],
     [
       'Fulfillment',
@@ -922,15 +845,15 @@ function renderFooter() {
   ];
   const footer = document.querySelector('.foot');
   footer.innerHTML = `<div class="foot-stripe"><div class="wide-frame foot-start">
-  <a href="#home" aria-label="Fulfillment home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a>
-  <div class="foot-contacts"><a href="tel:${companyInfo.tel}">${glyph('phone', 18)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 19)} Email support</a><a href="#support">${glyph('help', 19)} Help center</a></div>
-  <button type="button" class="to-start" aria-label="Back to top" title="Back to top">${glyph('arrow', 20)}</button>
+  <a href="#home" aria-label="Fulfillment Home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a>
+  <div class="foot-contacts"><a href="tel:${companyInfo.tel}">${glyph('phone', 18)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 19)} Email Support</a><a href="#support">${glyph('help', 19)} Help Center</a></div>
+  <button type="button" class="to-start" aria-label="Back to Top" title="Back to Top">${glyph('arrow', 20)}</button>
  </div></div>
  <div class="wide-frame">
-  <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping guide', sitemap: 'Site map', operations: 'Manage tracking', settings: 'Rate settings', status: 'Tracking guide', 'cancel-shipment': 'Cancel a shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
-  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States service area</a></div>
-  <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and safety"><a href="#safety">Protect against fraud</a><a href="#privacy">Privacy notice</a><a href="#preferences">Preferences</a></nav></div>
-  <p class="independent">US domestic service only. Contact us before sending items to our office.</p>
+  <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping Guide', sitemap: 'Site Map', operations: 'Manage Tracking', settings: 'Rate Settings', status: 'Tracking Guide', 'cancel-shipment': 'Cancel a Shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
+  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States Service Area</a></div>
+  <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and Safety"><a href="#safety">Protect Against Fraud</a><a href="#privacy">Privacy Notice</a><a href="#preferences">Preferences</a></nav></div>
+  <p class="independent">We ship within the United States. Please contact us before mailing any items to our office.</p>
  </div>`;
   footer.querySelector('.to-start').onclick = () => {
     window.scrollTo({ top: 0, behavior: canMove() ? 'smooth' : 'instant' });
@@ -943,31 +866,33 @@ function trackingForm(value = '') {
   return `<form id="tracking-form">
  <div class="trackinput">
   <div class="track-entry">
-   <textarea id="tracking-input" aria-label="Tracking numbers" aria-describedby="tracking-count tracking-error" name="tracking" placeholder="Enter up to 25 numbers, one per line" required maxlength="2000" autocomplete="off" spellcheck="false" autocapitalize="characters">${esc(value)}</textarea>
-   <button type="button" class="camera-button" id="camera-open" title="Scan or upload a label" aria-label="Scan barcode">${glyph('camera', 24)}</button>
+   <textarea id="tracking-input" aria-label="Tracking Numbers" aria-describedby="tracking-count tracking-error" name="tracking" placeholder="One tracking number per line" required maxlength="2000" autocomplete="off" spellcheck="false" autocapitalize="characters">${esc(value)}</textarea>
+   <button type="button" class="camera-button" id="camera-open" title="Scan or upload a label" aria-label="Scan Barcode">${glyph('camera', 24)}</button>
   </div>
   <button class="btn">Track ${glyph('arrow', 19)}</button>
  </div>
  <p class="tracking-count" id="tracking-count" aria-live="polite">0 of 25 tracking numbers entered.</p><div id="tracking-error" role="alert"></div>
  </form><div class="tracking-tools">
-  <button type="button" id="reference-open">${glyph('search', 17)}Track by reference</button>
-  <button type="button" id="import-open">${glyph('file', 17)}Import numbers</button>
-  <button type="button" id="other-open">${glyph('add', 17)}More options</button>
-  <a href="#tracking-support">${glyph('help', 17)}Tracking help</a>
+  <button type="button" id="reference-open">${glyph('search', 17)}Track by Reference</button>
+  <button type="button" id="import-open">${glyph('file', 17)}Import Numbers</button>
+  <button type="button" id="other-open">${glyph('add', 17)}More Options</button>
+  <a href="#tracking-support">${glyph('help', 17)}Tracking Help</a>
  </div>`;
 }
 function trackingIntro(value) {
-  return `<div class="track-intro"><div class="wide-frame"><div><h1>Track a package</h1>
- <p>Enter your Fulfillment numbers or use the camera to scan a label.</p>
- <div class="tracking-box" id="entry-box"><label for="tracking-input" class="sr-only">Tracking numbers</label>${trackingForm(value)}</div></div>
- <div class="tracker-scene">${deliverySketch(2)}</div></div></div>`;
+  return `<div class="track-intro"><div class="wide-frame"><div><h1>Track a Package</h1>
+ <p>Enter up to 25 tracking numbers or scan a shipping label.</p>
+ <div class="tracking-box" id="entry-box"><label for="tracking-input" class="sr-only">Tracking Numbers</label>${trackingForm(value)}</div></div>
+ <aside class="number-guide" aria-label="Tracking Number Help"><h2>Find Your Tracking Number</h2>
+ <p>Look below the barcode on your shipping label or check the message from your sender. A Fulfillment tracking number starts with F and has 21 characters.</p>
+ ${actionLink('shipments', 'Find My Shipments')}</aside></div></div>`;
 }
 function trackingShortcuts() {
-  return `<nav class="tracking-shortcuts" aria-label="Tracking help">
+  return `<nav class="tracking-shortcuts" aria-label="Tracking Help">
  ${[
-   ['status', 'van', 'Understand a status', 'Explore each step in the journey.'],
-   ['proof-help', 'photo', 'Delivery photos', 'Find a photo of the handoff.'],
-   ['where-package', 'pin', 'Missing a package?', 'See what to check and who to ask.'],
+   ['status', 'van', 'Understand a Status', 'Explore each step in the journey.'],
+   ['proof-help', 'photo', 'Delivery Photos', 'Find a photo of the handoff.'],
+   ['where-package', 'pin', 'Missing a Package?', 'See what to check and who to ask.'],
  ]
    .map(
      ([key, icon, label, hint]) =>
@@ -980,32 +905,32 @@ function memberEntry() {
   const page = location.hash.slice(1).split('/')[0];
   const options = {
     'address-book': [
-      'Address book',
+      'Address Book',
       'Sign in to save a pickup or delivery address and reuse it on your next shipment.',
-      'mail',
+      'order',
     ],
     watchlist: [
       'Watchlist',
       'Sign in to keep packages on your watchlist and follow their latest updates across devices.',
-      3,
+      'delivery',
     ],
     shipments: [
-      'My shipments',
+      'My Shipments',
       'Sign in to open a shipment, print a shipping label or check the latest delivery details.',
-      0,
+      'sealing',
     ],
-    requests: ['My requests', 'Sign in to ask about a shipment or follow up on a reply from the team.', 'messages'],
+    requests: ['My Requests', 'Sign in to ask about a shipment or follow up on a reply from the team.', 'office'],
   };
-  const [title, copy, art] = options[page] || [
-    pageNames[page] || 'Your account',
+  const [title, copy, photo] = options[page] || [
+    pageNames[page] || 'Your Account',
     'Sign in to your Fulfillment account to continue.',
-    'account',
+    'business',
   ];
   app.innerHTML = `<div class="wide-frame member-entry" data-entrance><section>
   <h1>${esc(title)}</h1><p>${esc(copy)}</p>
-  <div class="button-row"><a class="btn" href="#sign-in" data-login-return>Sign in ${glyph('arrow', 18)}</a>${actionLink('register', 'Create an account', 'btn outline')}</div>
-  <div class="track-guest">${glyph('pin', 18)}<a href="#track">Track a package without signing in</a></div>
- </section><div>${guideArtwork(art)}</div></div>`;
+  <div class="button-row"><a class="btn" href="#sign-in" data-login-return>Sign In ${glyph('arrow', 18)}</a>${actionLink('register', 'Create an Account', 'btn outline')}</div>
+  <div class="track-guest">${glyph('pin', 18)}<a href="#track">Track a Package Without Signing In</a></div>
+ </section><div>${editorialImage(photo, true)}</div></div>`;
   const resume = location.hash;
   app.querySelector('[data-login-return]').onclick = () => {
     nextAfterLogin = resume;
@@ -1014,35 +939,28 @@ function memberEntry() {
 function accountScreen(page, body) {
   const help = {
     'sign-in': [
-      'Your shipments in one place',
+      'Your Shipments in One Place',
       'Manage pickups, reprint a shipping label or check your saved packages.',
-      3,
     ],
     register: [
-      'An easier way to ship',
+      'An Easier Way to Ship',
       'Save frequent addresses, print your labels and follow pickups from the same account.',
-      0,
     ],
     'forgot-password': [
-      'Look for a reset link',
+      'Look for a Reset Link',
       'Use the email address you signed up with. Check your spam folder if the message is missing.',
-      'mail',
     ],
-    'check-email': [
-      'Open your inbox',
-      'Use the newest email from Fulfillment to finish confirming your account.',
-      'mail',
-    ],
-    'reset-password': ['Protect your account', 'Choose a password you haven’t used on another website.', 'account'],
-    'auth-confirmed': ['Ready to ship', 'Open your account to create a shipment or follow a delivery.', 1],
+    'check-email': ['Open Your Inbox', 'Use the newest email from Fulfillment to finish confirming your account.'],
+    'reset-password': ['Protect Your Account', 'Choose a password you haven’t used on another website.'],
+    'auth-confirmed': ['Ready to Ship', 'Open your account to create a shipment or follow a delivery.'],
   };
-  const [title, note, art] = help[page] || help['sign-in'];
+  const [title, note] = help[page] || help['sign-in'];
   return `<section class="auth-page"><div class="auth-layout"><section class="auth-main">
  <a class="auth-back" href="#home">${glyph('arrow', 16)} Home</a>
  <h1>${esc(authScreenNames[page])}</h1>${body}</section>
- <aside class="auth-aside"><div class="auth-scene">${guideArtwork(art)}</div>
+ <aside class="auth-aside">${['sign-in', 'register'].includes(page) ? `<div class="auth-scene">${editorialImage(page === 'register' ? 'order' : 'business', true)}</div>` : glyph(page === 'reset-password' ? 'user' : 'mail', 30)}
  <h2>${title}</h2><p>${note}</p>
- <div class="auth-help">${glyph('help', 19)}<a href="#account-help">Account help</a><a href="#contact">Contact us</a></div></aside></div></section>`;
+ <div class="auth-help">${glyph('help', 19)}<a href="#account-help">Account Help</a><a href="#contact">Contact Us</a></div></aside></div></section>`;
 }
 function bindPasswordFeedback() {
   const f = app.querySelector('#register-form,#password-form');
@@ -1100,28 +1018,28 @@ function editorialImage(key, priority = false) {
 const requestTags = {
   pickup: 'Pickup',
   redelivery: 'Redelivery',
-  change: 'Delivery change',
-  missing: 'Missing package',
+  change: 'Delivery Change',
+  missing: 'Missing Package',
   claim: 'Loss or damage',
   returns: 'Return',
   billing: 'Billing',
-  coverage: 'Route check',
-  contents: 'Item review',
-  business: 'Business shipping',
-  other: 'General question',
+  coverage: 'Route Check',
+  contents: 'Item Review',
+  business: 'Business Shipping',
+  other: 'General Question',
 };
 const requestPrompt = {
-  pickup: 'Request a pickup',
+  pickup: 'Request a Pickup',
   redelivery: 'Request another attempt',
-  change: 'Ask for a change',
-  missing: 'Report a missing package',
+  change: 'Ask for a Change',
+  missing: 'Report a Missing Package',
   claim: 'Report damage or loss',
-  returns: 'Get help with a return',
-  billing: 'Ask about a charge',
-  coverage: 'Check a route',
-  contents: 'Ask about an item',
-  business: 'Plan business shipments',
-  other: 'Start a request',
+  returns: 'Get Help with a Return',
+  billing: 'Ask About a Charge',
+  coverage: 'Check a Route',
+  contents: 'Ask About an Item',
+  business: 'Plan Business Shipments',
+  other: 'Start a Request',
 };
 function contactLinks() {
   const c = companyInfo;
@@ -1131,22 +1049,21 @@ function addressBlock() {
   const c = companyInfo;
   return `<address class="company-address"><strong>${c.name}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
 }
-function deskHead(title, intro, group = 'Help center', link = 'support', controls = '', widget = '') {
-  const page = document.body.dataset.route,
-    art = artworkFor[page];
-  const include =
-    art !== undefined &&
-    !['sitemap', 'quote', 'address-book', 'requests', 'request-inbox', 'service-notices'].includes(page);
-  return `<header class="desk-head ${include ? 'with-scene' : 'compact-head'}"><div class="wide-frame">
+function deskHead(title, intro, group = 'Help Center', link = 'support', controls = '', widget = '') {
+  const page = document.body.dataset.route;
+  const compact = ['sitemap', 'quote', 'address-book', 'requests', 'request-inbox', 'service-notices'].includes(
+    page,
+  );
+  return `<header class="desk-head ${compact ? 'compact-head' : widget ? 'with-lookup' : 'guide-head'}"><div class="wide-frame">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="#home">Home</a>${group && title !== group ? `${glyph('right', 14)}<a href="#${link}">${esc(group)}</a>` : ''}${glyph('right', 14)}<span aria-current="page">${esc(title)}</span></nav>
   <div class="topic-title"><h1>${esc(title)}</h1><p>${esc(intro)}</p>${controls ? `<div class="button-row">${controls}</div>` : ''}${widget}</div>
-  ${include ? `<div class="topic-visual">${guideArtwork(art)}</div>` : ''}</div></header>`;
+ </div></header>`;
 }
-function routeList(list, label = 'Useful links') {
+function routeList(list, label = 'Useful Links') {
   return `<nav class="desk-list" aria-label="${esc(label)}">${list.map(([key, title, hint, icon]) => `<a href="#${esc(key)}">${icon ? glyph(icon, 23) : ''}<div><strong>${esc(title || menuLabels[key] || pageNames[key])}</strong>${hint ? `<p>${esc(hint)}</p>` : ''}</div>${glyph('right', 18)}</a>`).join('')}</nav>`;
 }
 function companyBand() {
-  return `<aside class="service-foot"><div class="wide-frame"><div><h2>Need help with a shipment?</h2><p>Have your tracking number handy if you already have a label.</p></div><div class="button-row">${actionLink('contact', 'Contact us', 'btn outline')}${actionLink('requests', 'Service requests')}</div></div></aside>`;
+  return `<aside class="service-foot"><div class="wide-frame"><div><h2>Need Help with a Shipment?</h2><p>Have your tracking number handy if you already have a label.</p></div><div class="button-row">${actionLink('contact', 'Contact Us', 'btn outline')}${actionLink('requests', 'Service Requests')}</div></div></aside>`;
 }
 function deskSteps(steps) {
   const numbered = [
@@ -1166,7 +1083,7 @@ function deskSteps(steps) {
   return `<${list} class="desk-steps ${numbered ? 'ordered' : 'by-topic'}">${steps.map(([title, details, id, label]) => `<li><h2>${esc(title)}</h2><p>${esc(details)}</p>${id ? actionLink(id, label || menuLabels[id] || pageNames[id]) : ''}</li>`).join('')}</${list}>`;
 }
 function deliveryLookup() {
-  return `<form class="desk-lookup" data-lookup><label>Tracking number<input autocomplete="off" maxlength="55" name="tracking" required autocapitalize="characters" spellcheck="false" placeholder="Tracking number"></label><button class="btn">Track ${glyph('arrow', 18)}</button><small role="alert"></small></form>`;
+  return `<form class="desk-lookup" data-lookup><label>Tracking Number<input autocomplete="off" maxlength="55" name="tracking" required autocapitalize="characters" spellcheck="false" placeholder="Tracking number"></label><button class="btn">Track ${glyph('arrow', 18)}</button><small role="alert"></small></form>`;
 }
 app.addEventListener('submit', (event) => {
   const form = event.target;
@@ -1194,10 +1111,10 @@ function articlePage(id) {
     'cancel-shipment',
     'pickup',
   ].includes(id)
-    ? ['Shipping guide', 'guide']
+    ? ['Shipping Guide', 'guide']
     : ['where-package', 'status', 'proof-help', 'delivery-notice'].includes(id)
-      ? ['Tracking help', 'tracking-support']
-      : ['Help center', 'support'];
+      ? ['Tracking Help', 'tracking-support']
+      : ['Help Center', 'support'];
   const hasForm = tracker && p.action === 'track';
   const consult =
     p.topic && p.action !== 'requests/' + p.topic ? actionLink('requests/' + p.topic, requestPrompt[p.topic]) : '';
@@ -1213,17 +1130,17 @@ function articlePage(id) {
    ${id === 'alerts' ? '<div data-public-alerts class="live-alerts" aria-live="polite">Checking published notices…</div>' : ''}
    ${id === 'coverage' ? coverageTool() : ''}
    ${id === 'measurements' ? '<div class="measure-guide">' + measurementArt() + '</div>' : ''}
-   ${id === 'address-guide' ? '<div class="address-example"><p class="scene-label">Business mailing example</p>' + addressBlock() + '<small>For correspondence only. Confirm any drop-off with the team first.</small></div>' : ''}
+   ${id === 'address-guide' ? '<div class="address-example"><p class="scene-label">Business Mailing Example</p>' + addressBlock() + '<small>For correspondence only. Confirm any drop-off with the team first.</small></div>' : ''}
    ${id === 'packing' ? packingCheck() : ''}
    <div>${deskSteps(p.sections)}</div>
    <div class="button-row">${actionLink(p.action, p.cta, 'btn outline')}${consult}</div>
   </article><aside>${photos ? `<div class="desk-thumb">${editorialImage(photos, true)}</div>` : ''}
-  <h2>Related tools</h2>${routeList(
+  <h2>Related Tools</h2>${routeList(
     p.related.map((k) => [k, null, null, navNotes[k]?.[0]]),
-    'Related tools',
+    'Related Tools',
   )}
   ${!hasForm && tracker ? deliveryLookup() : ''}
-  <div class="desk-support"><h3>Talk to our team</h3>${contactLinks()}</div></aside></div>` +
+  <div class="desk-support"><h3>Talk to Our Team</h3>${contactLinks()}</div></aside></div>` +
     companyBand();
   if (id === 'alerts') showServiceAlerts(routeVersion);
   if (id === 'coverage') bindCoverage();
@@ -1231,8 +1148,8 @@ function articlePage(id) {
 }
 function coverageTool() {
   const states = usStates.map(([key, label]) => `<option value="${key}">${esc(label)} (${key})</option>`).join('');
-  return `<form id="route-check" class="desk-tool clean-form"><h2>Check the service area</h2><div class="pair-fields">${['Pickup state', 'Destination state'].map((label, i) => `<label>${label}<select name="state${i}" required><option value="">Choose state</option>${states}<option value="outside">Outside the listed area</option></select></label>`).join('')}</div>
- <button class="btn outline">Check coverage</button><div aria-live="polite"></div></form>`;
+  return `<form id="route-check" class="desk-tool clean-form"><h2>Check the Service Area</h2><div class="pair-fields">${['Pickup State', 'Destination State'].map((label, i) => `<label>${label}<select name="state${i}" required><option value="">Choose State</option>${states}<option value="outside">Outside the Listed Area</option></select></label>`).join('')}</div>
+ <button class="btn outline">Check Coverage</button><div aria-live="polite"></div></form>`;
 }
 function bindCoverage() {
   const f = $('#route-check'),
@@ -1243,13 +1160,13 @@ function bindCoverage() {
     const a = f.elements.state0.value,
       b = f.elements.state1.value;
     out.innerHTML = [a, b].every((v) => usStates.some(([code]) => code === v))
-      ? `<strong>${esc(a)} to ${esc(b)} is within our US booking area.</strong><p>Request a route check with both ZIP codes for pickup availability and timing.</p>${actionLink('requests/coverage', 'Request a route check')}`
+      ? `<strong>${esc(a)} to ${esc(b)} is within our US booking area.</strong><p>Request a route check with both ZIP codes for pickup availability and timing.</p>${actionLink('requests/coverage', 'Request a Route Check')}`
       : 'We only book shipments within the 50 states and Washington, DC.';
   };
 }
 function packingCheck() {
-  return `<div class="desk-tool checklist"><div><h2>Packing checklist</h2><output aria-live="polite">0 of 4</output></div><progress value="0" max="4" aria-label="Packing progress"></progress>
- ${['Contents are secured', 'Box is sealed', 'Weight and size are checked', 'Label is flat and readable'].map((s) => `<label><input type="checkbox">${esc(s)}</label>`).join('')}<div data-packed hidden>${actionLink('pickup', 'Arrange pickup')}</div></div>`;
+  return `<div class="desk-tool checklist"><div><h2>Packing Checklist</h2><output aria-live="polite">0 of 4</output></div><progress value="0" max="4" aria-label="Packing Progress"></progress>
+ ${['Contents Are Secured', 'Box Is Sealed', 'Weight and Size Are Checked', 'Label Is Flat and Readable'].map((s) => `<label><input type="checkbox">${esc(s)}</label>`).join('')}<div data-packed hidden>${actionLink('pickup', 'Arrange Pickup')}</div></div>`;
 }
 function bindPackingCheck() {
   const el = $('.checklist');
@@ -1263,48 +1180,48 @@ function bindPackingCheck() {
 function companyPage() {
   const c = companyInfo;
   app.innerHTML =
-    `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US parcel delivery by Artisan Mart LLC</h1>
+    `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US Parcel Delivery by Artisan Mart LLC</h1>
  <p>Fulfillment is the domestic parcel service of Artisan Mart LLC. We work with people and businesses across the United States.</p>
  <p>We began delivering packages on ${c.launch}. You’ll see Fulfillment on shipping labels and Artisan Mart LLC on company records.</p>
- <div class="button-row">${actionLink('services', 'Our services', 'btn')}${actionLink('contact', 'Contact us')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
- <section class="wide-frame desk-main company-record"><article><h2>Company information</h2><dl class="company-lines"><div><dt>Operator</dt><dd>${c.name}</dd></div><div><dt>Florida filing date</dt><dd>${c.launch}</dd></div>
- <div><dt>Florida document</dt><dd><a href="${esc(c.record)}" target="_blank" rel="noopener">${c.filing} · View state record ${glyph('outside', 15)}</a></dd></div>
- <div><dt>Service area</dt><dd>50 US states and Washington, DC</dd></div></dl></article>
- <aside><h2>Business office</h2>${addressBlock()}<p>Contact us before sending a return or visiting the office.</p>${contactLinks()}</aside></section>` +
+ <div class="button-row">${actionLink('services', 'Our Services', 'btn')}${actionLink('contact', 'Contact Us')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
+ <section class="wide-frame desk-main company-record"><article><h2>Company Information</h2><dl class="company-lines"><div><dt>Operator</dt><dd>${c.name}</dd></div><div><dt>Florida Filing Date</dt><dd>${c.launch}</dd></div>
+ <div><dt>Florida Document</dt><dd><a href="${esc(c.record)}" target="_blank" rel="noopener">${c.filing} · View State Record ${glyph('outside', 15)}</a></dd></div>
+ <div><dt>Service Area</dt><dd>50 US states and Washington, DC</dd></div></dl></article>
+ <aside><h2>Business Office</h2>${addressBlock()}<p>Contact us before sending a return or visiting the office.</p>${contactLinks()}</aside></section>` +
     companyBand();
 }
 function businessPage() {
   app.innerHTML =
-    `<section class="wide-frame about-feature business-feature" data-entrance><div><p class="scene-label">Business shipping</p><h1 data-enter>Keep orders and labels together</h1>
+    `<section class="wide-frame about-feature business-feature" data-entrance><div><p class="scene-label">Business Shipping</p><h1 data-enter>Keep Orders and Labels Together</h1>
  <p>Use your order number as the shipment reference. Find a label again, check a handoff or follow a return from your account.</p>
- <div class="button-row">${actionLink('ship', 'Create a shipment', 'btn')}${actionLink('requests/business', 'Plan regular pickups')}</div></div><div class="about-portrait">${editorialImage('business', true)}</div></section>
+ <div class="button-row">${actionLink('ship', 'Create a Shipment', 'btn')}${actionLink('requests/business', 'Plan Regular Pickups')}</div></div><div class="about-portrait">${editorialImage('business', true)}</div></section>
  <div class="wide-frame desk-main"><article>
  ${deskSteps([
    [
-     'Save pickup locations',
+     'Save Pickup Locations',
      'Choose a saved sender or recipient before adding a new package. Check any unit or dock number for this order.',
      'address-book',
-     'Manage addresses',
+     'Manage Addresses',
    ],
    [
-     'Keep one reference per order',
+     'Keep One Reference per Order',
      'Use Additional details to link the label to your store order. Only your signed-in account can look up your references.',
      'shipments',
-     'View shipments',
+     'View Shipments',
    ],
    [
-     'Give your customer a way to track',
+     'Give Your Customer a Way to Track',
      'Share the unique tracking number. The recipient can see recorded events and any shared delivery proof without creating an account.',
      'track',
-     'Open tracking',
+     'Open Tracking',
    ],
  ])}
- </article><aside><h2>Shipping tools</h2>${routeList([
-   ['quote', 'Calculate a rate', null, 'calculator'],
-   ['packaging', 'Pick packaging', null, 'box'],
-   ['billing', 'Review charges', null, 'file'],
-   ['returns', 'Arrange a return', null, 'undo'],
- ])}<button type="button" id="company-reference" class="btn outline">Find by reference</button></aside></div>` +
+ </article><aside><h2>Shipping Tools</h2>${routeList([
+   ['quote', 'Calculate a Rate', null, 'calculator'],
+   ['packaging', 'Pick Packaging', null, 'box'],
+   ['billing', 'Review Charges', null, 'file'],
+   ['returns', 'Arrange a Return', null, 'undo'],
+ ])}<button type="button" id="company-reference" class="btn outline">Find by Reference</button></aside></div>` +
     companyBand();
   $('#company-reference').onclick = referenceModal;
 }
@@ -1320,32 +1237,32 @@ function contactPage(emailOnly = false) {
     `<div class="wide-frame desk-main"><article>${
       emailOnly
         ? emailForm()
-        : `<h2>How can we help?</h2>${routeList([
-            ['requests/pickup', 'Request a pickup', 'Choose a collection day and window for a label.', 'calendar'],
+        : `<h2>How Can We Help?</h2>${routeList([
+            ['requests/pickup', 'Request a Pickup', 'Choose a collection day and window for a label.', 'calendar'],
             [
               'requests/missing',
-              'Locate a shipment',
+              'Locate a Shipment',
               'Report a missed delivery or an unexpected tracking gap.',
               'pin',
             ],
-            ['requests/change', 'Update delivery details', 'Tell us about a change that needs approval.', 'edit'],
-            ['requests/claim', 'Report damage', 'Keep the box, label and photos for review.', 'box'],
-            ['requests/billing', 'Review a charge', 'Ask about a quote or the amount on a shipment.', 'file'],
-            ['requests/other', 'Other questions', 'Write to the team from your account.', 'help'],
-          ])}<div class="button-row">${actionLink('requests', 'My requests', 'btn outline')}${actionLink('email', 'Email us')}</div>`
+            ['requests/change', 'Update Delivery Details', 'Tell us about a change that needs approval.', 'edit'],
+            ['requests/claim', 'Report Damage', 'Keep the box, label and photos for review.', 'box'],
+            ['requests/billing', 'Review a Charge', 'Ask about a quote or the amount on a shipment.', 'file'],
+            ['requests/other', 'Other Questions', 'Write to the team from your account.', 'help'],
+          ])}<div class="button-row">${actionLink('requests', 'My Requests', 'btn outline')}${actionLink('email', 'Email Us')}</div>`
     }</article>
- <aside class="contact-office"><h2>Customer service</h2>${contactLinks()}<p>For tracking questions, include the number from your label. Keep passwords, payment details and verification codes private.</p>
- <h2>Business mailing address</h2>${addressBlock()}<p>Arrange pickup through the carrier. Check with us before mailing parcels to this address.</p>${actionLink('about', 'Company information')}</aside></div>`;
+ <aside class="contact-office"><h2>Customer Service</h2>${contactLinks()}<p>For tracking questions, include the number from your label. Keep passwords, payment details and verification codes private.</p>
+ <h2>Business Mailing Address</h2>${addressBlock()}<p>Arrange pickup through the carrier. Check with us before mailing parcels to this address.</p>${actionLink('about', 'Company Information')}</aside></div>`;
   if (emailOnly) bindSupportEmail();
 }
 function emailForm() {
-  return `<form id="compose-email" class="clean-form"><h2>Write an email</h2><p>To <strong>${companyInfo.mail}</strong></p>
+  return `<form id="compose-email" class="clean-form"><h2>Write an Email</h2><p>To <strong>${companyInfo.mail}</strong></p>
  <label>Topic<select name="topic">${Object.entries(requestTags)
    .map(([k, v]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${v}</option>`)
    .join('')}</select></label>
- <label>Tracking number (optional)<input name="tracking" maxlength="60" autocomplete="off"></label>
+ <label>Tracking Number (optional)<input name="tracking" maxlength="60" autocomplete="off"></label>
  <label>Message<textarea name="body" required rows="6" maxlength="1000" placeholder="What happened and how can we help?"></textarea></label>
- <button type="submit" class="btn">Open email app ${glyph('mail', 18)}</button><div role="status" class="compose-status"></div>
+ <button type="submit" class="btn">Open Email App ${glyph('mail', 18)}</button><div role="status" class="compose-status"></div>
  <p>Send the draft from your email app. You can also ${linkTo('requests/other', 'write directly from your account')}.</p></form>`;
 }
 function bindSupportEmail() {
@@ -1367,12 +1284,12 @@ function bindSupportEmail() {
     const topic = requestTags[f.elements.topic.value],
       subject = 'Fulfillment · ' + topic + (id ? ' · ' + id : '');
     const message = (id ? 'Tracking number: ' + id + '\r\n\r\n' : '') + body;
-    out.innerHTML = `<p>If no app opens, email ${companyInfo.mail} or copy the draft.</p><button type="button" class="plain">Copy draft</button>`;
+    out.innerHTML = `<p>If no app opens, email ${companyInfo.mail} or copy the draft.</p><button type="button" class="plain">Copy Draft</button>`;
     out.querySelector('button').onclick = async (e) => {
       let b = e.target;
       try {
         await navigator.clipboard.writeText(subject + '\n\n' + message);
-        b.textContent = 'Draft copied';
+        b.textContent = 'Draft Copied';
       } catch {
         b.textContent = 'Select and copy the message above';
       }
@@ -1390,39 +1307,39 @@ function bindSupportEmail() {
 function shippingGuide() {
   const groups = [
     [
-      'Before booking',
+      'Before Booking',
       [
-        ['coverage', 'Check your route', 'Confirm pickup and destination coverage.', 'pin'],
-        ['restricted', 'Check the contents', 'Find out when to ask for a review.', 'file'],
-        ['quote', 'Calculate a rate', 'Compare scale and dimensional weight.', 'calculator'],
+        ['coverage', 'Check Your Route', 'Confirm pickup and destination coverage.', 'pin'],
+        ['restricted', 'Check the Contents', 'Find out when to ask for a review.', 'file'],
+        ['quote', 'Calculate a Rate', 'Compare scale and dimensional weight.', 'calculator'],
       ],
     ],
     [
-      'Pack and label',
+      'Pack and Label',
       [
-        ['packaging', 'Find packaging', 'Compare the available sizes.', 'box'],
-        ['packing', 'Pack a parcel', 'Use the four-step checklist.', 'check'],
-        ['measurements', 'Measure a box', 'Convert ounces to pounds.', 'calculator'],
-        ['address-guide', 'Write an address', 'Check street, unit, state and ZIP.', 'pin'],
+        ['packaging', 'Find Packaging', 'Compare the available sizes.', 'box'],
+        ['packing', 'Pack a Parcel', 'Use the four-step checklist.', 'check'],
+        ['measurements', 'Measure a Box', 'Convert ounces to pounds.', 'calculator'],
+        ['address-guide', 'Write an Address', 'Check street, unit, state and ZIP.', 'pin'],
       ],
     ],
     [
-      'After booking',
+      'After Booking',
       [
-        ['labels', 'Print a label', 'Open the correct label and save a copy.', 'label'],
-        ['pickup', 'Request a pickup', 'Pick a preferred collection window.', 'calendar'],
-        ['track', 'Check the journey', 'View the most recent recorded event.', 'van'],
-        ['returns', 'Send a return', 'Prepare a replacement label.', 'undo'],
+        ['labels', 'Print a Label', 'Open the correct label and save a copy.', 'label'],
+        ['pickup', 'Request a Pickup', 'Pick a preferred collection window.', 'calendar'],
+        ['track', 'Check the Journey', 'View the most recent recorded event.', 'van'],
+        ['returns', 'Send a Return', 'Prepare a replacement label.', 'undo'],
       ],
     ],
   ];
   app.innerHTML =
     deskHead(
-      'Shipping guide',
+      'Shipping Guide',
       'Start with the route and contents. Then choose packaging, create a label and prepare for pickup.',
-      'Help center',
+      'Help Center',
       'support',
-      actionLink('how-to-ship', 'How to ship', 'btn') + actionLink('ship', 'Create a shipment'),
+      actionLink('how-to-ship', 'How to Ship', 'btn') + actionLink('ship', 'Create a Shipment'),
     ) +
     `<div class="wide-frame guide-columns">${groups.map(([t, links]) => `<section><h2>${t}</h2>${routeList(links, t)}</section>`).join('')}</div>` +
     companyBand();
@@ -1430,72 +1347,72 @@ function shippingGuide() {
 function howToShip() {
   app.innerHTML =
     deskHead(
-      'How to ship a package',
+      'How to Ship a Package',
       'Create one label per box. Keep a scale, measuring tape and both addresses handy.',
-      'Shipping guide',
+      'Shipping Guide',
       'guide',
-      actionLink('ship', 'Start a shipment', 'btn'),
+      actionLink('ship', 'Start a Shipment', 'btn'),
     ) +
     `<div class="desk-main wide-frame"><article>${deskSteps([
       [
-        'Check the route',
+        'Check the Route',
         'The pickup and destination must be within the 50 US states or Washington, DC. Check special handling before you pack.',
         'coverage',
-        'Check the service area',
+        'Check the Service Area',
       ],
       [
-        'Pack and weigh your box',
+        'Pack and Weigh Your Box',
         'Fill the gaps and seal the package. Record the total weight and outside measurements.',
         'packing',
-        'Use the packing checklist',
+        'Use the Packing Checklist',
       ],
       [
-        'Add pickup and delivery details',
+        'Add Pickup and Delivery Details',
         'Choose an address suggestion or enter a complete street address manually. Include each unit, full name and a reachable phone number.',
         'address-guide',
-        'See the US address format',
+        'See the US Address Format',
       ],
       [
-        'Select a service',
+        'Select a Service',
         'Compare the two services, add an optional order reference and review the charge status. Sign in before creating the shipment.',
         'services',
-        'Compare services',
+        'Compare Services',
       ],
       [
-        'Print your label',
+        'Print Your Label',
         'Confirm the tracking number and both addresses. Place the barcode on a clean, flat area.',
         'labels',
-        'See label instructions',
+        'See Label Instructions',
       ],
       [
-        'Hand off the parcel',
+        'Hand Off the Parcel',
         'Request collection, check the carrier reply and have the labeled box ready. Share the tracking number with the recipient.',
         'pickup',
-        'Arrange collection',
+        'Arrange Collection',
       ],
-    ])}</article><aside><div class="desk-thumb">${editorialImage('order', true)}</div><h2>Get started</h2>${routeList([['quote'], ['ship'], ['address-book'], ['shipments']])}</aside></div>` +
+    ])}</article><aside><div class="desk-thumb">${editorialImage('order', true)}</div><h2>Get Started</h2>${routeList([['quote'], ['ship'], ['address-book'], ['shipments']])}</aside></div>` +
     companyBand();
 }
 function servicesPage() {
   app.innerHTML =
     deskHead(
-      'Shipping services',
+      'Shipping Services',
       'Pick the service that fits your schedule. Confirm timing and any pending charge before handing over a package.',
-      'Business shipping',
+      'Business Shipping',
       'business',
     ) +
     `<div class="wide-frame service-compare">${[
       [
         'van',
         'Standard',
-        'Everyday packages',
+        'Everyday Packages',
         'Choose this when your pickup and delivery dates are flexible.',
         'standard',
       ],
       [
         'clock',
         'Express',
-        'Time-sensitive packages',
+        'Time-Sensitive Packages',
         'Request priority handling. Give us your required date so we can confirm availability before you commit.',
         'express',
       ],
@@ -1505,12 +1422,12 @@ function servicesPage() {
  ${glyph(icon, 34)}<p class="scene-label">${label}</p><h2>Fulfillment ${title}</h2><p>${body}</p>${actionLink('ship/' + k, 'Choose ' + title, 'btn outline')}</section>`,
       )
       .join('')}</div>
- <section class="wide-frame detail-band"><h2>What both services include</h2>${routeList([
-   ['labels', 'A unique tracking number', 'Print your label from My shipments.', 'label'],
-   ['status', 'Tracking history', 'See the location and time of recorded events.', 'pin'],
-   ['proof-help', 'Delivery confirmation', 'Check the handoff method and any available photo.', 'camera'],
+ <section class="wide-frame detail-band"><h2>What Both Services Include</h2>${routeList([
+   ['labels', 'A Unique Tracking Number', 'Print your label from My shipments.', 'label'],
+   ['status', 'Tracking History', 'See the location and time of recorded events.', 'pin'],
+   ['proof-help', 'Delivery Confirmation', 'Check the handoff method and any available photo.', 'camera'],
  ])}
- <div class="button-row">${actionLink('quote', 'Calculate a rate', 'btn')}${actionLink('coverage', 'Check service area')}</div></section>` +
+ <div class="button-row">${actionLink('quote', 'Calculate a Rate', 'btn')}${actionLink('coverage', 'Check Service Area')}</div></section>` +
     companyBand();
 }
 function packagingPage() {
@@ -1529,21 +1446,21 @@ function packagingPage() {
   );
   app.innerHTML =
     deskHead(
-      'Find your packaging',
+      'Find Your Packaging',
       'Pick a size to start shipping. If you need supplies, ask our team about availability.',
-      'Shipping guide',
+      'Shipping Guide',
       'guide',
     ) +
-    `<div class="wide-frame package-catalog"><div class="pack-bar"><div><h2>Package sizes</h2><p>Length × width × height</p></div><div class="resource-switch" role="group" aria-label="Box measurements"><button aria-pressed="true">Inches</button><button aria-pressed="false">Centimeters</button></div></div>
+    `<div class="wide-frame package-catalog"><div class="pack-bar"><div><h2>Package Sizes</h2><p>Length × width × height</p></div><div class="resource-switch" role="group" aria-label="Box Measurements"><button aria-pressed="true">Inches</button><button aria-pressed="false">Centimeters</button></div></div>
  <ul>${sorted
    .map(
      (
        p,
      ) => `<li><div class="catalog-art">${packageArt(p.id)}</div><div><h3>${esc(p.name)}</h3><p>${esc(types[p.id])}</p></div>
- <strong data-dims>${p.dims ? p.dims.join(' × ') + ' in' : 'Use actual size'}</strong><a href="#ship/${p.id}" aria-label="Use ${esc(p.name)}" class="text-action">Use this size ${glyph('arrow', 17)}</a></li>`,
+ <strong data-dims>${p.dims ? p.dims.join(' × ') + ' in' : 'Use Actual Size'}</strong><a href="#ship/${p.id}" aria-label="Use ${esc(p.name)}" class="text-action">Use this Size ${glyph('arrow', 17)}</a></li>`,
    )
    .join('')}</ul>
- <div class="pack-bar"><div><h2>Using your own box?</h2><p>Choose standard packaging and enter its actual outside measurements.</p></div>${actionLink('ship/own', 'Use my packaging', 'btn outline')}</div></div>` +
+ <div class="pack-bar"><div><h2>Using Your Own Box?</h2><p>Choose standard packaging and enter its actual outside measurements.</p></div>${actionLink('ship/own', 'Use My Packaging', 'btn outline')}</div></div>` +
     companyBand();
   const buttons = all('.pack-bar button');
   buttons.forEach(
@@ -1563,96 +1480,96 @@ function supportHub() {
   const groups = [
     [
       'pin',
-      'Track and receive',
+      'Track and Receive',
       [
-        ['track', 'Track a package'],
-        ['status', 'Understand a status'],
-        ['proof-help', 'View delivery photos'],
-        ['where-package', 'Find a missing parcel'],
+        ['track', 'Track a Package'],
+        ['status', 'Understand a Status'],
+        ['proof-help', 'View Delivery Photos'],
+        ['where-package', 'Find a Missing Parcel'],
       ],
     ],
     [
       'box',
-      'Send a package',
+      'Send a Package',
       [
-        ['how-to-ship', 'How to ship'],
-        ['quote', 'Calculate a rate'],
-        ['pickup', 'Request a pickup'],
-        ['labels', 'Print a shipping label'],
+        ['how-to-ship', 'How to Ship'],
+        ['quote', 'Calculate a Rate'],
+        ['pickup', 'Request a Pickup'],
+        ['labels', 'Print a Shipping Label'],
       ],
     ],
     [
       'undo',
-      'Change or return',
+      'Change or Return',
       [
-        ['delivery-change', 'Change delivery details'],
-        ['delivery-notice', 'Request redelivery'],
-        ['cancel-shipment', 'Cancel a shipment'],
-        ['returns', 'Return an item'],
+        ['delivery-change', 'Change Delivery Details'],
+        ['delivery-notice', 'Request Redelivery'],
+        ['cancel-shipment', 'Cancel a Shipment'],
+        ['returns', 'Return an Item'],
       ],
     ],
     [
       'file',
-      'Charges and claims',
+      'Charges and Claims',
       [
-        ['billing', 'Check charges'],
-        ['claims', 'Report loss or damage'],
-        ['requests', 'Follow up on a request'],
+        ['billing', 'Check Charges'],
+        ['claims', 'Report Loss or Damage'],
+        ['requests', 'Follow Up on a Request'],
       ],
     ],
     [
       'user',
-      'Manage an account',
+      'Manage an Account',
       [
-        ['account', 'Your account'],
-        ['address-book', 'Address book'],
-        ['account-help', 'Sign-in help'],
-        ['preferences', 'Tracking preferences'],
+        ['account', 'Your Account'],
+        ['address-book', 'Address Book'],
+        ['account-help', 'Sign-in Help'],
+        ['preferences', 'Tracking Preferences'],
       ],
     ],
     [
       'help',
-      'Speak to the team',
+      'Speak to the Team',
       [
-        ['contact', 'Customer service'],
-        ['email', 'Email support'],
-        ['alerts', 'Service alerts'],
-        ['coverage', 'US coverage'],
+        ['contact', 'Customer Service'],
+        ['email', 'Email Support'],
+        ['alerts', 'Service Alerts'],
+        ['coverage', 'US Coverage'],
       ],
     ],
   ];
-  const helpBox = `<form class="help-search" role="search"><label for="support-search" class="sr-only">Search for help</label><div><input required name="help" type="search" id="support-search" autocomplete="off" maxlength="130" placeholder="Search help topics"><button class="btn">Search ${glyph('search', 18)}</button></div><div id="support-matches" hidden></div></form>`;
+  const helpBox = `<form class="help-search" role="search"><label for="support-search" class="sr-only">Search for Help</label><div><input required name="help" type="search" id="support-search" autocomplete="off" maxlength="130" placeholder="Search help topics"><button class="btn">Search ${glyph('search', 18)}</button></div><div id="support-matches" hidden></div></form>`;
   app.innerHTML =
-    deskHead('Help center', 'Find answers about shipping, delivery and your account.', '', 'support', '', helpBox) +
+    deskHead('Help Center', 'Find answers about shipping, delivery and your account.', '', 'support', '', helpBox) +
     `<div class="wide-frame help-desk">
  <div class="guide-columns">${groups.map(([icon, name, links]) => `<section><h2>${glyph(icon, 24)} ${name}</h2>${routeList(links, name)}</section>`).join('')}</div>
- <section class="desk-faq"><h2>Frequently asked questions</h2>${faqMarkup(commonFaq)}</section></div>` +
+ <section class="desk-faq"><h2>Frequently Asked Questions</h2>${faqMarkup(commonFaq)}</section></div>` +
     companyBand();
   bindHelpSearch();
 }
 function trackingSupport() {
   app.innerHTML =
     deskHead(
-      'Tracking help',
+      'Tracking Help',
       'Find the number on your label or in the sender’s message. You can track a package without signing in.',
-      'Help center',
+      'Help Center',
       'support',
       '',
       deliveryLookup(),
     ) +
-    `<div class="wide-frame desk-main"><article><h2>Other ways to find a package</h2>
+    `<div class="wide-frame desk-main"><article><h2>Other Ways to Find a Package</h2>
  ${routeList([
    [
      'track',
-     'Scan a label or upload a picture',
+     'Scan a Label or Upload a Picture',
      'Open the camera icon in tracking. Confirm the number before looking it up.',
      'camera',
    ],
-   ['watchlist', 'Open watched packages', 'Sign in to see numbers you saved to your account.', 'bookmark'],
-   ['shipments', 'Look up your own labels', 'Search by tracking number, name or reference.', 'box'],
+   ['watchlist', 'Open Watched Packages', 'Sign in to see numbers you saved to your account.', 'bookmark'],
+   ['shipments', 'Look Up Your Own Labels', 'Search by tracking number, name or reference.', 'box'],
  ])}
- <button class="btn outline" data-find-ref>Track by reference</button></article>
- <aside><h2>Resolve a tracking issue</h2>${routeList([['status'], ['delivery-notice'], ['proof-help'], ['claims'], ['where-package']])}</aside></div>` +
+ <button class="btn outline" data-find-ref>Track by Reference</button></article>
+ <aside><h2>Resolve a Tracking Issue</h2>${routeList([['status'], ['delivery-notice'], ['proof-help'], ['claims'], ['where-package']])}</aside></div>` +
     companyBand();
   $('[data-find-ref]').onclick = referenceModal;
 }
@@ -1660,61 +1577,61 @@ function policyPage(privacy) {
   const sections = privacy
     ? [
         [
-          'Details used for shipping',
+          'Details Used for Shipping',
           'Artisan Mart LLC operates Fulfillment. We use account details, addresses, contact information, instructions and measurements to arrange bookings, identify parcels and deliver them. Support requests and replies are retained in your account.',
         ],
         [
-          'Tracking and photos',
+          'Tracking and Photos',
           'A person with a tracking number can see public events, reported locations and any shared delivery photo. A private proof photo is restricted to the sender and authorized carrier staff. Share tracking details only with people involved in the shipment.',
         ],
         [
-          'Address suggestions',
+          'Address Suggestions',
           'When automatic suggestions are active, the street text you type is sent to Geoapify to look for US matches. Names, email and phone fields are excluded from the lookup. Switch to manual entry before typing to skip the search.',
         ],
         [
-          'Accounts and service providers',
+          'Accounts and Service Providers',
           'Supabase provides sign-in, data storage and updates. Brevo handles account email. Your saved addresses and watchlist are tied to your account. Remove saved entries from their respective pages. Removing an address does not change previous labels.',
         ],
         [
-          'On your device',
+          'On Your Device',
           'Remember me keeps your session across browser restarts. Recent tracking is saved locally for your account. The barcode and photo reader process images in the browser. A delivery photo selected by the carrier is uploaded separately when saved.',
         ],
         [
-          'Questions about your data',
+          'Questions About Your Data',
           'Use our contact options for access, correction or account questions. Avoid including passwords and payment information.',
           'contact',
-          'Contact our team',
+          'Contact Our Team',
         ],
       ]
     : [
         [
-          'Open tracking directly',
+          'Open Tracking Directly',
           'Use fulfilment.site and enter the number from your label. Verify the destination before following a link or sharing a tracking number.',
           'track',
-          'Track directly',
+          'Track Directly',
         ],
         [
-          'Check unexpected payment requests',
+          'Check Unexpected Payment Requests',
           'Review the charge in Shipment details and confirm it using the published business number. We do not collect card details in a tracking search or support message.',
           'billing',
-          'Check billing information',
+          'Check Billing Information',
         ],
         [
-          'Protect your sign-in',
+          'Protect Your Sign-In',
           'Never share passwords or verification codes. Use a password unique to your account and sign out when you use a shared device.',
           'forgot-password',
-          'Reset a password',
+          'Reset a Password',
         ],
         [
-          'Report suspicious activity',
+          'Report Suspicious Activity',
           'Tell us what happened, including the date, sender and any suspicious text. Remove sensitive details from any message you forward.',
           'contact',
-          'Contact us',
+          'Contact Us',
         ],
       ];
   app.innerHTML =
     deskHead(
-      privacy ? 'Privacy notice' : 'Protect against fraud',
+      privacy ? 'Privacy Notice' : 'Protect Against Fraud',
       privacy
         ? 'How Fulfillment uses information for delivery, tracking, account access and support.'
         : 'Use our official website and business contact details to verify unexpected requests.',
@@ -1774,7 +1691,7 @@ function directoryMap() {
   ];
   if (isAdmin()) sets.push(['Operations', ['operations', 'settings', 'request-inbox', 'service-notices', 'ebay']]);
   app.innerHTML =
-    deskHead('Site map', 'Find shipping tools and help by topic.', '') +
+    deskHead('Site Map', 'Find shipping tools and help by topic.', '') +
     `<div class="wide-frame guide-columns map-links">${sets
       .map(
         ([title, links]) =>
@@ -1831,9 +1748,9 @@ const pickupZones = {
 };
 const pickupTimes = { am: 'Morning · 9 am–noon', pm: 'Afternoon · noon–5 pm', day: 'Flexible · 9 am–5 pm' };
 const requestState = {
-  open: 'Waiting for team',
-  responded: 'Team replied',
-  confirmed: 'Pickup confirmed',
+  open: 'Waiting for Team',
+  responded: 'Team Replied',
+  confirmed: 'Pickup Confirmed',
   declined: 'Declined',
   resolved: 'Resolved',
   cancelled: 'Cancelled',
@@ -1902,7 +1819,7 @@ function deskUpdates(admin, version, refresh) {
   routeCleanup = () => clearTimeout(tick);
 }
 function requestHeader(admin, trial, heading, extra = '') {
-  return `<div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier operations' : 'Your account'}</p><h1 data-enter>${esc(heading)}</h1></div><div class="button-row">${extra}</div></div>
+  return `<div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier Operations' : 'Your Account'}</p><h1 data-enter>${esc(heading)}</h1></div><div class="button-row">${extra}</div></div>
  ${trial ? '<p class="trial-ribbon">Private trial · These requests stay in the trial inbox. No real collection is arranged.</p>' : ''}`;
 }
 function threadRoute(admin, trial, id = '') {
@@ -1916,23 +1833,23 @@ async function requestsPage(version, admin = false, arg = '') {
   if (!session) {
     app.innerHTML =
       deskHead(
-        'Service requests',
+        'Service Requests',
         'Sign in to request a pickup, read carrier replies and manage your requests.',
-        'Help center',
+        'Help Center',
         'support',
-        actionLink('sign-in', 'Sign in', 'btn') + actionLink('register', 'Create account'),
+        actionLink('sign-in', 'Sign In', 'btn') + actionLink('register', 'Create Account'),
       ) +
-      `<section class="wide-frame desk-main"><article><h2>Other ways to get help</h2>${routeList([
-        ['track', 'Track without signing in', 'Use the number from your shipping label.', 'pin'],
-        ['contact', 'Contact the team', 'Call the business or use your email app.', 'help'],
-      ])}</article><aside><h2>Customer service</h2>${contactLinks()}</aside></section>`;
+      `<section class="wide-frame desk-main"><article><h2>Other Ways to Get Help</h2>${routeList([
+        ['track', 'Track Without Signing In', 'Use the number from your shipping label.', 'pin'],
+        ['contact', 'Contact the Team', 'Call the business or use your email app.', 'help'],
+      ])}</article><aside><h2>Customer Service</h2>${contactLinks()}</aside></section>`;
     $('#app a[href="#sign-in"]')?.addEventListener('click', () => {
       nextAfterLogin = location.hash;
     });
     return;
   }
   if (admin && !isAdmin()) {
-    shell('Support inbox', '<p>Administrator access required.</p>' + actionLink('requests', 'View my requests'));
+    shell('Support Inbox', '<p>Administrator access required.</p>' + actionLink('requests', 'View My Requests'));
     return;
   }
   const trial = admin ? key === 'trial' : trialMode;
@@ -1946,14 +1863,14 @@ async function requestsPage(version, admin = false, arg = '') {
     return;
   }
   const extra = admin
-    ? actionLink('operations', 'Manage tracking', 'btn outline')
-    : actionLink('requests/new', 'New request', 'btn');
+    ? actionLink('operations', 'Manage Tracking', 'btn outline')
+    : actionLink('requests/new', 'New Request', 'btn');
   app.innerHTML = `<section class="wide-frame workspace cases">
-  ${requestHeader(admin, trial, admin ? 'Support inbox' : 'My service requests', extra)}
-  ${admin ? `<nav class="workspace-modes" aria-label="Inbox type"><a href="#request-inbox" ${trial ? '' : 'aria-current="page"'}>Customer requests</a><a href="#request-inbox/trial" ${trial ? 'aria-current="page"' : ''}>Trial requests</a></nav>` : '<p class="muted">Follow the team’s replies here. Pickup windows require confirmation.</p>'}
-  <nav class="case-tools">${admin ? actionLink('service-notices', 'Manage service notices') : actionLink('requests/pickup', 'Request a pickup') + actionLink('requests/change', 'Change delivery') + actionLink('requests/claim', 'Report a problem')}</nav>
-  <form class="workspace-search" id="case-search"><label>Find a request<input type="search" name="q" maxlength="100" placeholder="Subject, request ID or tracking number"></label>
-  <label>Show<select name="filter"><option value="all">All requests</option><option value="pending">Waiting for team</option><option value="active">Active</option><option value="pickups">Pickup requests</option><option value="closed">Closed</option></select></label>
+  ${requestHeader(admin, trial, admin ? 'Support Inbox' : 'My Service Requests', extra)}
+  ${admin ? `<nav class="workspace-modes" aria-label="Inbox Type"><a href="#request-inbox" ${trial ? '' : 'aria-current="page"'}>Customer Requests</a><a href="#request-inbox/trial" ${trial ? 'aria-current="page"' : ''}>Trial Requests</a></nav>` : '<p class="muted">Follow the team’s replies here. Pickup windows require confirmation.</p>'}
+  <nav class="case-tools">${admin ? actionLink('service-notices', 'Manage Service Notices') : actionLink('requests/pickup', 'Request a Pickup') + actionLink('requests/change', 'Change Delivery') + actionLink('requests/claim', 'Report a Problem')}</nav>
+  <form class="workspace-search" id="case-search"><label>Find a Request<input type="search" name="q" maxlength="100" placeholder="Subject, request ID or tracking number"></label>
+  <label>Show<select name="filter"><option value="all">All Requests</option><option value="pending">Waiting for Team</option><option value="active">Active</option><option value="pickups">Pickup Requests</option><option value="closed">Closed</option></select></label>
   <button class="btn outline">Refresh</button></form>
   <p role="status" class="case-summary">Checking requests…</p><div id="case-queue"></div>
   <div class="button-row" id="desk-pages" hidden><button type="button" class="btn outline" data-prev>Previous</button><button type="button" class="btn outline" data-next>Next</button></div></section>`;
@@ -1984,7 +1901,7 @@ async function requestsPage(version, admin = false, arg = '') {
       summary.textContent =
         (data.total
           ? `${offset + 1}–${Math.min(offset + 20, data.total)} of ${data.total}`
-          : 'No matching requests') +
+          : 'No Matching Requests') +
         ` · ${data.open} waiting for team · ${data.confirmed} pickups confirmed · ${date(new Date())}`;
       const next = JSON.stringify(data.items);
       if (stamp !== next) {
@@ -1997,7 +1914,7 @@ async function requestsPage(version, admin = false, arg = '') {
       <div>${requestStatus(t.state)}<small>${esc(date(t.updated_at))}</small></div>${glyph('right', 19)}</a>`,
             )
             .join('') ||
-          `<div class="empty-pool">${glyph('mail', 32)}<h2>No requests here</h2><p>${admin ? 'New requests appear here as customers submit them.' : 'Start a request or change your filters.'}</p></div>`;
+          `<div class="empty-pool">${glyph('mail', 32)}<h2>No Requests Here</h2><p>${admin ? 'New requests appear here as customers submit them.' : 'Start a request or change your filters.'}</p></div>`;
       }
       pager.hidden = data.total <= 20;
       pager.querySelector('[data-next]').disabled = offset + 20 >= data.total;
@@ -2037,35 +1954,35 @@ async function requestsPage(version, admin = false, arg = '') {
 function composeFields() {
   return `<section id="pick-window" hidden>
  <label>Package<select name="label"><option value="">Checking available labels…</option></select></label><div class="eligible-issue" role="status"></div>
- <div class="pair-fields"><label>Preferred pickup day<input name="day" type="date"></label><label>Preferred window<select name="window">${Object.entries(
+ <div class="pair-fields"><label>Preferred Pickup Day<input name="day" type="date"></label><label>Preferred Window<select name="window">${Object.entries(
    pickupTimes,
  )
    .map(([k, v]) => `<option value="${k}">${v}</option>`)
    .join('')}</select></label></div>
- <label>Time zone at pickup<select name="zone">${Object.entries(pickupZones)
+ <label>Time Zone at Pickup<select name="zone">${Object.entries(pickupZones)
    .map(([k, v]) => `<option value="${k}">${v}</option>`)
    .join('')}</select></label>
  <small>Check the local time zone, especially near a state border. Wait for our team to confirm the window.</small></section>`;
 }
 async function createThread(version, topic, number) {
   const reqID = crypto.randomUUID();
-  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#requests">← My service requests</a>
- ${requestHeader(false, trialMode, 'New service request')}
+  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#requests">← My Service Requests</a>
+ ${requestHeader(false, trialMode, 'New Service Request')}
  <div class="desk-main"><form id="case-form" class="clean-form">
-  <label>What do you need?<select name="kind">${Object.entries(requestTags)
+  <label>What Do You Need?<select name="kind">${Object.entries(requestTags)
     .map(([k, label]) => `<option value="${k}" ${k === topic ? 'selected' : ''}>${label}</option>`)
     .join('')}</select></label>
   ${composeFields()}
-  <label id="case-number">Tracking number <span></span><input name="tracking" autocomplete="off" spellcheck="false" maxlength="70" value="${esc(number)}"></label>
+  <label id="case-number">Tracking Number <span></span><input name="tracking" autocomplete="off" spellcheck="false" maxlength="70" value="${esc(number)}"></label>
   <label>Subject<input required minlength="3" maxlength="110" name="topic" value="${esc(requestPrompt[topic])}"></label>
   <label>Details<textarea required rows="5" maxlength="2000" name="message"></textarea></label>
-  <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">Send request ${glyph('arrow', 18)}</button></div>
+  <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">Send Request ${glyph('arrow', 18)}</button></div>
   <div role="alert" class="inline-alert"></div>
- </form><aside><h2>What happens next?</h2><p>Your conversation is private. Open Service requests to read the team’s reply. A request does not update tracking or change a label.</p>
+ </form><aside><h2>What Happens Next?</h2><p>Your conversation is private. Open Service requests to read the team’s reply. A request does not update tracking or change a label.</p>
  <p>Keep passwords, card numbers and access codes out of your message.</p>${routeList([
-   ['shipments', 'View labels'],
-   ['pickup', 'How pickup works'],
-   ['contact', 'Customer service'],
+   ['shipments', 'View Labels'],
+   ['pickup', 'How Pickup Works'],
+   ['contact', 'Customer Service'],
  ])}</aside></div></section>`;
   const f = $('#case-form'),
     el = (k) => f.elements.namedItem(k),
@@ -2101,7 +2018,7 @@ async function createThread(version, topic, number) {
       if (routeVersion !== version) return;
       eligible = list;
       el('label').innerHTML =
-        '<option value="">Select a label</option>' +
+        '<option value="">Select a Label</option>' +
         list
           .map(
             (s) =>
@@ -2113,7 +2030,7 @@ async function createThread(version, topic, number) {
       if (!list.length) {
         issue.innerHTML =
           'No unused labels waiting for pickup. ' +
-          linkTo('ship', 'Create a shipment') +
+          linkTo('ship', 'Create a Shipment') +
           ' or ' +
           linkTo('requests', 'check your current requests') +
           '.';
@@ -2123,7 +2040,7 @@ async function createThread(version, topic, number) {
         issue.textContent = 'Showing your 100 newest eligible labels. Contact the team for older shipments.';
       choose();
     } catch {
-      issue.innerHTML = 'Could not load labels. <button type="button" class="plain">Try again</button>';
+      issue.innerHTML = 'Could not load labels. <button type="button" class="plain">Try Again</button>';
       issue.querySelector('button').onclick = () => {
         issue.textContent = 'Checking labels…';
         labels();
@@ -2200,23 +2117,23 @@ async function createThread(version, topic, number) {
 function responseOptions(t, admin) {
   const options = admin
     ? [
-        ['responded', 'Reply to customer'],
-        ...(t.category === 'pickup' ? [['confirmed', 'Confirm selected pickup window']] : []),
-        ['resolved', 'Resolve request'],
-        ['declined', 'Decline request'],
-        ['cancelled', 'Cancel request'],
+        ['responded', 'Reply to Customer'],
+        ...(t.category === 'pickup' ? [['confirmed', 'Confirm Selected Pickup Window']] : []),
+        ['resolved', 'Resolve Request'],
+        ['declined', 'Decline Request'],
+        ['cancelled', 'Cancel Request'],
       ]
     : [
-        ['open', 'Reply to team'],
-        ['cancelled', 'Cancel request'],
+        ['open', 'Reply to Team'],
+        ['cancelled', 'Cancel Request'],
       ];
   return `<form id="case-reply" class="clean-form"><h2>Reply</h2><label>Action<select name="state">${options.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
  <label>Message<textarea name="message" maxlength="2000" rows="4" required placeholder="Write a reply"></textarea></label>
- <label class="check-line" hidden><input name="ack" type="checkbox"><span></span></label><button class="btn">Send reply ${glyph('send', 17)}</button><div role="alert" class="inline-alert"></div></form>`;
+ <label class="check-line" hidden><input name="ack" type="checkbox"><span></span></label><button class="btn">Send Reply ${glyph('send', 17)}</button><div role="alert" class="inline-alert"></div></form>`;
 }
 async function readThread(version, admin, trial, id) {
   const back = threadRoute(admin, trial);
-  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#${back}">← ${admin ? 'Support inbox' : 'My service requests'}</a>
+  app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#${back}">← ${admin ? 'Support Inbox' : 'My Service Requests'}</a>
  <div id="case-title"></div><div class="case-summary" role="status">Opening conversation…</div>
  <div class="desk-main" hidden><article><ol class="conversation" aria-label="Conversation" aria-live="polite"></ol><div id="reply-area"></div></article>
  <aside id="case-detail"></aside></div></section>`;
@@ -2241,19 +2158,19 @@ async function readThread(version, admin, trial, id) {
       $('.desk-main').hidden = false;
       state.textContent = `${requestTags[t.category]} · Request #${id.slice(0, 8).toUpperCase()} · ${date(t.updated_at)}`;
       delete state.dataset.error;
-      aside.innerHTML = `<h2>Request details</h2>
-   ${t.owner_email ? `<p>${esc(t.owner_email)}</p>` : ''}${t.preferred_day ? `<h3>${t.state === 'confirmed' ? 'Confirmed window' : 'Requested window'}</h3>${dateWindow(t)}` : ''}
-   ${t.tracking ? `<h3>Package</h3><a class="number" href="#track/${esc(t.tracking)}">${esc(t.tracking)}</a>${t.shipment ? `<p>${actionLink('shipment/' + t.shipment, 'Shipment details')}</p>` : ''}` : ''}
+      aside.innerHTML = `<h2>Request Details</h2>
+   ${t.owner_email ? `<p>${esc(t.owner_email)}</p>` : ''}${t.preferred_day ? `<h3>${t.state === 'confirmed' ? 'Confirmed Window' : 'Requested Window'}</h3>${dateWindow(t)}` : ''}
+   ${t.tracking ? `<h3>Package</h3><a class="number" href="#track/${esc(t.tracking)}">${esc(t.tracking)}</a>${t.shipment ? `<p>${actionLink('shipment/' + t.shipment, 'Shipment Details')}</p>` : ''}` : ''}
    <p>Replies use Eastern Time. Pickup windows use the selected local time zone.</p>
-   ${actionLink(back, 'All requests')}`;
+   ${actionLink(back, 'All Requests')}`;
       log.innerHTML = t.messages
         .map(
           (m) =>
-            `<li class="${m.team ? 'from-team' : ''}"><div><strong>${m.automated ? 'Shipment update' : m.team ? 'Fulfillment team' : admin ? 'Customer' : 'You'}</strong><time datetime="${esc(m.date)}">${esc(date(m.date))}</time></div><p>${esc(m.text)}</p>${requestStatus(m.state)}</li>`,
+            `<li class="${m.team ? 'from-team' : ''}"><div><strong>${m.automated ? 'Shipment Update' : m.team ? 'Fulfillment Team' : admin ? 'Customer' : 'You'}</strong><time datetime="${esc(m.date)}">${esc(date(m.date))}</time></div><p>${esc(m.text)}</p>${requestStatus(m.state)}</li>`,
         )
         .join('');
       if (requestClosed(t.state)) {
-        area.innerHTML = `<div class="desk-tool"><strong>Request closed</strong>${admin ? '' : '<p>' + linkTo('requests/new', 'Start a new request') + '</p>'}</div>`;
+        area.innerHTML = `<div class="desk-tool"><strong>Request Closed</strong>${admin ? '' : '<p>' + linkTo('requests/new', 'Start a New Request') + '</p>'}</div>`;
         return;
       }
       if (area.querySelector('form')) {
@@ -2342,12 +2259,12 @@ async function showServiceAlerts(version) {
               `<article><small>${esc(n.area)}</small><h2>${esc(n.title)}</h2><p>${esc(n.body)}</p><small>Posted ${esc(date(n.published))} · Expires ${esc(date(n.expires))}</small></article>`,
           )
           .join('') ||
-        '<article><h2>No active service notices</h2><p>Check the tracking history for any changes to your shipment.</p></article>';
+        '<article><h2>No Active Service Notices</h2><p>Check the tracking history for any changes to your shipment.</p></article>';
     } catch {
       if (version === routeVersion) {
         last = null;
         feed.innerHTML =
-          '<p role="alert">Could not check service notices. <button type="button" class="plain">Try again</button></p>';
+          '<p role="alert">Could not check service notices. <button type="button" class="plain">Try Again</button></p>';
         feed.querySelector('button').onclick = sync;
       }
     } finally {
@@ -2364,25 +2281,25 @@ async function noticesPage(version) {
   if (!requireUser()) return;
   if (!isAdmin()) {
     shell(
-      'Service notices',
-      '<p>Administrator access required.</p>' + actionLink('alerts', 'See public service notices'),
+      'Service Notices',
+      '<p>Administrator access required.</p>' + actionLink('alerts', 'See Public Service Notices'),
     );
     return;
   }
   app.innerHTML = `<section class="wide-frame workspace cases">
- <a class="section-back" href="#operations">← Manage tracking</a>
- ${requestHeader(true, false, 'Service notices', actionLink('alerts', 'View public notices', 'btn outline'))}
+ <a class="section-back" href="#operations">← Manage Tracking</a>
+ ${requestHeader(true, false, 'Service Notices', actionLink('alerts', 'View Public Notices', 'btn outline'))}
  <div class="desk-main notice-work">
- <article><h2>Public updates</h2>
+ <article><h2>Public Updates</h2>
  <p>Active notices appear on the Service alerts page. Expired or retired notices stay private.</p>
  <div role="status" id="notice-result">Checking notices…</div>
  <div id="notice-list" class="live-alerts"></div></article>
- <aside><h2>New notice</h2>
+ <aside><h2>New Notice</h2>
  <form class="clean-form" id="post-notice">
  <label>Area or route<input name="area" required maxlength="90" minlength="2" placeholder="City, state or ZIP range"></label>
  <label>Headline<input name="title" required maxlength="110" minlength="4"></label>
- <label>What customers should know<textarea name="body" maxlength="1000" rows="6" required minlength="5"></textarea></label>
- <label>Keep visible for<select name="hours">${[
+ <label>What Customers Should Know<textarea name="body" maxlength="1000" rows="6" required minlength="5"></textarea></label>
+ <label>Keep Visible For<select name="hours">${[
    [1, '1 hour'],
    [4, '4 hours'],
    [12, '12 hours'],
@@ -2394,7 +2311,7 @@ async function noticesPage(version) {
    .map(([n, name]) => `<option value="${n}" ${n === 24 ? 'selected' : ''}>${name}</option>`)
    .join('')}</select></label>
  <label class="check-line"><input type="checkbox" name="confirm" required><span>I checked the details and removed all personal information. This notice will be public.</span></label>
- <button class="btn">Publish notice</button><div role="alert" class="inline-alert"></div></form></aside></div></section>`;
+ <button class="btn">Publish Notice</button><div role="alert" class="inline-alert"></div></form></aside></div></section>`;
   const f = $('#post-notice'),
     list = $('#notice-list'),
     summary = $('#notice-result'),
@@ -2416,7 +2333,7 @@ async function noticesPage(version) {
           ) => `<article><small>${r.active ? 'Active' : r.retired_at ? 'Retired' : 'Expired'} · ${esc(r.area)}</small>
       <h3>${esc(r.headline)}</h3><p>${esc(r.body)}</p>
       <small>Published ${esc(date(r.published_at))} · ${r.retired_at ? 'Retired' : r.active ? 'Expires' : 'Expired'} ${esc(date(r.retired_at || r.expires_at))}</small>
-      ${r.active ? `<button type="button" class="plain" data-retire="${esc(r.id)}">Retire notice</button>` : ''}</article>`,
+      ${r.active ? `<button type="button" class="plain" data-retire="${esc(r.id)}">Retire Notice</button>` : ''}</article>`,
         )
         .join('') || '<p>No notices published yet.</p>';
     list.querySelectorAll('[data-retire]').forEach(
@@ -2425,8 +2342,8 @@ async function noticesPage(version) {
           if (saving) return;
           const row = visible.find((r) => r.id === b.dataset.retire);
           const layer = modal(
-            'Retire this notice?',
-            `<p>${esc(row.headline)}</p><p>This removes it from public view.</p><div class="button-row"><button class="btn outline" data-keep>Keep active</button><button class="btn" data-retire-now>Retire notice</button></div><div role="alert"></div>`,
+            'Retire this Notice?',
+            `<p>${esc(row.headline)}</p><p>This removes it from public view.</p><div class="button-row"><button class="btn outline" data-keep>Keep Active</button><button class="btn" data-retire-now>Retire Notice</button></div><div role="alert"></div>`,
           );
           layer.querySelector('[data-keep]').onclick = closeModal;
           layer.querySelector('[data-retire-now]').onclick = async () => {
@@ -2653,8 +2570,8 @@ function streetLookup(form, prefix) {
   const id = 'lookup-' + prefix.replace(/[^a-z]+/gi, '') + '-' + crypto.randomUUID().slice(0, 6);
   main.insertAdjacentHTML(
     'beforeend',
-    `<div id="${id}" class="street-menu" role="listbox" aria-label="US address suggestions" hidden></div>
-  <div class="street-note"><button type="button" class="plain" aria-pressed="false">Enter manually</button><small>${addressCredit}</small></div>
+    `<div id="${id}" class="street-menu" role="listbox" aria-label="US Address Suggestions" hidden></div>
+  <div class="street-note"><button type="button" class="plain" aria-pressed="false">Enter Manually</button><small>${addressCredit}</small></div>
   <small class="street-feedback" id="${id}-info" role="status" aria-live="polite"></small>`,
   );
   const list = main.querySelector('.street-menu'),
@@ -2844,7 +2761,7 @@ function streetLookup(form, prefix) {
   toggle.onclick = () => {
     manual = !manual;
     reset();
-    toggle.textContent = manual ? 'Use address suggestions' : 'Enter manually';
+    toggle.textContent = manual ? 'Use Address Suggestions' : 'Enter Manually';
     toggle.setAttribute('aria-pressed', String(manual));
     input.focus({ preventScroll: true });
     if (!manual) schedule();
@@ -2894,15 +2811,15 @@ function setFormAddress(f, prefix, addr) {
 function zipLookup() {
   app.innerHTML =
     deskHead(
-      'Look up a ZIP code',
+      'Look Up a ZIP Code',
       'Find the city and state for a US ZIP code before entering a shipping address.',
-      'Shipping guide',
+      'Shipping Guide',
       'guide',
     ) +
     `<div class="wide-frame desk-main"><article>
- <form id="zip-checker" class="clean-form"><label>US ZIP code<input required name="zip" inputmode="numeric" maxlength="10" placeholder="5 digits or ZIP+4" autocomplete="postal-code" pattern="[0-9]{5}(-[0-9]{4})?"></label><button class="btn">Look up ZIP ${glyph('search', 17)}</button>
+ <form id="zip-checker" class="clean-form"><label>US ZIP Code<input required name="zip" inputmode="numeric" maxlength="10" placeholder="5 digits or ZIP+4" autocomplete="postal-code" pattern="[0-9]{5}(-[0-9]{4})?"></label><button class="btn">Look Up ZIP ${glyph('search', 17)}</button>
  <div role="status"></div><p class="field-hint">US postal places adapted from ${postalCredit} under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. A ZIP can serve several neighborhoods. Confirm the address with the recipient.</p></form></article>
- <aside><h2>Next steps</h2>${routeList([['address-guide'], ['ship'], ['coverage'], ['address-book']])}</aside></div>`;
+ <aside><h2>Next Steps</h2>${routeList([['address-guide'], ['ship'], ['coverage'], ['address-book']])}</aside></div>`;
   const f = $('#zip-checker'),
     out = f.querySelector('[role=status]');
   f.oninput = () => out.replaceChildren();
@@ -2927,8 +2844,8 @@ function contactSummary(a) {
 }
 function pickContact(prefix, form) {
   const list = modal(
-    prefix === 'from_' ? 'Choose a sender' : 'Choose a recipient',
-    `<div class="contact-picker"><label>Search saved addresses<input type="search" placeholder="Name, address or city"></label><div role="status">Opening address book…</div><div class="picker-results"></div><a href="#address-book">Manage addresses</a></div>`,
+    prefix === 'from_' ? 'Choose a Sender' : 'Choose a Recipient',
+    `<div class="contact-picker"><label>Search Saved Addresses<input type="search" placeholder="Name, address or city"></label><div role="status">Opening address book…</div><div class="picker-results"></div><a href="#address-book">Manage Addresses</a></div>`,
   );
   const el = list.querySelector('.picker-results'),
     msg = list.querySelector('[role=status]'),
@@ -2990,7 +2907,7 @@ function placeBookTools(form, prefix) {
   if (session) {
     layout.insertAdjacentHTML(
       'beforeend',
-      `<div class="button-row"><button class="plain" type="button" data-use>${glyph('bookmark', 17)} Use saved address</button><button class="plain" type="button" data-store>Save address</button></div>`,
+      `<div class="button-row"><button class="plain" type="button" data-use>${glyph('bookmark', 17)} Use Saved Address</button><button class="plain" type="button" data-store>Save Address</button></div>`,
     );
     layout.querySelector('[data-use]').onclick = () => pickContact(prefix, form);
     layout.querySelector('[data-store]').onclick = () => {
@@ -3003,9 +2920,9 @@ function placeBookTools(form, prefix) {
       const a = serializeAddress(form, prefix);
       const id = crypto.randomUUID();
       const layer = modal(
-        'Save to address book',
-        `<div class="stored-line">${contactSummary(a)}</div><form class="clean-form"><label>Address label<input name="nickname" required maxlength="48" placeholder="Home, store or warehouse"></label><p class="field-hint">Only you can use this address in your account. Existing labels stay unchanged.</p>
-      <button class="btn">Save address</button><div role="alert" class="inline-alert"></div></form>`,
+        'Save to Address Book',
+        `<div class="stored-line">${contactSummary(a)}</div><form class="clean-form"><label>Address Label<input name="nickname" required maxlength="48" placeholder="Home, store or warehouse"></label><p class="field-hint">Only you can use this address in your account. Existing labels stay unchanged.</p>
+      <button class="btn">Save Address</button><div role="alert" class="inline-alert"></div></form>`,
       );
       const editor = layer.querySelector('form');
       editor.elements.nickname.focus();
@@ -3021,9 +2938,9 @@ function placeBookTools(form, prefix) {
           });
           if (!editor.isConnected) return;
           closeModal();
-          layout.querySelector('[data-store]').textContent = 'Saved to address book';
+          layout.querySelector('[data-store]').textContent = 'Saved to Address Book';
           const reset = () => {
-            layout.querySelector('[data-store]').textContent = 'Save address';
+            layout.querySelector('[data-store]').textContent = 'Save Address';
             block.removeEventListener('input', reset);
             form.removeEventListener('address-picked', reset);
           };
@@ -3038,7 +2955,7 @@ function placeBookTools(form, prefix) {
   } else {
     layout.insertAdjacentHTML(
       'beforeend',
-      '<a href="#zip" target="_blank" rel="noopener" class="text-action">ZIP lookup ' +
+      '<a href="#zip" target="_blank" rel="noopener" class="text-action">ZIP Lookup ' +
         glyph('outside', 15) +
         '</a>',
     );
@@ -3051,17 +2968,17 @@ function addressDialog(item, onSuccess) {
   const field = (title, name, type = 'text', required = false, attrs = '') =>
     `<label>${title}${required ? ' *' : ''}<input type="${type}" maxlength="${name === 'postal_code' ? 10 : 254}" ${required ? 'required' : ''} name="book_${name}" value="${esc(a[name])}" ${attrs}></label>`;
   const layer = modal(
-    item ? 'Edit saved address' : 'Add a US address',
+    item ? 'Edit Saved Address' : 'Add a US Address',
     `<form class="clean-form book-modal">
   <label>Address label *<input required maxlength="48" name="nickname" value="${esc(nick)}" placeholder="Home or office"></label>
-  <div class="pair-fields">${field('Name or company', 'name', 'text', true)}${field('Contact person', 'contact_name')}${field('Phone', 'phone', 'tel', true)}${field('Email', 'email', 'email')}</div>
-  ${field('Street address', 'address', 'text', true)}${field('Apartment, suite or unit', 'address2')}
+  <div class="pair-fields">${field('Name or Company', 'name', 'text', true)}${field('Contact Person', 'contact_name')}${field('Phone', 'phone', 'tel', true)}${field('Email', 'email', 'email')}</div>
+  ${field('Street Address', 'address', 'text', true)}${field('Apartment, suite or unit', 'address2')}
   <div class="address-trio">${field('City', 'city', 'text', true)}
    <label>State *<select name="book_region" required><option value="">Choose</option>${usStates.map(([id, n]) => `<option value="${id}" ${a.region === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
-   ${field('ZIP code', 'postal_code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>
-   <label class="check-line"><input type="checkbox" name="book_residential" ${a.residential ? 'checked' : ''}>Residential address</label>
+   ${field('ZIP Code', 'postal_code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>
+   <label class="check-line"><input type="checkbox" name="book_residential" ${a.residential ? 'checked' : ''}>Residential Address</label>
   <p class="field-hint">Updates apply to future shipments. Existing labels stay unchanged.</p>
-  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button type="submit" class="btn">Save address</button></div><div class="inline-alert" role="alert"></div></form>`,
+  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button type="submit" class="btn">Save Address</button></div><div class="inline-alert" role="alert"></div></form>`,
   );
   layer.querySelector('.modal').classList.add('wide-label');
   const f = layer.querySelector('form');
@@ -3090,9 +3007,9 @@ function addressDialog(item, onSuccess) {
 }
 function removeSavedContact(item, onSuccess) {
   const layer = modal(
-    'Remove saved address?',
+    'Remove Saved Address?',
     `<p>Remove ${esc(item.nickname)} from your address book? This keeps all existing shipments and labels unchanged.</p>
-  <div class="button-row"><button class="btn outline" data-cancel>Keep address</button><button class="btn danger" data-remove>Remove address</button></div>
+  <div class="button-row"><button class="btn outline" data-cancel>Keep Address</button><button class="btn danger" data-remove>Remove Address</button></div>
   <div role="alert"></div>`,
   );
   layer.querySelector('[data-cancel]').onclick = closeModal;
@@ -3114,10 +3031,10 @@ function removeSavedContact(item, onSuccess) {
 let pendingAddress = null;
 async function addressBookPage(version) {
   if (!requireUser()) return;
-  app.innerHTML = `<section class="workspace wide-frame book-page"><a class="section-back" href="#account">← Your account</a>
- <div class="workspace-title"><div><h1>Address book</h1><p>Keep your pickup and delivery addresses in one place.</p></div>
- <button class="btn" id="add-contact">${glyph('add', 18)} Add address</button></div>
- <div class="contact-search"><label>Search addresses<input type="search" placeholder="Name, city or ZIP"></label>${actionLink('zip', 'Look up ZIP code')}</div>
+  app.innerHTML = `<section class="workspace wide-frame book-page"><a class="section-back" href="#account">← Your Account</a>
+ <div class="workspace-title"><div><h1>Address Book</h1><p>Keep your pickup and delivery addresses in one place.</p></div>
+ <button class="btn" id="add-contact">${glyph('add', 18)} Add Address</button></div>
+ <div class="contact-search"><label>Search Addresses<input type="search" placeholder="Name, city or ZIP"></label>${actionLink('zip', 'Look Up ZIP Code')}</div>
  <p role="status">Opening your address book…</p><div class="contact-entries"></div></section>`;
   const f = $('.contact-search input'),
     out = $('.contact-entries'),
@@ -3138,10 +3055,10 @@ async function addressBookPage(version) {
             item,
           ) => `<article><div><strong>${esc(item.nickname)}</strong><small>${esc(item.address.phone)}</small></div>
     <div class="stored-line">${contactSummary(item.address)}</div>
-    <div class="button-row"><button class="plain" data-from>Ship from</button><button class="plain" data-to>Ship to</button><button class="plain" data-edit>Edit</button><button class="plain" data-remove>Remove</button></div></article>`,
+    <div class="button-row"><button class="plain" data-from>Ship From</button><button class="plain" data-to>Ship To</button><button class="plain" data-edit>Edit</button><button class="plain" data-remove>Remove</button></div></article>`,
         )
         .join('') ||
-      `<div class="empty-pool">${glyph('pin', 28)}<h2>${items.length ? 'No matching addresses' : 'No addresses saved yet'}</h2><p>${items.length ? 'Try a shorter name or ZIP code.' : 'Choose Add address, or save a contact from the shipping form.'}</p></div>`;
+      `<div class="empty-pool">${glyph('pin', 28)}<h2>${items.length ? 'No Matching Addresses' : 'No Addresses Saved Yet'}</h2><p>${items.length ? 'Try a shorter name or ZIP code.' : 'Choose Add Address, or save a contact from the shipping form.'}</p></div>`;
     out.querySelectorAll('article').forEach((row, i) => {
       const item = found[i];
       row.querySelector('[data-edit]').onclick = () => addressDialog(item, refresh);
@@ -3663,16 +3580,16 @@ function offerNumbers(dialog, values, info, accept) {
   const many = list.length > 1;
   panel.innerHTML =
     '<div class="read-heading"><strong>' +
-    (many ? 'Select tracking numbers' : 'Printed tracking number') +
+    (many ? 'Select Tracking Numbers' : 'Printed Tracking Number') +
     '</strong>' +
-    (many ? '<button type="button" class="plain" data-all>Select all</button>' : '') +
+    (many ? '<button type="button" class="plain" data-all>Select All</button>' : '') +
     '</div>' +
     '<div class="print-matches">' +
     list
       .map(
         (n, i) => `<div class="print-match">
- ${many ? '<input type="checkbox" title="Include this number" aria-label="Select number ' + (i + 1) + '" ' + (i === 0 ? 'checked' : '') + '>' : ''}
- <input type="text" value="${esc(n)}" id="${i ? 'scan-read-' + i : 'scan-read'}" aria-label="${many ? 'Tracking number ' + (i + 1) : 'Printed tracking number'}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="45">
+ ${many ? '<input type="checkbox" title="Include this Number" aria-label="Select number ' + (i + 1) + '" ' + (i === 0 ? 'checked' : '') + '>' : ''}
+ <input type="text" value="${esc(n)}" id="${i ? 'scan-read-' + i : 'scan-read'}" aria-label="${many ? 'Tracking number ' + (i + 1) : 'Printed Tracking Number'}" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="45">
  </div>`,
       )
       .join('') +
@@ -3686,8 +3603,8 @@ function offerNumbers(dialog, values, info, accept) {
   const render = () => {
     const chosen = selected().length;
     apply.disabled = !chosen;
-    apply.innerHTML = (chosen > 1 ? 'Use ' + chosen + ' numbers' : 'Use this number') + glyph('arrow', 16);
-    if (allBtn) allBtn.textContent = chosen === rows.length ? 'Deselect all' : 'Select all';
+    apply.innerHTML = (chosen > 1 ? 'Use ' + chosen + ' numbers' : 'Use this Number') + glyph('arrow', 16);
+    if (allBtn) allBtn.textContent = chosen === rows.length ? 'Deselect All' : 'Select All';
     err.textContent = '';
   };
   if (allBtn)
@@ -3852,12 +3769,12 @@ function appendScans(existing, input) {
 }
 function scanCamera() {
   const m = modal(
-    'Scan a package',
+    'Scan a Package',
     `<p>Scan a barcode or QR code, or choose an image with a printed tracking number.</p>
   <video id="scan-video" playsinline muted hidden></video>
   <div id="scan-status" role="status">Loading scanner…</div><div data-read-text hidden></div><div class="scan-actions">
-  <button class="btn" id="scan-start">${glyph('camera', 19)} Start camera</button>
-  <label class="choose-label">${glyph('photo', 19)} Choose a photo<input id="scan-image" type="file" accept="image/*"></label></div>
+  <button class="btn" id="scan-start">${glyph('camera', 19)} Start Camera</button>
+  <label class="choose-label">${glyph('photo', 19)} Choose a Photo<input id="scan-image" type="file" accept="image/*"></label></div>
   <p class="field-hint">Photos stay on this device. Use a clear image with the whole code visible. For printed text, crop closely around the number.</p>`,
   );
   const video = m.querySelector('video'),
@@ -3876,7 +3793,7 @@ function scanCamera() {
     video.hidden = true;
     started = false;
     start.disabled = false;
-    start.innerHTML = glyph('camera', 19) + ' Start camera';
+    start.innerHTML = glyph('camera', 19) + ' Start Camera';
   }
   m.addEventListener('modalclose', () => {
     closed = true;
@@ -3934,7 +3851,7 @@ function scanCamera() {
         stop();
         return;
       }
-      start.textContent = 'Stop camera';
+      start.textContent = 'Stop Camera';
       start.disabled = false;
       info.textContent = 'Center the barcode in the camera view.';
     } catch {
@@ -4010,10 +3927,10 @@ function validateImport(text) {
 }
 function importNumbers() {
   const m = modal(
-    'Import tracking numbers',
-    `<p>Select a TXT or CSV file, or paste up to 25 tracking numbers below. Use one number per line.</p><label>Choose file<input id="tracking-file" type="file" accept=".txt,.csv,text/plain,text/csv"></label>
- <label for="import-text">Tracking numbers</label><textarea id="import-text" rows="5" maxlength="2000" placeholder="One tracking number per line"></textarea>
- <div id="import-error" role="alert"></div><button class="btn" id="import-apply">Import numbers ${glyph('arrow', 18)}</button>`,
+    'Import Tracking Numbers',
+    `<p>Select a TXT or CSV file, or paste up to 25 tracking numbers below. Use one number per line.</p><label>Choose File<input id="tracking-file" type="file" accept=".txt,.csv,text/plain,text/csv"></label>
+ <label for="import-text">Tracking Numbers</label><textarea id="import-text" rows="5" maxlength="2000" placeholder="One tracking number per line"></textarea>
+ <div id="import-error" role="alert"></div><button class="btn" id="import-apply">Import Numbers ${glyph('arrow', 18)}</button>`,
   );
   const area = m.querySelector('#import-text'),
     error = m.querySelector('#import-error'),
@@ -4105,16 +4022,16 @@ function labelMarkup(s) {
    <div>United States${o.phone ? ' · ' + esc(o.phone) : ''}</div>`;
   return `<section class="page printarea">
    <div class="label-toolbar no-print">
-     <a href="#shipment/${esc(s.id)}">← Shipment details</a>
-     <div class="resource-head"><h1>Shipping label</h1>${active ? '<button id="print" type="button" class="btn" disabled>' + glyph('label', 19) + ' Print label</button>' : actionLink('track/' + s.tracking_number, 'Track package', 'btn')}</div>
+     <a href="#shipment/${esc(s.id)}">← Shipment Details</a>
+     <div class="resource-head"><h1>Shipping Label</h1>${active ? '<button id="print" type="button" class="btn" disabled>' + glyph('label', 19) + ' Print Label</button>' : actionLink('track/' + s.tracking_number, 'Track Package', 'btn')}</div>
      <p>${esc(note)}</p>
      <div id="label-state" role="status" aria-live="polite"></div>
    </div>
-   <article class="labelsheet" aria-label="Fulfillment shipping label">
+   <article class="labelsheet" aria-label="Fulfillment Shipping Label">
     <div class="label-banner"><img class="fulfillment-logo" src="assets/fulfillment.svg" alt="Fulfillment" width="1220" height="162"><strong>${esc(status(s.service_code))}</strong></div>
     ${banner ? '<div class="stamp">' + esc(banner) + '</div>' : ''}
     <div class="paper-origin"><small>From</small>${person(s.sender)}</div>
-    <div class="paper-dest"><div><small>Ship to</small>${person(s.recipient)}</div>${active ? '<div class="label-qr"></div>' : ''}</div>
+    <div class="paper-dest"><div><small>Ship To</small>${person(s.recipient)}</div>${active ? '<div class="label-qr"></div>' : ''}</div>
     <div class="paper-package"><span>${esc(shipmentMeasurements(s))}</span><span>US Domestic</span></div>
     <div class="paper-code">${active ? '<svg id="barcode" role="img" aria-label="Tracking barcode"></svg>' : ''}
      <strong class="mono">${esc(s.tracking_number)}</strong>
@@ -4125,7 +4042,7 @@ function labelMarkup(s) {
 }
 async function label(id, version) {
   if (!requireUser()) return;
-  shell('Shipping label', '<p>Loading your label…</p>');
+  shell('Shipping Label', '<p>Loading your label…</p>');
   let lastSeen = '',
     linked = false,
     ready = false,
@@ -4206,9 +4123,9 @@ async function label(id, version) {
           ready = false;
           lastSeen = '';
           shell(
-            'Shipping label',
-            '<p role="alert">Unable to confirm the current label. Check your connection and access to this shipment.</p><div class="button-row"><button type="button" class="btn" id="retry-label">Try again</button>' +
-              actionLink('shipments', 'My shipments') +
+            'Shipping Label',
+            '<p role="alert">Unable to confirm the current label. Check your connection and access to this shipment.</p><div class="button-row"><button type="button" class="btn" id="retry-label">Try Again</button>' +
+              actionLink('shipments', 'My Shipments') +
               '</div>',
           );
           $('#retry-label').onclick = refresh;
@@ -4227,66 +4144,57 @@ async function label(id, version) {
 
 // Real tasks from the first screen, all keyed to the same routes as the main navigation.
 function toolIcon(key) {
-  const paths = {
-    box: '<path fill="#ffdb9d" d="M6 15 26 5l21 10-20 10Z"/><path fill="#f5b760" d="M6 15v23l21 11V25Z"/><path fill="#ffda91" d="M27 25v24l20-11V15Z"/><path fill="#fff2cf" d="m14 11 20.5 10.5v9l5-2.5v-9L19 8.5Z"/><path d="m11 28 8 4m-8 1 4 2"/>',
-    calculator:
-      '<rect x="10" y="4" width="34" height="45" rx="5" fill="#b4d6fb"/><rect x="16" y="10" width="22" height="9" rx="1" fill="white"/><path d="M17 26h2m7 0h2m7 0h2m-20 8h2m7 0h2m-11 8h2m7 0h2" stroke-width="3"/><path d="M35 34h3v8h-3Z" fill="#db1a39" stroke="#db1a39"/>',
-    calendar:
-      '<rect x="5" y="10" width="44" height="37" rx="5" fill="white"/><path d="M5 20v-5q0-5 5-5h34q5 0 5 5v5Z" fill="#f06977"/><path d="M15 5v10M39 5v10"/><path stroke-width="3.3" d="m17 33 7 6 13-12"/><path d="M11 47h32"/>',
-    label:
-      '<path d="M13 22V5h28v17" fill="white"/><path d="M18 10h14"/><rect x="4" y="16" width="46" height="23" rx="5" fill="#b4d6fb"/><path d="M10 32h34"/><path d="M13 32h28v17H13z" fill="white"/><path d="M18 38v5m3-5v5m4-5v5m6-5v5m4-5v5"/><circle cx="42" cy="23" r="2.4" fill="#df203f" stroke="none"/>',
-  };
-  return `<svg class="tool-icon" aria-hidden="true" focusable="false" width="54" height="54" viewBox="0 0 54 54" fill="none" stroke="#102f55" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">${paths[key] || paths.box}</svg>`;
+  return glyph(key, 34).replace('class="f-icon"', 'class="tool-icon"');
 }
 function home() {
   const tools = [
-    ['box', 'Create a shipment', 'ship'],
-    ['calculator', 'Calculate a rate', 'quote'],
-    ['calendar', 'Arrange a pickup', 'pickup'],
-    ['label', 'Print a label', 'shipments'],
+    ['box', 'Create a Shipment', 'ship'],
+    ['calculator', 'Calculate a Rate', 'quote'],
+    ['calendar', 'Request a Pickup', 'pickup'],
+    ['label', 'Print a Label', 'shipments'],
   ];
   const resources = [
     [
-      ['pin', 'Find a missing package', 'Check the last stop and get help with the next step.', 'where-package'],
+      ['pin', 'Find a Missing Package', 'Check the last stop and get help with the next step.', 'where-package'],
       [
         'camera',
-        'View a delivery photo',
+        'View a Delivery Photo',
         'Find the image attached to the delivery record, if available.',
         'proof-help',
       ],
-      ['undo', 'Make a return', 'Prepare a parcel for its trip back to the sender.', 'returns'],
-      ['bookmark', 'Keep a watchlist', 'Save tracking numbers to check on any signed-in device.', 'watchlist'],
+      ['undo', 'Make a Return', 'Prepare a parcel for its trip back to the sender.', 'returns'],
+      ['bookmark', 'My Watchlist', 'Save tracking numbers to check on any signed-in device.', 'watchlist'],
     ],
     [
-      ['box', 'Choose packaging', 'Match a letter, tube, pak or box to your shipment.', 'packaging'],
-      ['file', 'Review charges', 'Understand billable weight and pending prices.', 'billing'],
-      ['user', 'Save an address', 'Keep frequent destinations in your address book.', 'address-book'],
-      ['van', 'Plan regular pickups', 'Tell the team about your routes, volumes and schedule.', 'business'],
+      ['box', 'Choose Packaging', 'Match a letter, tube, pak or box to your shipment.', 'packaging'],
+      ['file', 'Review Charges', 'Understand billable weight and pending prices.', 'billing'],
+      ['user', 'Save an Address', 'Keep frequent destinations in your address book.', 'address-book'],
+      ['van', 'Plan Regular Pickups', 'Tell the team about your routes, volumes and schedule.', 'business'],
     ],
   ];
   const tasks = [
-    ['pin', 'Track', 'Track your package', 'Enter your tracking number or scan a shipping label.'],
-    ['box', 'Ship', 'Send a package', 'Choose your packaging to start a shipment in the US.'],
-    ['help', 'Help', 'How can we help?', 'Find answers about shipping, pickups and delivery.'],
+    ['pin', 'Track'],
+    ['box', 'Ship'],
+    ['help', 'Help'],
   ];
   const tips = [
     [
-      'Choose the right box',
+      'Choose the Right Box',
       'Allow room for padding on all sides. Seal the seams so nothing shifts in transit.',
       'packaging',
-      'Compare packaging',
+      'Compare Packaging',
     ],
     [
-      'Weigh and measure',
+      'Weigh and Measure',
       'Weigh the sealed parcel. Measure the longest side first, then the width and height at their widest points.',
       'measurements',
-      'Check size and weight',
+      'Check Size and Weight',
     ],
     [
-      'Attach your label',
+      'Attach Your Label',
       'Remove old barcodes. Apply your label to the largest flat surface and keep it clear of corners and seams.',
       'labels',
-      'Print a shipping label',
+      'Print a Shipping Label',
     ],
   ];
   app.innerHTML = `<section class="dispatch-hero">
@@ -4295,31 +4203,31 @@ function home() {
     ${editorialImage('order')}${editorialImage('office')}
    </div>
    <div class="wide-frame"><div class="dispatch-copy" data-entrance>
-     <div class="dispatch-tabs" aria-label="Shipping tools" role="tablist">${tasks.map(([icon, name], i) => `<button role="tab" type="button" id="dispatch-${i}" aria-controls="dispatch-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${glyph(icon, 20)}${name}</button>`).join('')}<span class="task-rule" aria-hidden="true"></span></div>
+     <h1>Ship a Package.<br>Track Its Journey.</h1>
+     <div class="dispatch-tabs" aria-label="Shipping Tools" role="tablist">${tasks.map(([icon, name], i) => `<button role="tab" type="button" id="dispatch-${i}" aria-controls="dispatch-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${glyph(icon, 20)}${name}</button>`).join('')}</div>
      <div class="dispatch-tools">
      ${tasks
        .map(
          (
-           [icon, name, title, hint],
+           _,
            i,
          ) => `<div id="dispatch-panel-${i}" role="tabpanel" aria-labelledby="dispatch-${i}" ${i ? 'hidden inert' : ''}>
-      <h1>${title}</h1><p class="dispatch-hint">${hint}</p>
       ${
         i === 0
           ? `<form id="front-track" class="front-track">
-       <div class="front-input"><label for="front-code" class="sr-only">Tracking number</label><input id="front-code" name="tracking" placeholder="Tracking number" spellcheck="false" autocomplete="off" autocapitalize="characters" required maxlength="2000" aria-describedby="front-error">
-        <button type="button" id="front-camera" title="Scan a label or choose a photo" aria-label="Scan a barcode">${glyph('camera', 23)}</button></div>
+       <div class="front-input"><label for="front-code" class="sr-only">Tracking Number</label><input id="front-code" name="tracking" placeholder="Enter Tracking Number" spellcheck="false" autocomplete="off" autocapitalize="characters" required maxlength="2000" aria-describedby="front-error">
+        <button type="button" id="front-camera" title="Scan a label or choose a photo" aria-label="Scan a Barcode">${glyph('camera', 23)}</button></div>
        <button class="btn" type="submit">Track ${glyph('arrow', 19)}</button></form>
        <p class="inline-alert" id="front-error" role="alert"></p>
-       <div class="front-more"><a href="#track">Track multiple packages</a><span></span><button id="front-reference" type="button">Track by reference</button></div>`
+       <div class="front-more"><a href="#track">Track Multiple Packages ${glyph('right', 15)}</a><span></span><button id="front-reference" type="button">Track by Reference ${glyph('right', 15)}</button></div>`
           : i === 1
             ? `<form id="front-ship" class="front-track"><div class="front-input">
-       <label for="front-box" class="sr-only">Packaging type</label>
-       <select name="box" id="front-box"><option value="own">My own packaging</option>${packageTypes.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+       <label for="front-box" class="sr-only">Packaging Type</label>
+       <select name="box" id="front-box"><option value="own">My Own Packaging</option>${packageTypes.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
        <button class="btn" type="submit">Start ${glyph('arrow', 19)}</button></form>
-       <div class="front-more"><a href="#quote">Calculate a rate</a><span></span><a href="#pickup">Request a pickup</a></div>`
-            : `<form id="front-help" class="front-track"><div class="front-input"><input name="help" aria-label="Search for help" placeholder="Search help topics" maxlength="120" autocomplete="off" required></div><button class="btn">Search ${glyph('search', 19)}</button></form>
-       <div class="front-more"><a href="#where-package">Find a package</a><span></span><a href="#support">Help center</a><span></span><a href="#contact">Contact us</a></div>`
+       <div class="front-more"><a href="#quote">Calculate a Rate ${glyph('right', 15)}</a><span></span><a href="#pickup">Request a Pickup ${glyph('right', 15)}</a></div>`
+            : `<form id="front-help" class="front-track"><div class="front-input"><input name="help" aria-label="Search for Help" placeholder="Search help topics" maxlength="120" autocomplete="off" required></div><button class="btn">Search ${glyph('search', 19)}</button></form>
+       <div class="front-more"><a href="#where-package">Find a Package</a><span></span><a href="#support">Help Center</a><span></span><a href="#contact">Contact Us</a></div>`
       }
      </div>`,
        )
@@ -4327,38 +4235,25 @@ function home() {
      </div>
    </div></div>
   </section>
-  <nav class="quick-bar wide-frame" aria-label="Popular shipping tools">${tools.map(([icon, label, id]) => `<a href="#${id}"><span class="quick-symbol">${toolIcon(icon)}</span><span>${label}</span>${glyph('right', 17)}</a>`).join('')}</nav>
+  <nav class="quick-bar wide-frame" aria-label="Popular Shipping Tools">${tools.map(([icon, label, id]) => `<a href="#${id}"><span class="quick-symbol">${toolIcon(icon)}</span><span>${label}</span>${glyph('right', 17)}</a>`).join('')}</nav>
   <section class="wide-frame home-feature">
    <div class="home-packing-image"><img src="assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares to seal a cardboard box at home" loading="lazy"></div>
-   <div class="home-packing-copy"><h2>Get ready for pickup</h2><p>Three checks before you hand over your parcel.</p>
+   <div class="home-packing-copy"><h2>Prepare for Pickup</h2><p>Before your driver arrives, check the box, weight and label.</p>
     <div class="prep-list">${tips.map(([title, detail, action, cta], i) => `<details class="journey-issue" ${i ? '' : 'open'}><summary><span>${i + 1}</span>${title}${glyph('down', 19)}</summary><div><p>${detail}</p>${actionLink(action, cta)}</div></details>`).join('')}</div>
-    ${actionLink('packing', 'Open packing checklist', 'btn outline')}</div>
+    ${actionLink('packing', 'Open Packing Checklist', 'btn outline')}</div>
   </section>
   <section class="home-resources"><div class="wide-frame">
-    <div class="resource-head"><h2>Shipping resources</h2><div role="group" class="resource-switch" aria-label="Shipping resources"><button aria-pressed="true">Personal</button><button aria-pressed="false">Business</button></div></div>
+    <div class="resource-head"><h2>Shipping Resources</h2><div role="group" class="resource-switch" aria-label="Shipping Resources"><button aria-pressed="true">Personal</button><button aria-pressed="false">Business</button></div></div>
     <div id="resource-body" class="resource-links"></div>
   </div></section>
   <section class="wide-frame home-lower">
-    <div class="home-vehicle">${deliverySketch(2)}</div>
-    <div><h2>${session ? 'Manage your shipments' : 'Keep track of every shipment'}</h2><p>${session ? 'Open a label, follow a pickup or check the latest scan from your dashboard.' : 'Create an account to save addresses, print labels and follow deliveries across your devices.'}</p>
-    <div class="button-row">${actionLink(session ? 'shipments' : 'register', session ? 'My shipments' : 'Create an account', 'btn')}${actionLink('status', 'Explore tracking statuses')}</div></div>
+    <div class="home-vehicle">${editorialImage('business')}</div>
+    <div><h2>${session ? 'Manage Your Shipments' : 'Keep Track of Every Shipment'}</h2><p>${session ? 'Open a label, follow a pickup or check the latest scan from your dashboard.' : 'Create an account to save addresses, print labels and follow deliveries across your devices.'}</p>
+    <div class="button-row">${actionLink(session ? 'shipments' : 'register', session ? 'My Shipments' : 'Create an Account', 'btn')}${actionLink('status', 'Explore Tracking Statuses')}</div></div>
   </section>`;
   const tabs = all('.dispatch-tabs button'),
-    rule = $('.task-rule'),
     frame = $('.dispatch-photo');
   let selectedIndex = 0;
-  function placeRule(animate = false) {
-    const b = tabs[selectedIndex],
-      end = { x: b.offsetLeft, scaleX: b.offsetWidth };
-    if (!b.isConnected) return;
-    if (!motionEngine) {
-      rule.style.transform = 'translateX(' + end.x + 'px) scaleX(' + end.scaleX + ')';
-      return;
-    }
-    if (animate && canMove())
-      motionEngine.to(rule, { ...end, ease: 'power3.out', duration: 0.25, overwrite: true });
-    else motionEngine.set(rule, { ...end, overwrite: true });
-  }
   function choose(i, animate = true) {
     if (i === selectedIndex) return;
     selectedIndex = i;
@@ -4372,7 +4267,6 @@ function home() {
     frame.dataset.frame = String(i);
     frame.classList.toggle('snap-mode', !canMove());
     [...frame.children].forEach((el, j) => el.setAttribute('aria-hidden', String(j !== i)));
-    placeRule(animate);
     if (animate) revealPanel($('#dispatch-panel-' + i));
   }
   tabs.forEach((b, i) => {
@@ -4387,14 +4281,6 @@ function home() {
     };
   });
   [...frame.children].forEach((el, j) => el.setAttribute('aria-hidden', String(j !== 0)));
-  const resize = new ResizeObserver(() => placeRule());
-  tabs.forEach((tab) => resize.observe(tab));
-  resize.observe($('.dispatch-tabs'));
-  routeCleanup = () => {
-    resize.disconnect();
-    motionEngine?.killTweensOf(rule);
-  };
-  placeRule();
   const code = $('#front-code'),
     err = $('#front-error');
   code.oninput = () => {
@@ -4462,21 +4348,21 @@ let openCameraOnTrack = false;
 function referenceModal() {
   if (!session) {
     modal(
-      'Track by reference',
+      'Track by Reference',
       '<p>Sign in to search your own shipments by reference or order number.</p>' +
-        actionLink('sign-in', 'Sign in', 'btn'),
+        actionLink('sign-in', 'Sign In', 'btn'),
     );
     return;
   }
   const today = easternInput().slice(0, 10),
     start = easternInput(new Date(Date.now() - 90 * 86400000)).slice(0, 10);
   const box = modal(
-    'Track by reference',
+    'Track by Reference',
     `<p>Search shipments you created. Dates use US Eastern Time.</p>
  <form class="clean-form"><label>Shipment reference or order number<input name="reference" required maxlength="300"></label>
  <div class="pair-fields"><label>From<input type="date" name="start" value="${start}" required></label><label>Through<input type="date" name="end" value="${today}" required></label></div>
- <label>Destination ZIP code (optional)<input name="postal" inputmode="numeric" maxlength="10" placeholder="5-digit ZIP or ZIP+4" pattern="[0-9]{5}(-[0-9]{4})?"></label>
- <button class="btn">Find shipments</button><div class="ref-result" role="status"></div></form>`,
+ <label>Destination ZIP Code (optional)<input name="postal" inputmode="numeric" maxlength="10" placeholder="5-digit ZIP or ZIP+4" pattern="[0-9]{5}(-[0-9]{4})?"></label>
+ <button class="btn">Find Shipments</button><div class="ref-result" role="status"></div></form>`,
   );
   const form = box.querySelector('form'),
     out = form.querySelector('.ref-result');
@@ -4612,7 +4498,7 @@ function liveSearch(overlay) {
     const q = input.value.trim(),
       code = normalizeTracking(q),
       hits = rankedPages(q, 6);
-    list.dataset.caption = trackingID(code) ? 'Tracking number' : q ? 'Suggested results' : 'Popular topics';
+    list.dataset.caption = trackingID(code) ? 'Tracking Number' : q ? 'Suggested Results' : 'Popular Topics';
     list.innerHTML = trackingID(code)
       ? `<a href="#track/${code}">${glyph('pin', 18)} Track ${esc(code)}</a>`
       : hits.length
@@ -4621,7 +4507,7 @@ function liveSearch(overlay) {
     if (q && session && !trackingID(code))
       list.innerHTML += actionLink(
         (isAdmin() ? 'operations' : 'shipments') + '/' + encodeURIComponent(q.slice(0, 100)),
-        isAdmin() ? 'Search carrier shipments' : 'Search my shipments',
+        isAdmin() ? 'Search Carrier Shipments' : 'Search My Shipments',
       );
   }
   input.oninput = draw;
@@ -4644,7 +4530,7 @@ function bindHelpSearch() {
   const form = $('.help-search'),
     input = form.elements.help,
     panel = $('#support-matches');
-  panel.setAttribute('aria-label', 'Suggested help topics');
+  panel.setAttribute('aria-label', 'Suggested Help Topics');
   panel.setAttribute('role', 'region');
   input.setAttribute('aria-controls', panel.id);
   input.setAttribute('enterkeyhint', 'search');
@@ -4711,8 +4597,8 @@ function searchPage(query) {
         : 'Find shipping tools and answers.',
       '',
     ) +
-    `<section class="editorial-section content-width"><form id="results-search" class="search-line"><input aria-label="Search website" name="q" required maxlength="150" value="${esc(q)}"><button class="btn">Search ${glyph('search', 18)}</button></form>
-    ${session && q ? actionLink((isAdmin() ? 'operations' : 'shipments') + '/' + encodeURIComponent(q.slice(0, 100)), isAdmin() ? 'Search carrier shipments' : 'Search my shipments') : ''}
+    `<section class="editorial-section content-width"><form id="results-search" class="search-line"><input aria-label="Search Website" name="q" required maxlength="150" value="${esc(q)}"><button class="btn">Search ${glyph('search', 18)}</button></form>
+    ${session && q ? actionLink((isAdmin() ? 'operations' : 'shipments') + '/' + encodeURIComponent(q.slice(0, 100)), isAdmin() ? 'Search Carrier Shipments' : 'Search My Shipments') : ''}
     <div class="search-results">${matches.length ? matches.map(([k, v]) => `<a href="#${k}"><h2>${esc(v)} ${glyph('right', 16)}</h2>${contentPages[k]?.intro ? '<span>' + esc(contentPages[k].intro) + '</span>' : ''}</a>`).join('') : '<p>No matching topics. Try tracking, shipping, labels or <a href="#support">visit the Help Center</a>.</p>'}</div></section>`;
   $('#results-search').onsubmit = (e) => {
     e.preventDefault();
@@ -4730,17 +4616,17 @@ function shipmentRow(s, ops) {
    <span class="date-label">${esc(date(s.created_at))}</span>
    ${s.sender.reference ? `<span class="reference-label">Ref. ${esc(s.sender.reference)}</span>` : ''}</div>
   <div class="row-route"><strong>${esc(s.recipient.name)}</strong><span>${esc(cityLabel(s.sender))} → ${esc(cityLabel(s.recipient))}</span></div>
-  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label voided' : s.last_location || 'Awaiting pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
-  <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? (s.status === 'cancelled' ? 'View history' : 'Update status') : 'Track package', 'btn outline small-btn')}</div>
-  <nav class="row-links" aria-label="Shipment actions">
-   <button class="plain quick-history" type="button" aria-expanded="false" aria-controls="latest-${esc(id)}" data-query-history="${esc(id)}">${glyph('history', 16)} Recent activity ${glyph('down', 15)}</button>
-   <a href="#shipment/${id}">View details</a>
-   ${ops ? `<a href="#track/${code}">Customer tracking</a>` : ''}
-   <a href="#label/${id}">${s.status === 'label_created' ? 'Print label' : 'View label'}</a>
-   ${s.status === 'delivered' ? `<a href="#proof/${code}">Delivery proof</a>` : ''}
-   ${ops && !s.is_test && /^\d{2}-\d{5}-\d{5}$/.test(s.sender.reference || '') ? `<a href="#ebay/${code}">eBay tracking</a>` : ''}
-   ${!ops && s.status === 'label_created' ? `<button type="button" class="plain" data-cancel="${id}">Cancel shipment</button>` : ''}
-  </nav><section id="latest-${esc(id)}" class="row-peek" aria-label="Recent activity" hidden></section></article>`;
+  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label Voided' : s.last_location || 'Awaiting Pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
+  <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? (s.status === 'cancelled' ? 'View History' : 'Update Status') : 'Track Package', 'btn outline small-btn')}</div>
+  <nav class="row-links" aria-label="Shipment Actions">
+   <button class="plain quick-history" type="button" aria-expanded="false" aria-controls="latest-${esc(id)}" data-query-history="${esc(id)}">${glyph('history', 16)} Recent Activity ${glyph('down', 15)}</button>
+   <a href="#shipment/${id}">View Details</a>
+   ${ops ? `<a href="#track/${code}">Customer Tracking</a>` : ''}
+   <a href="#label/${id}">${s.status === 'label_created' ? 'Print Label' : 'View Label'}</a>
+   ${s.status === 'delivered' ? `<a href="#proof/${code}">Delivery Proof</a>` : ''}
+   ${ops && !s.is_test && /^\d{2}-\d{5}-\d{5}$/.test(s.sender.reference || '') ? `<a href="#ebay/${code}">eBay Tracking</a>` : ''}
+   ${!ops && s.status === 'label_created' ? `<button type="button" class="plain" data-cancel="${id}">Cancel Shipment</button>` : ''}
+  </nav><section id="latest-${esc(id)}" class="row-peek" aria-label="Recent Activity" hidden></section></article>`;
 }
 // On-demand history uses the same owner/admin RPC as the full shipment page.
 function bindRowHistory(list, rows, activeId) {
@@ -4761,14 +4647,14 @@ function bindRowHistory(list, rows, activeId) {
         if (data?.id !== id || data.tracking_number !== shipment.tracking_number || !Array.isArray(data.history))
           throw Error();
         const recent = data.history.slice(-3);
-        slot.innerHTML = `<div class="peek-title"><strong>Latest activity</strong><span>US Eastern Time</span></div>
+        slot.innerHTML = `<div class="peek-title"><strong>Latest Activity</strong><span>US Eastern Time</span></div>
        ${recent.length ? eventHistory({ history: recent }) : '<p>No updates recorded.</p>'}
-       ${actionLink('track/' + shipment.tracking_number, 'Full tracking history')}`;
+       ${actionLink('track/' + shipment.tracking_number, 'Full Tracking History')}`;
         revealPanel(slot.querySelector('.event-log'));
       } catch {
         if (!slot.isConnected || current !== order) return;
         slot.innerHTML =
-          '<p role="alert">Could not read the latest activity. <button type="button" class="plain">Try again</button></p>';
+          '<p role="alert">Could not read the latest activity. <button type="button" class="plain">Try Again</button></p>';
         slot.querySelector('button').onclick = load;
       } finally {
         if (current === order) slot.removeAttribute('aria-busy');
@@ -4805,8 +4691,8 @@ function bindRowHistory(list, rows, activeId) {
 }
 function cancelParcel(id, success) {
   const layer = modal(
-    'Cancel shipment?',
-    `<p>Cancellation is available before pickup. The tracking history will remain on your account.</p><div class="actions"><button type="button" class="btn outline" data-back>Keep shipment</button><button type="button" class="btn danger" data-go>Cancel shipment</button></div><div role="status"></div>`,
+    'Cancel Shipment?',
+    `<p>Cancellation is available before pickup. The tracking history will remain on your account.</p><div class="actions"><button type="button" class="btn outline" data-back>Keep Shipment</button><button type="button" class="btn danger" data-go>Cancel Shipment</button></div><div role="status"></div>`,
   );
   layer.querySelector('[data-back]').onclick = closeModal;
   layer.querySelector('[data-go]').onclick = async (e) => {
@@ -4825,8 +4711,8 @@ async function shipments(version, ops = false, rawQuery = '') {
   if (!requireUser()) return;
   if (ops && !isAdmin()) {
     shell(
-      'Carrier operations',
-      '<p>Use the administrator account to manage tracking.</p><a class="btn outline" href="#shipments">View my shipments</a>',
+      'Carrier Operations',
+      '<p>Use the administrator account to manage tracking.</p><a class="btn outline" href="#shipments">View My Shipments</a>',
     );
     return;
   }
@@ -4834,9 +4720,9 @@ async function shipments(version, ops = false, rawQuery = '') {
   const prefilter = /^status~(label_created|moving|delivered|exception)$/.exec(rawQuery)?.[1];
   const first = prefilter || (rawQuery === 'trial' && ops) ? '' : decodeURIComponent(rawQuery || '').slice(0, 100);
   const stats = [
-    ['', 'All shipments'],
-    ['label_created', 'Awaiting pickup'],
-    ['moving', 'On the way'],
+    ['', 'All Shipments'],
+    ['label_created', 'Awaiting Pickup'],
+    ['moving', 'On the Way'],
     ['delivered', 'Delivered'],
     ['exception', 'Exceptions'],
   ];
@@ -4852,18 +4738,18 @@ async function shipments(version, ops = false, rawQuery = '') {
     'cancelled',
   ];
   app.innerHTML = `<section class="workspace wide-frame">
-  <div class="workspace-title" data-entrance><div><p class="scene-label">${ops ? 'Carrier operations' : 'Your account'}</p><h1>${ops ? 'Manage tracking' : 'My shipments'}</h1></div>
-   <div class="button-row">${ops ? '<a href="#ebay" class="quiet-link">eBay connection</a>' : ''}<a href="#ship" class="btn">${glyph('add', 18)} Create shipment</a></div></div>
-  ${ops ? `<nav class="workspace-modes" aria-label="Shipment lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live shipments</a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial shipments</a></nav>` : ''}
-  <nav class="case-tools" aria-label="Related services">${ops ? actionLink(threadRoute(true, trial), 'Support inbox') + actionLink('service-notices', 'Service notices') + actionLink('settings', 'Booking settings') : actionLink('requests', 'My requests') + actionLink('requests/pickup', 'Request a pickup') + actionLink('address-book', 'Address book')}</nav>
+  <div class="workspace-title" data-entrance><div><p class="scene-label">${ops ? 'Carrier Operations' : 'Your Account'}</p><h1>${ops ? 'Manage Tracking' : 'My Shipments'}</h1></div>
+   <div class="button-row">${ops ? '<a href="#ebay" class="quiet-link">eBay Connection</a>' : ''}<a href="#ship" class="btn">${glyph('add', 18)} Create Shipment</a></div></div>
+  ${ops ? `<nav class="workspace-modes" aria-label="Shipment Lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live Shipments</a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial Shipments</a></nav>` : ''}
+  <nav class="case-tools" aria-label="Related Services">${ops ? actionLink(threadRoute(true, trial), 'Support Inbox') + actionLink('service-notices', 'Service Notices') + actionLink('settings', 'Booking Settings') : actionLink('requests', 'My Requests') + actionLink('requests/pickup', 'Request a Pickup') + actionLink('address-book', 'Address Book')}</nav>
   ${trial ? '<div class="trial-ribbon">Private trial · Test shipments have no charge, public tracking or marketplace updates.</div>' : ''}
-  <div class="status-strip" role="group" aria-label="Filter by status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
+  <div class="status-strip" role="group" aria-label="Filter by Status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
   <form id="shipment-search" class="workspace-search">
-   <label>Search shipments<span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
-   <label>Status<select name="state"><option value="">All statuses</option>${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the way' : esc(status(k))}</option>`).join('')}</select></label>
+   <label>Search Shipments<span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
+   <label>Status<select name="state"><option value="">All Statuses</option>${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the Way' : esc(status(k))}</option>`).join('')}</select></label>
    <button type="submit" class="btn outline">Search</button>
   </form>
-  <div class="list-controls"><div id="list-summary" role="status">Loading shipments…</div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
+  <div class="list-controls"><div id="list-summary" role="status">Loading shipments…</div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear Filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
   <div id="shipment-list" aria-busy="true"></div>
   <div id="list-pagination" class="button-row" hidden><button class="btn outline" id="list-prev" disabled>Previous</button><button class="btn outline" id="list-next" disabled>Next</button></div>
  </section>`;
@@ -4930,7 +4816,7 @@ async function shipments(version, ops = false, rawQuery = '') {
         last = key;
         list.innerHTML = rows.length
           ? rows.map((s) => shipmentRow(s, ops)).join('')
-          : `<div class="empty-pool">${glyph('box', 38)}<h2>${query || state ? 'No matching shipments' : 'No shipments yet'}</h2>${query || state ? '<button type="button" class="text-action" id="clear-results">Clear search and filters</button>' : trial && ops ? '<p>A booking from the trial account will appear here.</p>' : actionLink('ship', 'Create a shipment')}</div>`;
+          : `<div class="empty-pool">${glyph('box', 38)}<h2>${query || state ? 'No Matching Shipments' : 'No Shipments Yet'}</h2>${query || state ? '<button type="button" class="text-action" id="clear-results">Clear Search and Filters</button>' : trial && ops ? '<p>A booking from the trial account will appear here.</p>' : actionLink('ship', 'Create a Shipment')}</div>`;
         bindRowHistory(list, rows, previous);
         if (focusId)
           Array.from(list.querySelectorAll('[data-query-history]'))
@@ -5030,35 +4916,35 @@ function labelEditor(s, afterSave) {
     const field = (k, text, type = 'text', required = false, attrs = '') => `<label>${text}${required ? ' *' : ''}
    <input type="${type}" name="${who}.${k}" value="${esc(source[k])}" maxlength="${k === 'city' ? 100 : 300}" ${required ? 'required' : ''} ${attrs}></label>`;
     return `<fieldset><legend>${title}</legend>
-   <div class="pair-fields">${field('name', 'Name or company', 'text', true)}${field('contact_name', 'Contact name')}
+   <div class="pair-fields">${field('name', 'Name or Company', 'text', true)}${field('contact_name', 'Contact Name')}
     ${field('phone', 'Phone', 'tel', true)}${field('email', 'Email', 'email', who === 'sender' && !!source.email)}</div>
    ${
      locked
        ? `<p>${esc([source.address, source.address2, source.city, source.region, source.postal_code].filter(Boolean).join(', '))}</p>`
-       : `${field('address', 'Street address', 'text', true)}${field('address2', 'Apt, suite, unit')}
+       : `${field('address', 'Street Address', 'text', true)}${field('address2', 'Apt, Suite, Unit')}
     <div class="address-trio">${field('city', 'City', 'text', true)}
     <label>State *<select name="${who}.region" required>${usStates.map(([id, name]) => `<option value="${id}" ${source.region === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
-    ${field('postal_code', 'ZIP code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>`
+    ${field('postal_code', 'ZIP Code', 'text', true, 'inputmode="numeric" pattern="[0-9]{5}(-[0-9]{4})?"')}</div>`
    }
   </fieldset>`;
   }
   const order = s.sender.reference || '',
     linked = /^\d{2}-\d{5}-\d{5}$/.test(order);
   const layer = modal(
-    'Correct label details',
+    'Correct Label Details',
     `<p class="number">${esc(s.tracking_number)}</p>
  <p>Update an uncollected package and reprint its label. The tracking number and creation time stay the same.</p>
  ${locked ? '<p class="notice">A shipping charge was quoted. Address changes require a new label.</p>' : ''}
  <form class="clean-form label-editor">
-  ${addressBlock('sender', 'Ship from')}${addressBlock('recipient', 'Ship to')}
-  <fieldset><legend>Shipment information</legend>
+  ${addressBlock('sender', 'Ship From')}${addressBlock('recipient', 'Ship To')}
+  <fieldset><legend>Shipment Information</legend>
     <label>Reference<input name="sender.reference" value="${esc(order)}" maxlength="300" ${linked ? 'readonly' : ''}></label>
     ${linked ? '<small>Marketplace order numbers are fixed.</small>' : ''}
-    <label>Delivery instructions<textarea name="sender.delivery_instructions" rows="2" maxlength="500">${esc(s.sender.delivery_instructions)}</textarea></label>
+    <label>Delivery Instructions<textarea name="sender.delivery_instructions" rows="2" maxlength="500">${esc(s.sender.delivery_instructions)}</textarea></label>
   </fieldset>
-  <label>Reason for correction (admin only)<textarea name="reason" minlength="3" maxlength="300" rows="2" required></textarea></label>
+  <label>Reason for Correction (Admin Only)<textarea name="reason" minlength="3" maxlength="300" rows="2" required></textarea></label>
   <label class="check-line"><input type="checkbox" required>${s.is_test ? 'Apply to this trial label only.' : 'The sender confirmed these details and the package has not been collected.'}</label>
-  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button class="btn" type="submit">Save label changes</button></div>
+  <div class="button-row"><button type="button" class="btn outline" data-back>Cancel</button><button class="btn" type="submit">Save Label Changes</button></div>
   <div class="inline-alert" role="alert"></div>
  </form>`,
   );
@@ -5115,8 +5001,8 @@ function labelEditor(s, afterSave) {
 
 function confirmQuote(s, refresh) {
   const m = modal(
-    'Confirm shipping charge',
-    `<form class="clean-form"><label>Shipping charge (USD)<input type="number" name="amount" min="0" max="100000" step="0.01" required value="${esc(s.price ?? '')}"></label><p>This records a quote. No payment will be collected.</p><button class="btn">Confirm charge</button><div class="inline-alert" role="alert"></div></form>`,
+    'Confirm Shipping Charge',
+    `<form class="clean-form"><label>Shipping Charge (USD)<input type="number" name="amount" min="0" max="100000" step="0.01" required value="${esc(s.price ?? '')}"></label><p>This records a quote. No payment will be collected.</p><button class="btn">Confirm Charge</button><div class="inline-alert" role="alert"></div></form>`,
   );
   const f = m.querySelector('form');
   f.onsubmit = async (e) => {
@@ -5146,9 +5032,9 @@ function pickupSummary(s, inbox = false) {
   if (!p)
     return inbox
       ? ''
-      : `<div class="label-pickup"><strong>Your label is ready.</strong>${actionLink('requests/pickup~' + s.tracking_number, 'Request a pickup')}</div>`;
+      : `<div class="label-pickup"><strong>Your label is ready.</strong>${actionLink('requests/pickup~' + s.tracking_number, 'Request a Pickup')}</div>`;
   const path = threadRoute(inbox, s.is_test, p.id);
-  return `<div class="label-pickup" role="status">${requestStatus(p.state)}<span>${p.state === 'confirmed' ? 'Confirmed window' : 'Requested window'} ${dateWindow(p)}</span>${actionLink(path, 'View pickup request')}</div>`;
+  return `<div class="label-pickup" role="status">${requestStatus(p.state)}<span>${p.state === 'confirmed' ? 'Confirmed Window' : 'Requested Window'} ${dateWindow(p)}</span>${actionLink(path, 'View Pickup Request')}</div>`;
 }
 function shipmentRevision(s) {
   return [s.updated_at, s.pickup?.id, s.pickup?.rev].join('|');
@@ -5180,7 +5066,7 @@ function watchLabelPickup(s, admin, refresh, version) {
 }
 async function shipmentDetail(id, version) {
   if (!requireUser()) return;
-  shell('Shipment details', '<p>Loading shipment…</p>');
+  shell('Shipment Details', '<p>Loading shipment…</p>');
   let previous = null,
     busyNow = false,
     again = false;
@@ -5201,27 +5087,27 @@ async function shipmentDetail(id, version) {
       const owner = s.owner_id === session?.user?.id;
       const back = isAdmin() && !owner ? 'operations' + (s.is_test ? '/trial' : '') : 'shipments';
       app.innerHTML = `<div class="wide-frame workspace details-main">
-     <nav class="section-back"><a href="#${back}">← ${back === 'shipments' ? 'My shipments' : 'Manage tracking'}</a><a href="#ship">Create another shipment</a></nav>
-     <div class="workspace-title" data-entrance><div><p class="scene-label">Fulfillment ${esc(status(s.service_code))}</p><h1>Shipment details</h1></div>${badgeFor(s.status)}</div>
+     <nav class="section-back"><a href="#${back}">← ${back === 'shipments' ? 'My Shipments' : 'Manage Tracking'}</a><a href="#ship">Create Another Shipment</a></nav>
+     <div class="workspace-title" data-entrance><div><p class="scene-label">Fulfillment ${esc(status(s.service_code))}</p><h1>Shipment Details</h1></div>${badgeFor(s.status)}</div>
      <section class="tracking-header">
-      ${testBadge(s)}<p>Tracking number</p>
+      ${testBadge(s)}<p>Tracking Number</p>
       <div class="number-line"><strong class="number">${esc(s.tracking_number)}</strong>${copyButton(s.tracking_number)}</div>
       <p>Created ${esc(date(s.created_at))}</p>
-      <div class="button-row">${actionLink('track/' + s.tracking_number, 'Track package', 'btn')}
-       <a class="btn outline" href="#label/${id}">${glyph('label', 18)} ${s.status === 'label_created' ? 'Print label' : 'View label'}</a>
-       ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy tracking link</button>' : ''}
-       ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct label details</button>' : ''}
-       ${isAdmin() ? actionLink('scan/' + s.id, 'Update status') : ''}</div><span role="status" id="copy-result"></span>
+      <div class="button-row">${actionLink('track/' + s.tracking_number, 'Track Package', 'btn')}
+       <a class="btn outline" href="#label/${id}">${glyph('label', 18)} ${s.status === 'label_created' ? 'Print Label' : 'View Label'}</a>
+       ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy Tracking Link</button>' : ''}
+       ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct Label Details</button>' : ''}
+       ${isAdmin() ? actionLink('scan/' + s.id, 'Update Status') : ''}</div><span role="status" id="copy-result"></span>
       ${pickupSummary(s, !owner)}
      </section>
-     <div class="detail-lanes"><section><h2>Ship from</h2>${addressText(s.sender)}</section><section><h2>Ship to</h2>${addressText(s.recipient)}</section>
+     <div class="detail-lanes"><section><h2>Ship From</h2>${addressText(s.sender)}</section><section><h2>Ship To</h2>${addressText(s.recipient)}</section>
        <section><h2>Package</h2><p>${esc(shipmentMeasurements(s))}</p>${s.billable_weight_kg > 0 ? `<p>Billable weight · ${Number((s.billable_weight_kg / 0.45359237).toFixed(2))} lb</p>` : ''}<p>${esc(shipmentCharge(s))}</p>
        ${s.sender.reference ? `<p>Reference · ${esc(s.sender.reference)}</p>` : ''}${s.sender.delivery_instructions ? `<p>Instructions · ${esc(s.sender.delivery_instructions)}</p>` : ''}
-       ${isAdmin() && !s.is_test && !['returned', 'cancelled'].includes(s.status) ? '<button type="button" class="plain" id="pricing">Confirm shipping charge</button>' : ''}
-       ${owner && s.status === 'label_created' ? '<button type="button" class="plain" id="cancel-package">Cancel shipment</button>' : ''}</section>
+       ${isAdmin() && !s.is_test && !['returned', 'cancelled'].includes(s.status) ? '<button type="button" class="plain" id="pricing">Confirm Shipping Charge</button>' : ''}
+       ${owner && s.status === 'label_created' ? '<button type="button" class="plain" id="cancel-package">Cancel Shipment</button>' : ''}</section>
      </div>
-     ${s.status === 'delivered' ? `<section class="proof-block"><div class="resource-head"><h2>Delivery photos</h2>${actionLink('proof/' + s.tracking_number, 'View delivery proof')}</div><div class="proof-gallery" id="detail-photos"></div></section>` : ''}
-     <section class="record-detail"><h2>Shipment history</h2>${eventHistory(s)}</section>
+     ${s.status === 'delivered' ? `<section class="proof-block"><div class="resource-head"><h2>Delivery Photos</h2>${actionLink('proof/' + s.tracking_number, 'View Delivery Proof')}</div><div class="proof-gallery" id="detail-photos"></div></section>` : ''}
+     <section class="record-detail"><h2>Shipment History</h2>${eventHistory(s)}</section>
      <p id="detail-status" role="status"></p>
    </div>`;
       if ($('#copy-tracking'))
@@ -5248,7 +5134,7 @@ async function shipmentDetail(id, version) {
       if (version !== routeVersion) return;
       if ($('#detail-status')) $('#detail-status').textContent = 'Could not refresh. Checking again shortly.';
       else {
-        shell('Shipment details', actionLink('shipments', 'My shipments'));
+        shell('Shipment Details', actionLink('shipments', 'My Shipments'));
         message(err.message);
       }
     } finally {
@@ -5290,9 +5176,9 @@ async function uploadProof(id, file) {
   return path;
 }
 function proofPicker(test, required = false) {
-  return `<div class="image-picker"><label>${required ? 'Choose new photo' : 'Delivery photo (optional)'}<input type="file" name="photo" accept="${photoMime}" ${required ? 'required' : ''}></label>
+  return `<div class="image-picker"><label>${required ? 'Choose New Photo' : 'Delivery Photo (optional)'}<input type="file" name="photo" accept="${photoMime}" ${required ? 'required' : ''}></label>
  <p class="field-hint">JPG, PNG or WebP, up to 5 MB. Choose a clear photo without names, faces, labels or private information.</p>
- <div class="photo-preview" hidden><img alt="Selected photo preview"><button type="button" class="plain">Remove selected photo</button></div>
+ <div class="photo-preview" hidden><img alt="Selected photo preview"><button type="button" class="plain">Remove Selected Photo</button></div>
  ${test ? '<p class="field-hint">Only the trial customer and administrator can see this photo.</p>' : '<label class="check-line"><input type="checkbox" name="publish" disabled>Show this photo to anyone with the tracking number</label>'}
  <span class="inline-alert" role="alert"></span></div>`;
 }
@@ -5345,7 +5231,7 @@ function bindProofPicker(form) {
 let openProof = null;
 async function openProofViewer(img, caption, path) {
   const layer = modal(
-    'Delivery photo',
+    'Delivery Photo',
     '<div class="proof-viewer"><img alt="Delivery photo in full" hidden><p role="status">Opening photo…</p></div>',
   );
   layer.querySelector('.modal').classList.add('large-photo');
@@ -5400,15 +5286,15 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
     const card = document.createElement('figure');
     card.className = 'proof-tile';
     const shared = p.published !== false;
-    const label = shared ? 'Shared on tracking' : 'Private · owner and admin';
+    const label = shared ? 'Shared on Tracking' : 'Private · owner and admin';
     const dated = 'Added ' + date(p.created_at);
-    card.innerHTML = `<button class="photo-open" type="button" aria-label="Enlarge delivery photo"><img alt="Delivery photo"><span>Enlarge</span></button><figcaption>${esc(dated)}<br>${esc(label)}</figcaption>`;
+    card.innerHTML = `<button class="photo-open" type="button" aria-label="Enlarge Delivery Photo"><img alt="Delivery photo"><span>Enlarge</span></button><figcaption>${esc(dated)}<br>${esc(label)}</figcaption>`;
     const img = card.querySelector('img');
     img.decoding = 'async';
     img.onerror = () => {
       if (!img.isConnected) return;
       target.removeAttribute('data-signature');
-      card.querySelector('.photo-open span').textContent = 'Retry photo';
+      card.querySelector('.photo-open span').textContent = 'Retry Photo';
       img.alt = 'Photo unavailable';
     };
     img.src = data.signedUrl;
@@ -5417,9 +5303,9 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
       const nav = document.createElement('div');
       nav.className = 'row-links';
       for (const [act, name] of [
-        ['replace', 'Replace photo'],
-        ...(s.is_test ? [] : [[shared ? 'hide' : 'share', shared ? 'Hide from tracking' : 'Show on tracking']]),
-        ['retire', 'Remove photo'],
+        ['replace', 'Replace Photo'],
+        ...(s.is_test ? [] : [[shared ? 'hide' : 'share', shared ? 'Hide from Tracking' : 'Show on Tracking']]),
+        ['retire', 'Remove Photo'],
       ]) {
         const btn = document.createElement('button');
         btn.className = 'plain';
@@ -5472,11 +5358,11 @@ async function publicProofGallery(code, target) {
 }
 function photoDialog(s, action, photo, afterSave) {
   const title = {
-    replace: 'Replace delivery photo',
-    attach: 'Add delivery photo',
-    share: 'Show on tracking',
-    hide: 'Hide from tracking',
-    retire: 'Remove delivery photo',
+    replace: 'Replace Delivery Photo',
+    attach: 'Add Delivery Photo',
+    share: 'Show on Tracking',
+    hide: 'Hide from Tracking',
+    retire: 'Remove Delivery Photo',
   }[action];
   const text = {
     replace: 'The previous photo will leave tracking when the new photo is saved. The new photo starts private.',
@@ -5491,7 +5377,7 @@ function photoDialog(s, action, photo, afterSave) {
   const layer = modal(
     title,
     `<form class="clean-form"><p>${text}</p>${photo?.published && action !== 'share' ? '<p class="field-hint">A link that was already opened may stay available until it expires.</p>' : ''}
- ${upload ? proofPicker(s.is_test, true) : ''}${['replace', 'retire'].includes(action) ? '<label>Reason for this change (admin only)<textarea name="reason" minlength="3" maxlength="300" required rows="2"></textarea></label>' : ''}
+ ${upload ? proofPicker(s.is_test, true) : ''}${['replace', 'retire'].includes(action) ? '<label>Reason for this Change (Admin Only)<textarea name="reason" minlength="3" maxlength="300" required rows="2"></textarea></label>' : ''}
  ${action === 'share' ? '<label class="check-line"><input type="checkbox" required>I checked this image and it is safe to share.</label>' : ''}
  <div class="button-row"><button type="button" data-back class="btn outline">Cancel</button><button class="btn" type="submit">${title}</button></div><p class="inline-alert" role="alert"></p></form>`,
   );
@@ -5545,19 +5431,19 @@ function proofSummary(s) {
         confirmed
           ? `<h2 class="proof-confirmed">${glyph('check', 24)} Delivered</h2>
       <dl class="proof-timeline">
-       <div><dt>${glyph('clock', 17)} Delivery time</dt><dd><time datetime="${esc(event.occurred_at)}">${esc(date(event.occurred_at))}</time></dd></div>
-       <div><dt>${glyph('pin', 17)} Location</dt><dd>${esc(event.location || 'Not recorded')}</dd></div>
-       <div><dt>${glyph('box', 17)} Delivery method</dt><dd>${esc(event.delivery_method || 'Not recorded')}</dd></div>
+       <div><dt>${glyph('clock', 17)} Delivery Time</dt><dd><time datetime="${esc(event.occurred_at)}">${esc(date(event.occurred_at))}</time></dd></div>
+       <div><dt>${glyph('pin', 17)} Location</dt><dd>${esc(event.location || 'Not Recorded')}</dd></div>
+       <div><dt>${glyph('box', 17)} Delivery Method</dt><dd>${esc(event.delivery_method || 'Not Recorded')}</dd></div>
       </dl>`
-          : `<h2>${s.status === 'delivered' ? 'Awaiting delivery details' : esc(status(s.status))}</h2><p>There is no current delivery confirmation for this package.</p>`
+          : `<h2>${s.status === 'delivered' ? 'Awaiting Delivery Details' : esc(status(s.status))}</h2><p>There is no current delivery confirmation for this package.</p>`
       }
-      <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full tracking history', 'btn outline')}<button id="refresh-proof" class="plain" type="button">Refresh</button></div><span id="proof-status" role="status"></span>
+      <div class="button-row">${actionLink('track/' + s.tracking_number, 'Full Tracking History', 'btn outline')}<button id="refresh-proof" class="plain" type="button">Refresh</button></div><span id="proof-status" role="status"></span>
     </div>
-    ${confirmed ? `<div class="proof-images"><h3>Delivery photos</h3><div id="proof-view" class="proof-gallery" aria-label="Delivery photos"><p class="field-hint">Checking for photos…</p></div><p class="field-hint">${s.is_test ? 'Only the trial customer and administrator can see these photos.' : 'Only photos shared by the carrier appear on public tracking.'} <a href="#proof-help">About delivery photos</a></p></div>` : ''}
+    ${confirmed ? `<div class="proof-images"><h3>Delivery Photos</h3><div id="proof-view" class="proof-gallery" aria-label="Delivery Photos"><p class="field-hint">Checking for photos…</p></div><p class="field-hint">${s.is_test ? 'Only the trial customer and administrator can see these photos.' : 'Only photos shared by the carrier appear on public tracking.'} <a href="#proof-help">About Delivery Photos</a></p></div>` : ''}
    </section>`;
 }
 async function deliveryProof(code, version) {
-  shell('Delivery proof', '<p>Loading delivery details…</p>');
+  shell('Delivery Proof', '<p>Loading delivery details…</p>');
   let active = false,
     last = '',
     again = false;
@@ -5573,9 +5459,9 @@ async function deliveryProof(code, version) {
       if (version !== routeVersion) return;
       if (!s) {
         shell(
-          'Delivery proof',
+          'Delivery Proof',
           '<p>Tracking number not found. Check the number or sign in to view a private trial.</p>' +
-            actionLink('track', 'Track a package'),
+            actionLink('track', 'Track a Package'),
         );
         return;
       }
@@ -5586,7 +5472,7 @@ async function deliveryProof(code, version) {
           startTrackingStream(s, refresh, version, 15000);
         }
         last = s.updated_at;
-        shell('Delivery proof', proofSummary(s));
+        shell('Delivery Proof', proofSummary(s));
         $('#refresh-proof').onclick = refresh;
       }
       if (delivered && $('#proof-view')) await publicProofGallery(s.tracking_number, $('#proof-view'));
@@ -5598,8 +5484,8 @@ async function deliveryProof(code, version) {
           $('#proof-status').textContent = 'Refresh failed. Check your connection and try again.';
         else
           shell(
-            'Delivery proof',
-            '<p>Could not load tracking.</p><button class="btn" id="reload-proof">Try again</button>',
+            'Delivery Proof',
+            '<p>Could not load tracking.</p><button class="btn" id="reload-proof">Try Again</button>',
           );
         if ($('#reload-proof')) $('#reload-proof').onclick = refresh;
       }
@@ -5616,18 +5502,18 @@ async function deliveryProof(code, version) {
 
 function displayName(user) {
   const value =
-    user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'My account';
-  return typeof value === 'string' ? value.slice(0, 90) : 'My account';
+    user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || 'My Account';
+  return typeof value === 'string' ? value.slice(0, 90) : 'My Account';
 }
 function profileEdit() {
   const person = session?.user;
   if (!person) return;
   const layer = modal(
-    'Edit display name',
+    'Edit Display Name',
     `<form class="clean-form">
-  <label>Display name<input type="text" name="name" autocomplete="name" maxlength="80" required value="${esc(displayName(person))}"></label>
+  <label>Display Name<input type="text" name="name" autocomplete="name" maxlength="80" required value="${esc(displayName(person))}"></label>
   <p class="field-hint">This is the name in your account and header. Existing labels keep their original details.</p>
-  <div class="button-row"><button class="btn outline" type="button" data-back>Cancel</button><button class="btn" type="submit">Save name</button></div>
+  <div class="button-row"><button class="btn outline" type="button" data-back>Cancel</button><button class="btn" type="submit">Save Name</button></div>
   <div role="alert" class="inline-alert"></div></form>`,
   );
   const form = layer.querySelector('form'),
@@ -5676,49 +5562,49 @@ function profileEdit() {
 function accountPanel(user, admin, trial, pending) {
   const menu = admin
     ? [
-        ['operations', 'van', 'Manage tracking', 'Find a parcel, record a scan or correct a delivery.'],
-        ['operations/trial', 'history', 'Trial shipments', 'Review private test labels and updates.'],
-        ['settings', 'edit', 'Carrier settings', 'Review domestic booking options.'],
+        ['operations', 'van', 'Manage Tracking', 'Find a parcel, record a scan or correct a delivery.'],
+        ['operations/trial', 'history', 'Trial Shipments', 'Review private test labels and updates.'],
+        ['settings', 'edit', 'Carrier Settings', 'Review domestic booking options.'],
       ]
     : [
-        ['ship', 'add', 'Create a shipment', 'Enter the addresses and choose a service.'],
-        ['shipments', 'box', 'My shipments', 'Find a label, a delivery photo or the shipment history.'],
-        ['track', 'pin', 'Track a package', 'Enter a number, scan a label or look up a reference.'],
+        ['ship', 'add', 'Create a Shipment', 'Enter the addresses and choose a service.'],
+        ['shipments', 'box', 'My Shipments', 'Find a label, a delivery photo or the shipment history.'],
+        ['track', 'pin', 'Track a Package', 'Enter a number, scan a label or look up a reference.'],
       ];
   const extra = [
     ...(admin
       ? [
-          ['request-inbox', 'mail', 'Support inbox', 'Handle pickup requests and reply to customers.'],
-          ['service-notices', 'file', 'Service notices', 'Publish or retire a service alert.'],
-          ['shipments', 'box', 'My shipments', 'Open the parcels you created yourself.'],
+          ['request-inbox', 'mail', 'Support Inbox', 'Handle pickup requests and reply to customers.'],
+          ['service-notices', 'file', 'Service Notices', 'Publish or retire a service alert.'],
+          ['shipments', 'box', 'My Shipments', 'Open the parcels you created yourself.'],
         ]
       : []),
-    ['address-book', 'pin', 'Address book', 'Save senders and recipients for future labels.'],
-    ['requests', 'mail', 'Service requests', 'Arrange a pickup and see replies from our team.'],
+    ['address-book', 'pin', 'Address Book', 'Save senders and recipients for future labels.'],
+    ['requests', 'mail', 'Service Requests', 'Arrange a pickup and see replies from our team.'],
   ];
   const shortcut = ([path, icon, label, subtitle]) =>
     `<a class="profile-action" href="#${path}">${glyph(icon, 24)}<span><strong>${esc(label)}</strong><small>${esc(subtitle)}</small></span>${glyph('right', 18)}</a>`;
   return `<section class="workspace wide-frame profile-page">
-  <div class="workspace-title" data-entrance><div><p class="scene-label">${admin ? 'Carrier operations' : 'Fulfillment'}</p><h1>Your account</h1></div>
-  <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage tracking' : 'Create shipment'}</a></div>
+  <div class="workspace-title" data-entrance><div><p class="scene-label">${admin ? 'Carrier Operations' : 'Fulfillment'}</p><h1>Your Account</h1></div>
+  <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage Tracking' : 'Create Shipment'}</a></div>
   ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
-  ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
+  ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume Shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
   <div id="account-numbers"></div>
   <div class="profile-layout"><section class="profile-main">
-   <h2>${admin ? 'Manage shipments' : 'Shipping and tracking'}</h2>
-   <nav aria-label="Shipment shortcuts">
+   <h2>${admin ? 'Manage Shipments' : 'Shipping and Tracking'}</h2>
+   <nav aria-label="Shipment Shortcuts">
     ${[...menu, ...extra, ['watchlist', 'bookmark', 'Watchlist', 'Open saved tracking numbers on your devices.']].map(shortcut).join('')}
    </nav>
   </section>
-  <aside class="profile-side" aria-label="Profile details">
+  <aside class="profile-side" aria-label="Profile Details">
    <div class="profile-person">${glyph('user', 25)}<div><h2 id="display-name">${esc(displayName(user))}</h2><span>${admin ? 'Administrator' : 'Customer'}</span></div></div>
-   <div class="profile-contact"><strong>Email address</strong><p>${esc(user.email)}</p>
+   <div class="profile-contact"><strong>Email Address</strong><p>${esc(user.email)}</p>
    ${user.email_confirmed_at ? '<span class="verified-email">' + glyph('check', 15) + ' Email verified</span>' : ''}
    </div>
-   <button type="button" class="plain" id="edit-profile">${glyph('edit', 17)} Edit display name</button>
+   <button type="button" class="plain" id="edit-profile">${glyph('edit', 17)} Edit Display Name</button>
    <div class="profile-result" role="status" id="profile-result" tabindex="-1"></div>
-   <nav class="profile-links" aria-label="Account and help"><a href="#forgot-password">Reset password</a><a href="#support">Help and support</a>
-   <button type="button" class="btn outline" id="logout">Log out</button></nav><div id="message" role="status"></div>
+   <nav class="profile-links" aria-label="Account and Help"><a href="#forgot-password">Reset Password</a><a href="#support">Help and Support</a>
+   <button type="button" class="btn outline" id="logout">Log Out</button></nav><div id="message" role="status"></div>
   </aside></div>
  </section>`;
 }
@@ -5753,7 +5639,7 @@ function account() {
       location.hash = 'home';
     } catch (error) {
       button.disabled = false;
-      button.textContent = 'Log out';
+      button.textContent = 'Log Out';
       message(authError(error));
     }
   };
@@ -5798,29 +5684,29 @@ function previewMarkup(item, info, ready, isWatch) {
             : 'box';
   const label = unavailable
     ? info.failed
-      ? 'Check tracking'
+      ? 'Check Tracking'
       : 'Unavailable'
     : state
       ? status(state)
       : 'Checking…';
-  const ref = `<a class="saved-number" href="#track/${n}" title="View package ${n}">${n}</a>`;
+  const ref = `<a class="saved-number" href="#track/${n}" title="View Package ${n}">${n}</a>`;
   const route = info?.to
     ? `<span class="saved-destination">${glyph('pin', 14)}<span>${esc(info.to)}</span></span>`
     : '';
   const stamp = info?.when ? `<time datetime="${esc(info.when)}">${esc(date(info.when))}</time>` : '';
   const pinned = item.account,
     old = item.local;
-  const save = pinned || (old && isWatch) ? 'Remove from watchlist' : old ? 'Save to account' : 'Add to watchlist';
+  const save = pinned || (old && isWatch) ? 'Remove from Watchlist' : old ? 'Save to Account' : 'Add to Watchlist';
   const marker = pinned || (old && isWatch) ? 'bookmarkOn' : 'bookmark';
   const control = `<button type="button" class="saved-toggle ${pinned ? 'selected' : ''}" ${pinned || (old && isWatch) ? 'data-forget' : 'data-save'}="${n}" title="${save}" aria-label="${save} ${n}" aria-pressed="${pinned || (!!old && isWatch)}" ${ready && (!unavailable || pinned || old) ? '' : 'disabled'}>${glyph(marker, 21)}</button>`;
   const deviceOnly =
     old && isWatch
-      ? `<button type="button" class="plain sync-old" data-save="${n}" ${ready ? '' : 'disabled'}>Save to account</button>`
+      ? `<button type="button" class="plain sync-old" data-save="${n}" ${ready ? '' : 'disabled'}>Save to Account</button>`
       : '';
   return `<li class="saved-entry ${tone}">
  <div class="saved-ident"><span class="saved-glyph">${glyph(icon, 21)}</span><div>${ref}${route}</div></div>
  <div class="saved-info"><div class="saved-state"><i></i>${esc(label)}${info?.is_test || item.is_test ? '<small>Private trial</small>' : ''}</div>${stamp}</div>
- <div class="saved-buttons">${deviceOnly}${control}<a class="saved-open" href="#track/${n}" aria-label="Open tracking ${n}">Details ${glyph('right', 16)}</a></div>
+ <div class="saved-buttons">${deviceOnly}${control}<a class="saved-open" href="#track/${n}" aria-label="Open Tracking ${n}">Details ${glyph('right', 16)}</a></div>
  </li>`;
 }
 function blankShelf(list, owner, loading, fail) {
@@ -5830,11 +5716,11 @@ function blankShelf(list, owner, loading, fail) {
       ? 'Unable to sync bookmarks'
       : !owner
         ? list
-          ? 'Follow packages on any device'
-          : 'See your recent packages'
+          ? 'Follow Packages on Any Device'
+          : 'See Your Recent Packages'
         : list
-          ? 'No packages on your watchlist'
-          : 'No recently tracked packages';
+          ? 'No Packages on Your Watchlist'
+          : 'No Recently Tracked Packages';
   const caption = loading
     ? ''
     : fail
@@ -5847,7 +5733,7 @@ function blankShelf(list, owner, loading, fail) {
           ? 'Select the bookmark next to a package to save it here.'
           : 'Enter a tracking number above to start your list.';
   return `<div class="saved-blank"><span class="saved-blank-icon">${glyph(list ? 'bookmark' : 'history', 26)}</span>
- <div><h2>${head}</h2>${caption ? '<p>' + caption + '</p>' : ''}</div>${owner ? '' : actionLink('sign-in', 'Sign in', 'btn outline')}</div>`;
+ <div><h2>${head}</h2>${caption ? '<p>' + caption + '</p>' : ''}</div>${owner ? '' : actionLink('sign-in', 'Sign In', 'btn outline')}</div>`;
 }
 function listPreviewFeed(valid, redraw, ignore) {
   const details = new Map(),
@@ -5955,7 +5841,7 @@ function trackGroups(items) {
   const groups = [];
   for (let i = 0; i < items.length; i += 25) {
     const some = items.slice(i, i + 25),
-      label = items.length <= 25 ? 'Track all' : 'Track ' + (i + 1) + '–' + (i + some.length);
+      label = items.length <= 25 ? 'Track All' : 'Track ' + (i + 1) + '–' + (i + some.length);
     groups.push(
       `<a class="text-action" href="#track/${encodeURIComponent(some.map((x) => x.number).join(','))}">${label} ${glyph('arrow', 16)}</a>`,
     );
@@ -5984,20 +5870,20 @@ function startWatchlist(version, watchOnly, codes = []) {
         subscribed = published(n),
         offline = local().includes(n);
       if (!owner) {
-        btn.textContent = 'Sign in to save';
+        btn.textContent = 'Sign In to Save';
         btn.disabled = false;
         continue;
       }
       btn.disabled = writing || (!ready && !problem);
       btn.textContent = !ready
         ? problem
-          ? 'Retry watchlist'
+          ? 'Retry Watchlist'
           : 'Checking watchlist…'
         : subscribed
-          ? 'Remove from watchlist'
+          ? 'Remove from Watchlist'
           : offline
-            ? 'Save to account'
-            : 'Watch package';
+            ? 'Save to Account'
+            : 'Watch Package';
       btn.title = subscribed
         ? 'Remove this bookmark from your account'
         : 'Save this tracking number to your account';
@@ -6059,17 +5945,17 @@ function startWatchlist(version, watchOnly, codes = []) {
     const controls =
       (items.length > 1
         ? items.length > 25
-          ? trackGroups(slice).replace('Track all', 'Track this page')
+          ? trackGroups(slice).replace('Track All', 'Track this Page')
           : trackGroups(items)
         : '') +
-      (!list && items.length ? '<button class="plain" type="button" data-clear-recent>Clear recent</button>' : '');
+      (!list && items.length ? '<button class="plain" type="button" data-clear-recent>Clear Recent</button>' : '');
     if (commands._controls !== controls) {
       commands.innerHTML = controls;
       commands._controls = controls;
     }
     const warning =
       list && problem
-        ? '<div class="watch-retry" role="status">Watchlist sync interrupted. <button class="plain" type="button" data-reload>Try again</button></div>'
+        ? '<div class="watch-retry" role="status">Watchlist sync interrupted. <button class="plain" type="button" data-reload>Try Again</button></div>'
         : '';
     const more =
       items.length > limit
@@ -6242,27 +6128,27 @@ function trackingCard(s) {
     delivered = s.status === 'delivered';
   return `<article class="tracking-item" data-tracking="${esc(code)}">
   <div class="resource-head"><div class="number-line"><span class="number">${esc(code)}</span>${copyButton(code)}</div>${testBadge(s)}
-    <button class="plain" data-watch="${esc(code)}">Watch package</button></div>
+    <button class="plain" data-watch="${esc(code)}">Watch Package</button></div>
   <div role="status" class="bookmark-feedback" data-bookmark-note="${esc(code)}"></div>
   <div class="tracking-main">
    <div><p class="scene-label">Fulfillment ${esc(status(s.service))}</p><h2 class="state-${esc(s.status)}">${esc(status(s.status))}</h2>
     <p>${esc(s.status === 'label_created' ? 'Shipment details received. Awaiting carrier pickup.' : last?.note || 'Waiting for a carrier update.')}</p>
-    <a class="status-explanation" href="#status/${esc(s.status)}">What does this status mean?</a></div>
-   <div class="track-date"><span>${delivered ? 'Delivery recorded' : 'Last update'}</span><strong>${esc(date(last?.occurred_at || s.created_at))}</strong></div>
+    <a class="status-explanation" href="#status/${esc(s.status)}">What Does this Status Mean?</a></div>
+   <div class="track-date"><span>${delivered ? 'Delivery Recorded' : 'Last Update'}</span><strong>${esc(date(last?.occurred_at || s.created_at))}</strong></div>
   </div>
   ${workflowSteps(s.status)}
   <div class="route-overview three">
-    <div><small>Ship from</small><strong>${esc(cityLabel(s.origin))}</strong></div>
-    <div><small>Last recorded location</small><strong>${esc(last?.location || 'Awaiting carrier update')}</strong></div>
-    <div><small>Ship to</small><strong>${esc(cityLabel(s.destination))}</strong></div>
+    <div><small>Ship From</small><strong>${esc(cityLabel(s.origin))}</strong></div>
+    <div><small>Last Recorded Location</small><strong>${esc(last?.location || 'Awaiting Carrier Update')}</strong></div>
+    <div><small>Ship To</small><strong>${esc(cityLabel(s.destination))}</strong></div>
   </div>
   ${
     delivered
-      ? `<section class="proof-block"><div class="resource-head"><h3>Delivery confirmation</h3>${actionLink('proof/' + code, 'View delivery proof')}</div>
-     <p>${esc(last?.delivery_method || 'Delivery recorded')} · ${esc(date(last?.occurred_at))}</p><div class="proof-gallery" data-public-proof="${esc(code)}"></div></section>`
+      ? `<section class="proof-block"><div class="resource-head"><h3>Delivery Confirmation</h3>${actionLink('proof/' + code, 'View Delivery Proof')}</div>
+     <p>${esc(last?.delivery_method || 'Delivery Recorded')} · ${esc(date(last?.occurred_at))}</p><div class="proof-gallery" data-public-proof="${esc(code)}"></div></section>`
       : ''
   }
-  <details open class="history-expander"><summary>Shipment history</summary>
+  <details open class="history-expander"><summary>Shipment History</summary>
   <div>${eventHistory(s)}<p class="field-hint">Times are US Eastern. Locations come from recorded shipment events.</p></div></details>
  </article>`;
 }
@@ -6275,10 +6161,10 @@ function parseTracking(value) {
 async function track(code, version, watchOnly = false) {
   const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
   const showResult = watchOnly || (codes.length > 0 && codes.length <= 25 && codes.every(trackingID));
-  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}">${showResult ? `<div class="track-heading"><h1>${watchOnly ? 'Your packages' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package') + '</button>' : ''}</div>` : trackingIntro(codes.join('\n'))}<div class="tracking-body">${showResult ? `<div class="tracking-box" id="entry-box" hidden><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div>` : ''}<div id="message" role="status"></div>
- ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
+  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}">${showResult ? `<div class="track-heading"><h1>${watchOnly ? 'Your Packages' : 'Track a Package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + (watchOnly ? 'Track a Package' : 'Track Another Package') + '</button>' : ''}</div>` : trackingIntro(codes.join('\n'))}<div class="tracking-body">${showResult ? `<div class="tracking-box" id="entry-box" hidden><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div>` : ''}<div id="message" role="status"></div>
+ ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh Now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
- <section class="package-shelf" aria-label="Saved packages"><div class="shelf-bar"><div class="package-tabs" role="group" aria-label="Saved tracking"><button type="button" id="recent-tab">${glyph('history', 19)}Recently tracked<span aria-hidden="true"></span></button><button type="button" id="watch-tab">${glyph('bookmark', 18)}Watchlist<span aria-hidden="true"></span></button></div><div id="shelf-commands"></div></div><div id="tracking-saved"></div></section>${!showResult ? trackingShortcuts() : ''}</div></section>`;
+ <section class="package-shelf" aria-label="Saved Packages"><div class="shelf-bar"><div class="package-tabs" role="group" aria-label="Saved Tracking"><button type="button" id="recent-tab">${glyph('history', 19)}Recently Tracked<span aria-hidden="true"></span></button><button type="button" id="watch-tab">${glyph('bookmark', 18)}Watchlist<span aria-hidden="true"></span></button></div><div id="shelf-commands"></div></div><div id="tracking-saved"></div></section>${!showResult ? trackingShortcuts() : ''}</div></section>`;
   bindTrack();
   const entry = $('#show-entry'),
     box = $('#entry-box'),
@@ -6287,8 +6173,8 @@ async function track(code, version, watchOnly = false) {
     const toggle = (opening) => {
       entry.setAttribute('aria-expanded', String(opening));
       entry.innerHTML = opening
-        ? glyph('down', 18) + 'Hide tracking form'
-        : glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package');
+        ? glyph('down', 18) + 'Hide Tracking Form'
+        : glyph('add', 18) + (watchOnly ? 'Track a Package' : 'Track Another Package');
       smoothDisclosure(box, opening);
       if (opening) {
         area.focus({ preventScroll: true });
@@ -6335,14 +6221,14 @@ async function track(code, version, watchOnly = false) {
       const slot = slots[i];
       let html = '';
       if (!trackingID(n)) {
-        html = `<article class="tracking-item"><h2>Check your tracking number</h2><p class="number">${esc(n)}</p><p>Use the F and all 20 characters that follow it on your label.</p></article>`;
+        html = `<article class="tracking-item"><h2>Check Your Tracking Number</h2><p class="number">${esc(n)}</p><p>Use the F and all 20 characters that follow it on your label.</p></article>`;
       } else {
         try {
           const s = await rpc('track', { p_tracking: n });
           if (!slot.isConnected) return;
           update(s, n);
           if (!s) {
-            html = `<article class="tracking-item"><h2>Tracking number not found</h2><p class="number">${esc(n)}</p><p>Check the number or contact the sender.</p></article>`;
+            html = `<article class="tracking-item"><h2>Tracking Number Not Found</h2><p class="number">${esc(n)}</p><p>Check the number or contact the sender.</p></article>`;
             snapshots.delete(n);
           } else {
             found.add(n);
@@ -6415,7 +6301,7 @@ const handoffOptions = [
   'Collected at facility',
 ];
 function methodSelect(selected = '') {
-  return `<label>Delivery method<select name="delivery_method" required><option value="">Select a method</option>${handoffOptions.map((v) => `<option ${selected === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  return `<label>Delivery Method<select name="delivery_method" required><option value="">Select a Method</option>${handoffOptions.map((v) => `<option ${selected === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
 }
 function eventHistory(s, admin = false) {
   const events = s.history || s.events || [];
@@ -6427,7 +6313,7 @@ function eventHistory(s, admin = false) {
   <div class="event-title"><strong>${esc(status(e.status))}</strong><time datetime="${esc(e.occurred_at)}">${esc(date(e.occurred_at))}</time></div>
   ${e.location ? `<span>${glyph('pin', 15)}${esc(e.location)}</span>` : ''}
   <p>${esc(e.note || e.public_note || '')}</p>${e.delivery_method ? `<p>${esc(e.delivery_method)}</p>` : ''}
-  ${admin ? `<div class="row-links"><button class="plain" data-adjust="${i}">${glyph('edit', 15)} Edit details</button>${i > 0 ? `<button class="plain" data-withdraw="${i}">${glyph('undo', 15)} Undo from here</button>` : ''}</div>` : ''}
+  ${admin ? `<div class="row-links"><button class="plain" data-adjust="${i}">${glyph('edit', 15)} Edit Details</button>${i > 0 ? `<button class="plain" data-withdraw="${i}">${glyph('undo', 15)} Undo from Here</button>` : ''}</div>` : ''}
  </li>`,
     )
     .join('')}</ol>`;
@@ -6444,20 +6330,20 @@ function adjustDialog(s, index, undo, afterSave) {
    <ol class="undo-list">${rest.map((e) => `<li>${esc(status(e.status))} · ${esc(date(e.occurred_at))}</li>`).join('')}</ol>
    ${s.status === 'delivered' ? '<p class="notice">All attached delivery photos will also leave tracking and the owner’s view. You can add proof again after a new, confirmed delivery.</p>' : ''}`
     : `<label>Location<input name="location" value="${esc(chosen.location)}" required minlength="2" maxlength="120"></label>
-  <label>Public update<textarea name="note" minlength="3" maxlength="500" rows="3" required>${esc(statusDraftText(chosen.note, s.is_test))}</textarea></label>
+  <label>Public Update<textarea name="note" minlength="3" maxlength="500" rows="3" required>${esc(statusDraftText(chosen.note, s.is_test))}</textarea></label>
   ${chosen.status === 'delivered' ? methodSelect(chosen.delivery_method) : ''}
   ${
     index
       ? `<label>Actual event time · US Eastern<input type="datetime-local" name="at" required value="${original}" max="${easternInput()}"></label>
   <small>Change the time only to match the original handoff or scan. The previous record and correction time are kept.</small>`
-      : `<p>Label created ${esc(date(chosen.occurred_at))}. The creation time is fixed.</p>`
+      : `<p>Label Created ${esc(date(chosen.occurred_at))}. The creation time is fixed.</p>`
   }`;
   const layer = modal(
     title,
     `<p class="number">${esc(s.tracking_number)}</p><form class="clean-form">${body}
-  <label>Reason for correction (admin only)<textarea name="reason" rows="2" required minlength="3" maxlength="300"></textarea></label>
+  <label>Reason for Correction (Admin Only)<textarea name="reason" rows="2" required minlength="3" maxlength="300"></textarea></label>
   <label class="check-line"><input type="checkbox" required>${s.is_test ? 'Apply to this trial only.' : 'I have checked the shipment and verified this correction.'}</label>
-  <div class="button-row"><button type="button" data-cancel class="btn outline">Cancel</button><button type="submit" class="btn ${undo ? 'danger' : ''}">${undo ? 'Return to ' + esc(status(prior.status)) : 'Save correction'}</button></div>
+  <div class="button-row"><button type="button" data-cancel class="btn outline">Cancel</button><button type="submit" class="btn ${undo ? 'danger' : ''}">${undo ? 'Return to ' + esc(status(prior.status)) : 'Save Correction'}</button></div>
   <div role="alert" class="inline-alert"></div></form>`,
   );
   const form = layer.querySelector('form'),
@@ -6507,13 +6393,13 @@ function adjustDialog(s, index, undo, afterSave) {
 }
 async function showRevisions(id, target) {
   const actions = {
-    edit: 'Edited event',
-    withdraw: 'Withdrew updates',
-    attach: 'Added photo',
-    share: 'Shared photo',
-    hide: 'Hid photo',
-    retire: 'Removed photo',
-    replace: 'Replaced photo',
+    edit: 'Edited Event',
+    withdraw: 'Withdrew Updates',
+    attach: 'Added Photo',
+    share: 'Shared Photo',
+    hide: 'Hid Photo',
+    retire: 'Removed Photo',
+    replace: 'Replaced Photo',
   };
   try {
     const data = await rpc('revision_log', { p_shipment: id });
@@ -6522,7 +6408,7 @@ async function showRevisions(id, target) {
       ? `<ol class="revision-list">${data
           .map(
             (r) => `<li>
-  <strong>${r.fields?.length ? 'Corrected label' : esc(actions[r.action] || r.action)}${r.action === 'withdraw' ? ' (' + Number(r.affected) + ')' : ''}</strong>
+  <strong>${r.fields?.length ? 'Corrected Label' : esc(actions[r.action] || r.action)}${r.action === 'withdraw' ? ' (' + Number(r.affected) + ')' : ''}</strong>
   <div>${esc(r.reviewer)} · ${esc(date(r.changed_at))}</div>
   <p>${esc(r.reason)}</p>${r.fields?.length ? '<p>Changed ' + r.fields.map((k) => esc(k.replaceAll('_', ' ').replace('.', ' · '))).join(', ') + '</p>' : ''}
   ${r.old_time ? `<small>Original · ${esc(status(r.old_status))} · ${esc(date(r.old_time))}<br>${esc(r.old_location)} · ${esc(r.old_note)} ${esc(r.old_method || '')}</small>` : ''}
@@ -6547,20 +6433,20 @@ function scanEditor(s) {
   const terminal = !opts.length;
   if (terminal)
     return `<div class="scan-complete">${glyph(s.status === 'delivered' ? 'check' : 'file', 26)}
-  <h2>${s.status === 'delivered' ? 'Delivery recorded' : esc(status(s.status))}</h2><p>${esc(s.history.at(-1)?.delivery_method || s.history.at(-1)?.note)}</p>
-  ${s.status === 'delivered' ? actionLink('proof/' + s.tracking_number, 'View delivery proof') : ''}
+  <h2>${s.status === 'delivered' ? 'Delivery Recorded' : esc(status(s.status))}</h2><p>${esc(s.history.at(-1)?.delivery_method || s.history.at(-1)?.note)}</p>
+  ${s.status === 'delivered' ? actionLink('proof/' + s.tracking_number, 'View Delivery Proof') : ''}
   </div>`;
-  return `<h2>Next update</h2><form id="scan-form" class="clean-form">
-  <label>Update status<select name="status" required>${opts.map((k) => `<option value="${k}">${esc(status(k))}</option>`).join('')}</select></label>
+  return `<h2>Next Update</h2><form id="scan-form" class="clean-form">
+  <label>Update Status<select name="status" required>${opts.map((k) => `<option value="${k}">${esc(status(k))}</option>`).join('')}</select></label>
   <label>Facility or city and state<input name="location" maxlength="120" minlength="2" placeholder="City, State" autocomplete="off" required></label>
-  <div class="where-buttons"><button class="plain" type="button" data-origin>Use origin</button><button class="plain" type="button" data-destination>Use destination</button></div>
-  <label class="check-line"><input name="time_now" type="checkbox" checked>Record the current time (US Eastern)</label>
-  <label id="scan-time-wrap" hidden>Actual event time (US Eastern)<input name="occurred_at" type="datetime-local" value="${easternInput()}"></label>
-  <label>Customer-visible update<textarea name="note" rows="3" minlength="3" maxlength="500" required placeholder="Describe what happened. Leave out names and private details."></textarea></label>
-  <aside id="scan-draft" class="scan-draft" aria-label="Customer view before saving" hidden><span>Customer preview · Unsaved</span><h3></h3><div></div><p></p></aside>
+  <div class="where-buttons"><button class="plain" type="button" data-origin>Use Origin</button><button class="plain" type="button" data-destination>Use Destination</button></div>
+  <label class="check-line"><input name="time_now" type="checkbox" checked>Record the Current Time (US Eastern)</label>
+  <label id="scan-time-wrap" hidden>Actual Event Time (US Eastern)<input name="occurred_at" type="datetime-local" value="${easternInput()}"></label>
+  <label>Customer-Visible Update<textarea name="note" rows="3" minlength="3" maxlength="500" required placeholder="Describe what happened. Leave out names and private details."></textarea></label>
+  <aside id="scan-draft" class="scan-draft" aria-label="Customer View Before Saving" hidden><span>Customer preview · Unsaved</span><h3></h3><div></div><p></p></aside>
   <div id="handoff" hidden>${methodSelect()}${proofPicker(s.is_test)}</div>
   <label class="check-line"><input name="accurate" type="checkbox" required>${s.is_test ? 'Record only on this private trial shipment.' : 'I confirm the event took place at the stated location and time.'}</label>
-  <button class="btn" type="submit">Save update</button>
+  <button class="btn" type="submit">Save Update</button>
   <div role="alert" class="inline-alert"></div></form>`;
 }
 function bindScanForm(s, afterSave, setSaving) {
@@ -6654,7 +6540,7 @@ function bindScanForm(s, afterSave, setSaving) {
 async function scan(id, version, demo = false) {
   if (!requireUser()) return;
   if (!isAdmin()) {
-    shell('Carrier operations', '<p>Administrator access required.</p>');
+    shell('Carrier Operations', '<p>Administrator access required.</p>');
     return;
   }
   if (demo) return practiceScan(id, version, true);
@@ -6701,33 +6587,33 @@ async function scan(id, version, demo = false) {
       const latest = s.history.at(-1),
         next = (eventTransitions[s.status] || []).length;
       app.innerHTML = `<section class="wide-frame workspace scan-work">
-      <nav class="section-back"><a href="#operations${s.is_test ? '/trial' : ''}">← Manage tracking</a><a href="#shipment/${s.id}">Shipment details</a><a href="#track/${s.tracking_number}">Customer tracking ${glyph('arrow', 15)}</a></nav>
-      <div class="workspace-title" data-entrance><div><h1>Update status</h1><div class="number-line"><span class="number">${esc(s.tracking_number)}</span>${copyButton(s.tracking_number)} ${testBadge(s)}</div></div>${badgeFor(s.status)}</div>
+      <nav class="section-back"><a href="#operations${s.is_test ? '/trial' : ''}">← Manage Tracking</a><a href="#shipment/${s.id}">Shipment Details</a><a href="#track/${s.tracking_number}">Customer Tracking ${glyph('arrow', 15)}</a></nav>
+      <div class="workspace-title" data-entrance><div><h1>Update Status</h1><div class="number-line"><span class="number">${esc(s.tracking_number)}</span>${copyButton(s.tracking_number)} ${testBadge(s)}</div></div>${badgeFor(s.status)}</div>
       ${note ? `<p role="status" class="workflow-success">${esc(note)}</p>` : ''}
-      <div role="alert" id="changed-elsewhere" class="trial-ribbon" hidden>Shipment updated elsewhere. <button type="button" class="plain">Reload activity</button></div>
+      <div role="alert" id="changed-elsewhere" class="trial-ribbon" hidden>Shipment updated elsewhere. <button type="button" class="plain">Reload Activity</button></div>
       <div class="route-overview">
        <div><small>Origin</small><strong>${esc(cityLabel(s.sender))}</strong></div>
-       <div><small>Last recorded location</small><strong>${esc(latest?.location || 'Awaiting pickup')}</strong></div>
+       <div><small>Last Recorded Location</small><strong>${esc(latest?.location || 'Awaiting Pickup')}</strong></div>
        <div><small>Destination</small><strong>${esc(cityLabel(s.recipient))}</strong></div>
        <div><small>Last event · US Eastern</small><strong>${esc(date(latest?.occurred_at || s.created_at))}</strong></div>
       </div>
       ${workflowSteps(s.status)}
       <div class="event-columns">
        <div class="operator-form">
-        ${s.status === 'label_created' ? '<p class="edit-label-hint"><a href="#shipment/' + s.id + '">Review addresses or correct the label ' + glyph('right', 16) + '</a></p>' : ''}
+        ${s.status === 'label_created' ? '<p class="edit-label-hint"><a href="#shipment/' + s.id + '">Review Addresses or Correct the Label ' + glyph('right', 16) + '</a></p>' : ''}
         <div id="ops-pickup">${pickupSummary(s, true)}</div>
         ${scanEditor(s)}
-        ${s.status === 'delivered' ? `<div class="manage-proof"><div class="resource-head"><h2>Delivery photos</h2><button type="button" data-add-photo class="plain">${glyph('add', 16)} Add photo</button></div><div class="proof-gallery" id="proof-gallery">Loading photos…</div></div>` : ''}
-        ${s.history.length > 1 ? `<div class="latest-undo"><h3>Saved the wrong update?</h3><button class="plain" data-last-undo type="button">${glyph('undo', 17)} Undo ${esc(status(s.status))}</button></div>` : ''}
+        ${s.status === 'delivered' ? `<div class="manage-proof"><div class="resource-head"><h2>Delivery Photos</h2><button type="button" data-add-photo class="plain">${glyph('add', 16)} Add Photo</button></div><div class="proof-gallery" id="proof-gallery">Loading photos…</div></div>` : ''}
+        ${s.history.length > 1 ? `<div class="latest-undo"><h3>Saved the Wrong Update?</h3><button class="plain" data-last-undo type="button">${glyph('undo', 17)} Undo ${esc(status(s.status))}</button></div>` : ''}
        </div>
        <div class="operator-log">
-        <div class="resource-head"><h2>Activity history</h2><span>${s.history.length} event${s.history.length === 1 ? '' : 's'}</span></div>
+        <div class="resource-head"><h2>Activity History</h2><span>${s.history.length} event${s.history.length === 1 ? '' : 's'}</span></div>
         <p class="field-hint">US Eastern Time · Latest first</p>
         ${eventHistory(s, true)}
-        <details class="correction-log"><summary>Admin change history</summary><div data-audit>Loading changes…</div></details>
+        <details class="correction-log"><summary>Admin Change History</summary><div data-audit>Loading changes…</div></details>
        </div>
       </div>
-      ${s.is_test ? '' : '<p class="practice-link"><a href="#admin-demo/' + id + '">Practice privately without changing this shipment</a></p>'}
+      ${s.is_test ? '' : '<p class="practice-link"><a href="#admin-demo/' + id + '">Practice Privately Without Changing this Shipment</a></p>'}
     </section>`;
       $('#changed-elsewhere button').onclick = () => reload('Latest activity loaded.');
       clean = bindScanForm(s, reload, (v) => (editing = v));
@@ -6761,7 +6647,7 @@ async function scan(id, version, demo = false) {
           warn.firstChild.textContent = 'Could not confirm the latest update. ';
         }
       } else {
-        shell('Update status', actionLink('operations', 'Back to shipments'));
+        shell('Update Status', actionLink('operations', 'Back to Shipments'));
         message(e.message);
       }
     } finally {
@@ -6772,7 +6658,7 @@ async function scan(id, version, demo = false) {
       }
     }
   };
-  shell('Update status', '<p>Loading shipment…</p>');
+  shell('Update Status', '<p>Loading shipment…</p>');
   await reload();
 }
 
@@ -6781,13 +6667,13 @@ function followDashboard(version, admin) {
   if (!root) return;
   const main = admin ? 'operations' : 'shipments';
   const counters = [
-    ['ready', 'Awaiting pickup', main + '/status~label_created'],
-    ['moving', 'On the way', main + '/status~moving'],
+    ['ready', 'Awaiting Pickup', main + '/status~label_created'],
+    ['moving', 'On the Way', main + '/status~moving'],
     ['delivered', 'Delivered', main + '/status~delivered'],
     ['exception', 'Exceptions', main + '/status~exception'],
-    ['requests', admin ? 'Needs reply' : 'Active requests', admin ? 'request-inbox/pending' : 'requests/active'],
+    ['requests', admin ? 'Needs Reply' : 'Active Requests', admin ? 'request-inbox/pending' : 'requests/active'],
   ];
-  root.innerHTML = `<nav aria-label="${admin ? 'Live operations' : 'Shipment activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${glyph({ ready: 'label', moving: 'van', delivered: 'check', exception: 'stop', requests: 'mail' }[id], 19)}${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
+  root.innerHTML = `<nav aria-label="${admin ? 'Live Operations' : 'Shipment Activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${glyph({ ready: 'label', moving: 'van', delivered: 'check', exception: 'stop', requests: 'mail' }[id], 19)}${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
   const statusLine = root.querySelector('p');
   let pending = false,
     queued = false,
@@ -6816,12 +6702,12 @@ function followDashboard(version, admin) {
         last = JSON.stringify(data);
       }
       statusLine.textContent =
-        (admin ? 'Live shipments only' : trialMode ? 'Private trial activity' : 'Your activity') +
+        (admin ? 'Live Shipments Only' : trialMode ? 'Private Trial Activity' : 'Your Activity') +
         ' · Checked ' +
         date(new Date());
     } catch {
       statusLine.innerHTML =
-        'Unable to refresh these totals. <button class="plain" type="button">Try again</button>';
+        'Unable to refresh these totals. <button class="plain" type="button">Try Again</button>';
       statusLine.querySelector('button').onclick = refresh;
     } finally {
       pending = false;
@@ -6999,10 +6885,10 @@ function loadVendor(file, globalName) {
 function shippingMap(form) {
   const column = form.querySelector('.booking-mode');
   const sections = [...form.querySelectorAll(':scope > .ship-panel')];
-  const titles = ['Ship from', 'Ship to', 'Packaging'];
+  const titles = ['Ship From', 'Ship To', 'Packaging'];
   if (!column || sections.length !== titles.length) return;
-  column.innerHTML = `<nav aria-label="Jump to shipping details"><h2>On this step</h2>${titles.map((name, i) => `<button type="button" data-jump="${i}"><span>${glyph(['pin', 'pin', 'box'][i], 19)}</span>${name}${glyph('down', 15)}</button>`).join('')}</nav>
- <div class="booking-note"><strong>Shipping within the US</strong><p>We serve all 50 states and Washington, DC.</p><p>Start typing a street to see address suggestions, or choose Enter manually.</p></div>`;
+  column.innerHTML = `<nav aria-label="Jump to Shipping Details"><h2>On this Step</h2>${titles.map((name, i) => `<button type="button" data-jump="${i}"><span>${glyph(['pin', 'pin', 'box'][i], 19)}</span>${name}${glyph('down', 15)}</button>`).join('')}</nav>
+ <div class="booking-note"><strong>Shipping Within the US</strong><p>We serve all 50 states and Washington, DC.</p><p>Start typing a street to see address suggestions, or choose Enter manually.</p></div>`;
   const links = [...column.querySelectorAll('[data-jump]')];
   let active = -1;
   function showSection(index) {
@@ -7126,8 +7012,8 @@ function compactMeasure(d) {
   });
 }
 function shippingSteps(active) {
-  const steps = ['Shipping details', 'Select service', 'Additional details', 'Charges', 'Review'];
-  return `<ol class="ship-progress" aria-label="Shipping progress">${steps.map((s, i) => `<li class="${i === active ? 'active' : i < active ? 'done' : ''}" ${i === active ? 'aria-current="step"' : ''}><span>${i < active ? glyph('check', 16) : i + 1}</span><b>${s}</b></li>`).join('')}</ol>`;
+  const steps = ['Shipping Details', 'Select Service', 'Additional Details', 'Charges', 'Review'];
+  return `<ol class="ship-progress" aria-label="Shipping Progress">${steps.map((s, i) => `<li aria-label="${s}" class="${i === active ? 'active' : i < active ? 'done' : ''}" ${i === active ? 'aria-current="step"' : ''}><span>${i < active ? glyph('check', 16) : i + 1}</span><b>${s}</b></li>`).join('')}</ol>`;
 }
 function shippingShell(title, step, body) {
   if (document.querySelector('#shipping-form')) {
@@ -7136,17 +7022,7 @@ function shippingShell(title, step, body) {
   }
   window.scrollTo(0, 0);
   document.body.classList.add('shipping-mode');
-  app.innerHTML = `<section class="shipment-page"><div class="ship-title" data-entrance><p class="scene-label">Step ${step + 1} of 5</p><h1>${esc(title)}</h1>${!step ? '<p>* Required fields</p>' : ''}</div>${shippingSteps(step)}${demoRibbon()}<div id="message" role="status" aria-live="polite"></div>${body}</section>`;
-  const strip = $('.ship-progress');
-  if (strip) {
-    const current = strip.querySelector('li.active span');
-    if (canMove() && current)
-      motionEngine.fromTo(
-        current,
-        { scale: 0.86 },
-        { scale: 1, ease: 'power3.out', duration: 0.22, clearProps: 'transform' },
-      );
-  }
+  app.innerHTML = `<section class="shipment-page"><div class="ship-title" data-entrance><p class="scene-label">Step ${step + 1} of 5${step === 0 ? '<span class="mobile-step-name"> · Shipping Details</span>' : ''}</p><h1>${esc(title)}</h1>${!step ? '<p>* Required fields</p>' : ''}</div>${shippingSteps(step)}${demoRibbon()}<div id="message" role="status" aria-live="polite"></div>${body}</section>`;
   if (step > 0) {
     const titleNode = app.querySelector('h1');
     titleNode.tabIndex = -1;
@@ -7223,9 +7099,9 @@ function retailReference(m, table, zone = 0) {
 function weightSummary(m, q) {
   const { edges, volume, lb, dim } = parcelMetrics(m);
   const pounds = q.billable_weight_lb ?? Math.max(dim, Math.ceil(lb));
-  return `<section class="weight-explainer"><div><h3>Billable weight</h3><strong>${pounds.toLocaleString('en-US')} lb</strong></div>
- <dl><div><dt>Scale weight</dt><dd>${lb.toLocaleString('en-US', { maximumFractionDigits: 5 })} lb</dd></div><div><dt>Outside size</dt><dd>${edges.join(' × ')} in</dd></div>
- <div><dt>Dimensional weight</dt><dd>${dim.toLocaleString('en-US')} lb</dd></div></dl><p>Each side rounds up to an inch. We divide ${volume.toLocaleString('en-US')} cubic inches by 139, then round up to the next pound. The higher of scale and dimensional weights applies, in whole pounds.</p></section>`;
+  return `<section class="weight-explainer"><div><h3>Billable Weight</h3><strong>${pounds.toLocaleString('en-US')} lb</strong></div>
+ <dl><div><dt>Scale Weight</dt><dd>${lb.toLocaleString('en-US', { maximumFractionDigits: 5 })} lb</dd></div><div><dt>Outside Size</dt><dd>${edges.join(' × ')} in</dd></div>
+ <div><dt>Dimensional Weight</dt><dd>${dim.toLocaleString('en-US')} lb</dd></div></dl><p>Each side rounds up to an inch. We divide ${volume.toLocaleString('en-US')} cubic inches by 139, then round up to the next pound. The higher of scale and dimensional weights applies, in whole pounds.</p></section>`;
 }
 function rateLines(rates, choose = false, trial = false) {
   return rates
@@ -7237,11 +7113,11 @@ function rateLines(rates, choose = false, trial = false) {
           ? 'Routine domestic shipments.'
           : 'Request an expedited route and confirm the cutoff before pickup.';
       const total = closed
-        ? 'Booking paused'
+        ? 'Booking Paused'
         : trial
           ? 'Private trial · no charge'
           : q.amount == null
-            ? 'By quote'
+            ? 'By Quote'
             : money(q.amount, 'USD');
       return `<div class="rate${active ? ' selected' : ''}"><div><h3>Fulfillment ${esc(status(q.service_code))}</h3><p>${hint}</p>
       ${!closed && !trial && q.amount == null && q.max_instant_lb ? `<small>Over the ${Number(q.max_instant_lb)} lb instant quote limit. We’ll review the parcel.</small>` : ''}</div>
@@ -7253,11 +7129,11 @@ function rateCards(choose = true) {
   return rateLines(quotes, choose, shipDraft.is_test) + weightSummary(shipDraft, quotes[0]);
 }
 function referenceControls() {
-  return `<section class="postal-reference"><h3>USPS retail comparison</h3>
+  return `<section class="postal-reference"><h3>USPS Retail Comparison</h3>
  <p>Use this public price list to compare a rectangular box. Fulfillment confirms its own shipping charges separately.</p>
- <label>USPS zone<select name="zone"><option value="0">All zones 1–8 (price range)</option>${Array.from({ length: 8 }, (_, i) => `<option value="${i + 1}">Zone ${i + 1}</option>`).join('')}</select></label>
+ <label>USPS Zone<select name="zone"><option value="0">All zones 1–8 (price range)</option>${Array.from({ length: 8 }, (_, i) => `<option value="${i + 1}">Zone ${i + 1}</option>`).join('')}</select></label>
  <div id="retail-lines" aria-live="polite">Looking up weight brackets…</div>
- <p>${priceLink('https://postcalc.usps.com/domesticzonechart', 'Find your zone by ZIP code')} · ${priceLink(retailSource, 'USPS Notice 123')}</p>
+ <p>${priceLink('https://postcalc.usps.com/domesticzonechart', 'Find Your Zone by ZIP Code')} · ${priceLink(retailSource, 'USPS Notice 123')}</p>
  <p>Check the current retail rate directly with ${priceLink('https://www.ups.com/us/en/support/shipping-support/shipping-costs-rates/retail-rates', 'UPS')} or ${priceLink('https://www.fedex.com/en-us/online/rating.html', 'FedEx')} for their route, pricing and surcharges.</p></section>`;
 }
 async function loadComparison(m, out, asOf) {
@@ -7301,21 +7177,21 @@ async function loadComparison(m, out, asOf) {
 function quote() {
   app.innerHTML =
     deskHead(
-      'Calculate a shipping rate',
+      'Calculate a Shipping Rate',
       'Enter the weight and outside dimensions of your packed box to compare services.',
-      'Shipping guide',
+      'Shipping Guide',
       'guide',
     ) +
     `<div class="wide-frame quote-grid"><form id="quote-form" class="clean-form">
- <h2>Your package</h2>
- <label>Measurements<select name="unit"><option value="imperial">Pounds and inches</option><option value="oz">Ounces and inches</option><option value="metric">Kilograms and centimeters</option></select></label>
+ <h2>Your Package</h2>
+ <label>Measurements<select name="unit"><option value="imperial">Pounds and Inches</option><option value="oz">Ounces and Inches</option><option value="metric">Kilograms and Centimeters</option></select></label>
  <div class="measure-compact" aria-hidden="true">${measurementArt()}</div>
  <div class="pair-fields">${['weight', 'length', 'width', 'height'].map((name, index) => `<label>${status(name)} <span data-unit>${index ? '(in)' : '(lb)'}</span><input name="${name}" type="number" inputmode="decimal" step="any" min="0.001" required></label>`).join('')}</div>
  <div class="scale-hint" aria-live="polite">16 ounces = 1 pound. Measure the longest side as length.</div>
- <button type="submit" class="btn">Calculate rate ${glyph('arrow', 18)}</button><div class="inline-alert" role="alert"></div>
- <p>${linkTo('measurements', 'How to measure a parcel')} · ${linkTo('billing', 'How charges work')}</p>
+ <button type="submit" class="btn">Calculate Rate ${glyph('arrow', 18)}</button><div class="inline-alert" role="alert"></div>
+ <p>${linkTo('measurements', 'How to Measure a Parcel')} · ${linkTo('billing', 'How Charges Work')}</p>
  </form><div id="rates"><div class="before-rate"><div class="measure-wide">${measurementArt()}</div>
- <h2>What affects your rate?</h2><p>We compare scale weight with the space your package takes up. Measure the longest side first, then the width and height.</p>${actionLink('requests/coverage', 'Check a route')}</div></div></div>` +
+ <h2>What Affects Your Rate?</h2><p>We compare scale weight with the space your package takes up. Measure the longest side first, then the width and height.</p>${actionLink('requests/coverage', 'Check a Route')}</div></div></div>` +
     companyBand();
   const f = $('#quote-form'),
     out = $('#rates'),
@@ -7366,9 +7242,9 @@ function quote() {
       if (!f.isConnected || key !== JSON.stringify(Object.fromEntries(new FormData(f)))) return;
       const units = unit.value;
       const open = rates.some((r) => r.booking_enabled) || trialMode;
-      out.innerHTML = `<section><h2 tabindex="-1">Service options</h2>${rateLines(rates, false, trialMode)}
+      out.innerHTML = `<section><h2 tabindex="-1">Service Options</h2>${rateLines(rates, false, trialMode)}
     ${!open ? '<p>New bookings are paused. Contact us for availability.</p>' : !trialMode && rates.some((r) => r.amount == null) ? '<p>We confirm pending charges and pickup availability after reviewing the addresses and package. No online payment is taken.</p>' : ''}
-    <div class="button-row">${open ? actionLink('ship', 'Continue to shipping', 'btn') : actionLink('contact', 'Contact us', 'btn')}${actionLink('requests/billing', 'Ask about a price')}</div>
+    <div class="button-row">${open ? actionLink('ship', 'Continue to Shipping', 'btn') : actionLink('contact', 'Contact Us', 'btn')}${actionLink('requests/billing', 'Ask About a Price')}</div>
     ${weightSummary(params, rates[0])}${referenceControls()}</section>`;
       const next = out.querySelector('a[href="#ship"]');
       if (next)
@@ -7404,8 +7280,8 @@ async function settings(version) {
   if (!requireUser()) return;
   if (!isAdmin()) {
     shell(
-      'Booking settings',
-      '<p>Administrator access required.</p>' + actionLink('shipments', 'View my shipments'),
+      'Booking Settings',
+      '<p>Administrator access required.</p>' + actionLink('shipments', 'View My Shipments'),
     );
     return;
   }
@@ -7413,29 +7289,29 @@ async function settings(version) {
     let c = await rpc('carrier_pricing', { p_action: 'read' });
     if (version !== routeVersion) return;
     app.innerHTML = `<section class="workspace wide-frame cases">
-  <a href="#operations" class="section-back">← Manage tracking</a>
-  ${requestHeader(true, false, 'Booking settings', actionLink('quote', 'Open rate calculator', 'btn outline'))}
+  <a href="#operations" class="section-back">← Manage Tracking</a>
+  ${requestHeader(true, false, 'Booking Settings', actionLink('quote', 'Open Rate Calculator', 'btn outline'))}
   <div class="desk-main"><form class="clean-form" id="settings-form">
-   <h2>US service rates</h2><p class="case-summary" id="booking-current"></p>
-   <label>New bookings<select name="mode">
-    ${c.mode === 'legacy' ? '<option value="legacy" disabled>Existing rate schedule</option>' : ''}
-    <option value="review">Review each price</option><option value="instant">Quote by billable pound</option><option value="paused">Pause new bookings</option></select></label>
+   <h2>US Service Rates</h2><p class="case-summary" id="booking-current"></p>
+   <label>New Bookings<select name="mode">
+    ${c.mode === 'legacy' ? '<option value="legacy" disabled>Existing Rate Schedule</option>' : ''}
+    <option value="review">Review Each Price</option><option value="instant">Quote by Billable Pound</option><option value="paused">Pause New Bookings</option></select></label>
    <p id="mode-info" class="field-hint"></p>
-   <fieldset id="instant-prices" hidden disabled><legend>Approved charges in USD</legend>
-   ${['standard', 'express'].map((k) => `<h3>${status(k)}</h3><div class="pair-fields">${pricingInput(c, k + '_first', 'First pound ($)', '0.01')}${pricingInput(c, k + '_next', 'Each additional lb ($)')}</div>`).join('')}
-   ${pricingInput(c, 'max_lb', 'Maximum billable lb for an instant price', '1', '150')}
+   <fieldset id="instant-prices" hidden disabled><legend>Approved Charges in USD</legend>
+   ${['standard', 'express'].map((k) => `<h3>${status(k)}</h3><div class="pair-fields">${pricingInput(c, k + '_first', 'First Pound ($)', '0.01')}${pricingInput(c, k + '_next', 'Each Additional lb ($)')}</div>`).join('')}
+   ${pricingInput(c, 'max_lb', 'Maximum Billable lb for an Instant Price', '1', '150')}
    <p class="field-hint">Heavier packages require review. The same USD schedule applies across all domestic routes.</p>
    <div id="preview-prices" class="weight-explainer" role="status"></div></fieldset>
    <label class="check-line"><input required type="checkbox" name="ack"><span id="confirm-text"></span></label>
-   <button class="btn">Save booking settings</button>
+   <button class="btn">Save Booking Settings</button>
    <div class="inline-alert" role="alert"></div>
-  </form><aside><h2>How a booking works</h2><p>Customers can get a tracking number after sign-in. No payment is collected online. Pickup is arranged separately.</p>
-   <h3>Address suggestions</h3><p>The address service runs on the server. Customers can always enter their US address by hand.</p>
-   <h3>Billable weight</h3><p>We use the higher of actual weight and package volume in cubic inches divided by 139. Each exterior side rounds up to a whole inch and billable weight rounds up to a whole pound.</p>
+  </form><aside><h2>How a Booking Works</h2><p>Customers can get a tracking number after sign-in. No payment is collected online. Pickup is arranged separately.</p>
+   <h3>Address Suggestions</h3><p>The address service runs on the server. Customers can always enter their US address by hand.</p>
+   <h3>Billable Weight</h3><p>We use the higher of actual weight and package volume in cubic inches divided by 139. Each exterior side rounds up to a whole inch and billable weight rounds up to a whole pound.</p>
    ${routeList([
-     ['billing', 'Shipping charges'],
-     ['request-inbox', 'Customer requests'],
-     ['service-notices', 'Service notices'],
+     ['billing', 'Shipping Charges'],
+     ['request-inbox', 'Customer Requests'],
+     ['service-notices', 'Service Notices'],
    ])}
   </aside></div></section>`;
     const f = $('#settings-form'),
@@ -7443,10 +7319,10 @@ async function settings(version) {
       field = $('#instant-prices'),
       msg = f.querySelector('[role=alert]');
     const modes = {
-      review: 'Review each price',
-      paused: 'Bookings paused',
-      instant: 'Instant USD rates',
-      legacy: 'Existing schedule',
+      review: 'Review Each Price',
+      paused: 'Bookings Paused',
+      instant: 'Instant USD Rates',
+      legacy: 'Existing Schedule',
     };
     function current() {
       $('#booking-current').textContent =
@@ -7514,7 +7390,7 @@ async function settings(version) {
     };
   } catch (e) {
     if (version === routeVersion) {
-      shell('Booking settings', '');
+      shell('Booking Settings', '');
       message(e.message);
     }
   }
@@ -7576,10 +7452,10 @@ function bindTrack() {
   $('#reference-open').onclick = referenceModal;
   $('#other-open').onclick = () =>
     modal(
-      'Tracking options',
-      '<div class="menu-links"><a href="#shipments">View my shipments ›</a>' +
-        (isAdmin() ? '<a href="#operations">Carrier operations ›</a>' : '') +
-        '<a href="#watchlist">Watchlist ›</a><a href="#status">Status guide ›</a><a href="#proof-help">Delivery photos ›</a></div>',
+      'Tracking Options',
+      '<div class="menu-links"><a href="#shipments">View My Shipments ›</a>' +
+        (isAdmin() ? '<a href="#operations">Carrier Operations ›</a>' : '') +
+        '<a href="#watchlist">Watchlist ›</a><a href="#status">Status Guide ›</a><a href="#proof-help">Delivery Photos ›</a></div>',
     );
 }
 function savedTracking(key) {
@@ -7605,7 +7481,7 @@ function modal(title, body) {
   layer.innerHTML =
     '<section class="modal" role="dialog" aria-modal="true" aria-label="' +
     esc(title) +
-    '"><button class="modal-close" aria-label="Close dialog">×</button><h2>' +
+    '"><button class="modal-close" aria-label="Close Dialog">×</button><h2>' +
     esc(title) +
     '</h2>' +
     body +
@@ -7805,9 +7681,9 @@ function packagingPanel() {
     (shippingUnit === 'metric' ? 'selected' : '') +
     '>kg / cm</option></select></label></div>' +
     (!branded
-      ? '<button type="button" class="ship-link" id="measurement-tip" aria-expanded="false" aria-controls="measurement-help">How to measure your package ' +
+      ? '<button type="button" class="ship-link" id="measurement-tip" aria-expanded="false" aria-controls="measurement-help">How to Measure Your Package ' +
         glyph('down', 16) +
-        '</button><aside id="measurement-help" class="measurement-tip" hidden><button type="button" aria-label="Close measurement tips">×</button><h3>What if I don’t know my package measurements?</h3><p>Weigh your packed parcel using a kitchen or bathroom scale. Measure the longest side, then the width and height. Use accurate measurements so the shipping quote reflects your package.</p></aside><div class="measure-illustration">' +
+        '</button><aside id="measurement-help" class="measurement-tip" hidden><button type="button" aria-label="Close Measurement Tips">×</button><h3>What if I Don’t Know My Package Measurements?</h3><p>Weigh your packed parcel using a kitchen or bathroom scale. Measure the longest side, then the width and height. Use accurate measurements so the shipping quote reflects your package.</p></aside><div class="measure-illustration">' +
         measurementArt() +
         '</div>'
       : '<div class="pack-list" role="radiogroup" aria-label="Fulfillment Packaging Options">' +
@@ -7933,7 +7809,7 @@ function ship() {
       shippingAddress('to_', 'Ship To', shipDraft?.recipient) +
       '<section class="ship-panel" id="packaging-panel">' +
       packagingPanel() +
-      '</section><div class="ship-actions"><button class="btn">Select a service ' +
+      '</section><div class="ship-actions"><button class="btn">Select a Service ' +
       glyph('arrow', 18) +
       '</button></div></form>',
   );
@@ -8013,7 +7889,7 @@ function service() {
     1,
     '<section class="ship-panel"><h2>Available Services</h2><p>' +
       esc(
-        packagingMode === 'standard' ? 'Standard packaging' : packageTypes.find((p) => p.id === packageType).name,
+        packagingMode === 'standard' ? 'Standard Packaging' : packageTypes.find((p) => p.id === packageType).name,
       ) +
       ' · ' +
       esc(
@@ -8047,7 +7923,7 @@ function additionalShipping() {
     2,
     '<form id="additional-form"><section class="ship-panel"><h2>Shipment Reference</h2>' +
       shipFloat('reference', 'Reference / Order Number', shipDraft.sender.reference || '') +
-      '<p class="muted">Use this reference to find your own shipment after signing in.</p><h2 style="margin-top:30px">Delivery Instructions</h2><label>Instructions for the carrier (optional)<textarea class="delivery-note" name="instructions" maxlength="500">' +
+      '<p class="muted">Use this reference to find your own shipment after signing in.</p><h2 style="margin-top:30px">Delivery Instructions</h2><label>Instructions for the Carrier (optional)<textarea class="delivery-note" name="instructions" maxlength="500">' +
       esc(shipDraft.sender.delivery_instructions || '') +
       '</textarea></label></section><div class="ship-actions"><button type="button" id="additional-back" class="btn outline">‹ Service Selection</button><button class="btn">Shipping Charges ›</button></div></form>',
   );
@@ -8272,11 +8148,11 @@ function authScreen(page) {
     authLayout(
       page,
       '<p class="auth-intro">Welcome back. Sign in to manage your shipments.</p><form id="signin-form" novalidate>' +
-        authInput('email', 'Email address', 'email', 'email') +
+        authInput('email', 'Email Address', 'email', 'email') +
         authInput('password', 'Password', 'password', 'current-password') +
-        '<div class="auth-options"><label class="remember"><input name="remember" type="checkbox">Remember me</label><a href="#forgot-password">Forgot password?</a></div><p class="field-hint">Use Remember me only on your own device.</p><button class="btn auth-submit" type="submit">Sign In</button>' +
+        '<div class="auth-options"><label class="remember"><input name="remember" type="checkbox">Remember Me</label><a href="#forgot-password">Forgot Password?</a></div><p class="field-hint">Use Remember Me only on your own device.</p><button class="btn auth-submit" type="submit">Sign In</button>' +
         authMessageSlot() +
-        '<p class="auth-alternative">New to Fulfillment? <a href="#register">Create an account</a></p><a class="auth-resend-link" href="#check-email">Resend confirmation email</a></form>',
+        '<p class="auth-alternative">New to Fulfillment? <a href="#register">Create an Account</a></p><a class="auth-resend-link" href="#check-email">Resend Confirmation Email</a></form>',
     );
     const form = $('#signin-form');
     form.elements.email.value = authEmail;
@@ -8311,8 +8187,8 @@ function authScreen(page) {
     authLayout(
       page,
       '<p class="auth-intro">Create your Fulfillment profile to keep shipping in one place.</p><form id="register-form" novalidate>' +
-        authInput('full_name', 'Full name', 'text', 'name') +
-        authInput('email', 'Email address', 'email', 'email') +
+        authInput('full_name', 'Full Name', 'text', 'name') +
+        authInput('email', 'Email Address', 'email', 'email') +
         authInput(
           'password',
           'Password',
@@ -8320,10 +8196,10 @@ function authScreen(page) {
           'new-password',
           'Use at least 10 characters. A longer, unique password is best.',
         ) +
-        authInput('confirm', 'Confirm password', 'password', 'new-password') +
+        authInput('confirm', 'Confirm Password', 'password', 'new-password') +
         '<p class="auth-privacy">Read how we use your information in our <a href="#privacy">Privacy Notice</a>.</p><button class="btn auth-submit" type="submit">Create Account</button>' +
         authMessageSlot() +
-        '<p class="auth-alternative">Already registered? <a href="#sign-in">Sign in</a></p></form>',
+        '<p class="auth-alternative">Already Registered? <a href="#sign-in">Sign In</a></p></form>',
     );
     const form = $('#register-form');
     form.elements.email.value = authEmail;
@@ -8348,7 +8224,7 @@ function authScreen(page) {
           session = data.session;
           updateAccountHeader();
           authFeedback(form, 'Your account has been created. You are signed in.', 'success');
-          form.querySelector('.auth-alternative').innerHTML = '<a href="#account">Continue to your account ›</a>';
+          form.querySelector('.auth-alternative').innerHTML = '<a href="#account">Continue to Your Account ›</a>';
         } else {
           markAuthCooldown('fulfillment.confirmCooldown');
           authFeedback(
@@ -8357,7 +8233,7 @@ function authScreen(page) {
             'success',
           );
           form.querySelector('.auth-alternative').innerHTML =
-            '<a href="#check-email">Check email and resend options ›</a>';
+            '<a href="#check-email">Check Email and Resend Options ›</a>';
         }
         form.querySelector('[type=submit]').hidden = true;
       } catch (error) {
@@ -8379,12 +8255,12 @@ function authScreen(page) {
           ? 'Enter your account email address. We will send a secure link to choose a new password.'
           : 'Open the confirmation email from Fulfillment and follow the link to verify your address.') +
         '</p><form id="email-form" novalidate>' +
-        authInput('email', 'Email address', 'email', 'email') +
+        authInput('email', 'Email Address', 'email', 'email') +
         '<button class="btn auth-submit" type="submit">' +
         label +
         '</button>' +
         authMessageSlot() +
-        '<div class="auth-email-help"><h2>Haven’t received an email?</h2><p>Check your spam folder and confirm the email address above. You can request another email after the waiting period. Use the newest link.</p></div><p class="auth-alternative"><a href="#sign-in">Back to Sign In</a></p></form>',
+        '<div class="auth-email-help"><h2>Haven’t Received an Email?</h2><p>Check your spam folder and confirm the email address above. You can request another email after the waiting period. Use the newest link.</p></div><p class="auth-alternative"><a href="#sign-in">Back to Sign In</a></p></form>',
     );
     const form = $('#email-form'),
       button = form.querySelector('[type=submit]');
@@ -8457,8 +8333,8 @@ function authScreen(page) {
     authLayout(
       page,
       '<p class="auth-intro">Choose a new, unique password for your Fulfillment account.</p><form id="password-form" novalidate>' +
-        authInput('password', 'New password', 'password', 'new-password', 'Use at least 10 characters.') +
-        authInput('confirm', 'Confirm new password', 'password', 'new-password') +
+        authInput('password', 'New Password', 'password', 'new-password', 'Use at least 10 characters.') +
+        authInput('confirm', 'Confirm New Password', 'password', 'new-password') +
         '<button class="btn auth-submit" type="submit">Save New Password</button>' +
         authMessageSlot() +
         '<p class="auth-alternative"><a href="#sign-in">Back to Sign In</a></p></form>',
@@ -8545,14 +8421,14 @@ function shippingAddress(prefix, title, data = {}) {
       'autocomplete="' + (prefix === 'from_' ? 'shipping' : 'billing') + ' address-line1"',
     ) +
     '</div><div class="full">' +
-    field('address2', 'Apartment, suite, unit (optional)') +
+    field('address2', 'Apartment, Suite, Unit (optional)') +
     '</div>' +
     field('city', 'City', 'text', true) +
     '<label class="ship-state"><span>State*</span><select name="' +
     prefix +
     'region" required aria-label="' +
     title +
-    ' state"><option value="">Select state</option>' +
+    ' state"><option value="">Select State</option>' +
     usStates
       .map(
         ([code, name]) =>
@@ -8572,7 +8448,7 @@ function shippingAddress(prefix, title, data = {}) {
     (prefix === 'to_'
       ? '<label class="ship-check"><input type="checkbox" name="to_residential" ' +
         (data.residential ? 'checked' : '') +
-        '>Residential address</label>'
+        '>Residential Address</label>'
       : '') +
     '</div></section>'
   );
@@ -8718,7 +8594,7 @@ function workflowSteps(current) {
       ' · Check the latest event in the shipment history.</span></div>'
     );
   return (
-    '<ol class="admin-steps" aria-label="Delivery progress">' +
+    '<ol class="admin-steps" aria-label="Delivery Progress">' +
     steps
       .map(
         (k, i) =>
@@ -8818,29 +8694,29 @@ async function practiceScan(id, version, demo = true) {
         esc(cityLabel(s.sender)) +
         ' → <b>Destination:</b> ' +
         esc(cityLabel(s.recipient)) +
-        '</p><dl class="ops-position"><div><dt>Current location</dt><dd>' +
+        '</p><dl class="ops-position"><div><dt>Current Location</dt><dd>' +
         esc(s.history.at(-1)?.location || cityLabel(s.sender)) +
-        '</dd></div><div><dt>Last update</dt><dd>' +
+        '</dd></div><div><dt>Last Update</dt><dd>' +
         esc(date(s.history.at(-1)?.occurred_at || s.created_at)) +
         '</dd></div></dl><p class="field-hint">US Eastern Time (EST / EDT)</p>' +
         workflowSteps(s.status) +
         (terminal
-          ? '<h3>Delivery workflow complete</h3><p>' +
+          ? '<h3>Delivery Workflow Complete</h3><p>' +
             (demo
               ? 'Demonstration completed. The real shipment is unchanged.'
               : 'The recorded shipment history is available to the customer.') +
             '</p>'
-          : '<h3>Next step: ' +
+          : '<h3>Next Step: ' +
             esc(status(next)) +
-            '</h3><form id="scan-form"><div class="fields"><label>Update status<select name="status" required>' +
+            '</h3><form id="scan-form"><div class="fields"><label>Update Status<select name="status" required>' +
             options.map((o) => '<option value="' + o + '">' + esc(status(o)) + '</option>').join('') +
-            '</select></label><label>Actual facility / city and state<input name="location" maxlength="120" minlength="2" required placeholder="e.g. Georgetown, IN"></label></div><label class="ship-check"><input type="checkbox" name="time_now" checked>Record the current time (US Eastern)</label><label id="scan-time-wrap" hidden>Event time — US Eastern (EST / EDT)<input type="datetime-local" name="occurred_at" value="' +
+            '</select></label><label>Actual Facility / City and State<input name="location" maxlength="120" minlength="2" required placeholder="e.g. Georgetown, IN"></label></div><label class="ship-check"><input type="checkbox" name="time_now" checked>Record the Current Time (US Eastern)</label><label id="scan-time-wrap" hidden>Event time — US Eastern (EST / EDT)<input type="datetime-local" name="occurred_at" value="' +
             easternInput() +
-            '"></label><label>Customer-visible update<textarea name="note" minlength="3" maxlength="500" rows="3" required placeholder="Describe what actually happened. Do not include personal contact details."></textarea></label><div id="delivery-method-wrap" hidden><label>How was it delivered?<select name="delivery_method"><option value="">Select delivery method</option>' +
+            '"></label><label>Customer-Visible Update<textarea name="note" minlength="3" maxlength="500" rows="3" required placeholder="Describe what actually happened. Do not include personal contact details."></textarea></label><div id="delivery-method-wrap" hidden><label>How Was It Delivered?<select name="delivery_method"><option value="">Select Delivery Method</option>' +
             ['Handed to recipient', 'Left in a safe place', 'Reception or mailroom', 'Collected at facility']
               .map((x) => '<option>' + x + '</option>')
               .join('') +
-            '</select></label><label>Delivery photo — optional<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="field-hint">You can complete delivery without a photo, or add one later.</p><div id="selected-proof" class="selected-proof" hidden><img alt="Selected delivery photo preview"><button type="button" class="plain" id="remove-proof">Remove photo</button></div><p class="field-hint">JPG, PNG or WebP · Maximum 5 MB · Visible only to the admin and shipment owner.</p></div><label class="ship-check"><input name="accurate" type="checkbox" required>' +
+            '</select></label><label>Delivery photo — optional<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label><p class="field-hint">You can complete delivery without a photo, or add one later.</p><div id="selected-proof" class="selected-proof" hidden><img alt="Selected delivery photo preview"><button type="button" class="plain" id="remove-proof">Remove Photo</button></div><p class="field-hint">JPG, PNG or WebP · Maximum 5 MB · Visible only to the admin and shipment owner.</p></div><label class="ship-check"><input name="accurate" type="checkbox" required>' +
             (demo
               ? 'I understand this is a private demonstration.'
               : 'I confirm this physical event occurred and these details are accurate.') +
@@ -8857,7 +8733,7 @@ async function practiceScan(id, version, demo = true) {
         (s.status === 'delivered'
           ? '<section class="ship-panel"><h2>Delivery Photos</h2><div id="proof-gallery" class="proof-gallery"></div>' +
             (!demo
-              ? '<form id="proof-upload"><label>Add a delivery photo<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp"></label><p>Maximum 5 MB. Visible only to the admin and shipment owner.</p><button class="btn">Upload Photo</button><div class="auth-feedback" hidden role="status"></div></form>'
+              ? '<form id="proof-upload"><label>Add a Delivery Photo<input type="file" name="photo" required accept="image/jpeg,image/png,image/webp"></label><p>Maximum 5 MB. Visible only to the admin and shipment owner.</p><button class="btn">Upload Photo</button><div class="auth-feedback" hidden role="status"></div></form>'
               : '') +
             '</section>'
           : '') +
@@ -8865,7 +8741,7 @@ async function practiceScan(id, version, demo = true) {
           ? '<p><a href="#admin-demo/' +
             id +
             '">Practice this workflow privately (does not change this shipment)</a></p>'
-          : '<button class="btn outline" id="demo-reset">Restart demonstration</button>'),
+          : '<button class="btn outline" id="demo-reset">Restart Demonstration</button>'),
     );
     workflowNotice = '';
     const panels = app.querySelectorAll('.ship-panel');
@@ -9006,7 +8882,7 @@ async function practiceScan(id, version, demo = true) {
       } catch (err) {
         authFeedback(f, (eventSaved ? 'Status saved, but photo attachment needs retry. ' : '') + err.message);
         button.disabled = false;
-        button.textContent = eventSaved ? 'Retry photo attachment' : originalLabel;
+        button.textContent = eventSaved ? 'Retry Photo Attachment' : originalLabel;
         f.removeAttribute('aria-busy');
         if (eventSaved)
           Array.from(f.elements).forEach((el) => {
@@ -9015,7 +8891,7 @@ async function practiceScan(id, version, demo = true) {
       }
     };
   } catch (e) {
-    shell('Admin Dashboard', '<a href="#operations">Back to shipments</a>');
+    shell('Admin Dashboard', '<a href="#operations">Back to Shipments</a>');
     message(e.message);
   }
 }
@@ -9053,7 +8929,7 @@ async function ebayIntegration(version, selectedTracking = '') {
     validOrder(id)
       ? '<a class="btn outline" href="https://www.ebay.com/mesh/ord/details?mode=SH&amp;orderid=' +
         esc(id) +
-        '" rel="noopener noreferrer" target="_blank">Open order on eBay <span aria-hidden="true">↗</span></a>'
+        '" rel="noopener noreferrer" target="_blank">Open Order on eBay <span aria-hidden="true">↗</span></a>'
       : '';
   shell(
     'eBay tracking',
@@ -9065,12 +8941,12 @@ async function ebayIntegration(version, selectedTracking = '') {
  .ew h2,.ew h3,.ew p{margin:0}.ew h2{font-size:22px;letter-spacing:-.3px}.ew h3{font-size:18px;font-weight:600}
  .ew p{max-width:76ch}.ew .ew-small{font-size:14px;color:#545554;line-height:1.55}.ew .ew-warning{color:#844800;font-weight:500}
  .ew .ew-link{color:var(--blue);background:transparent;font-size:15px;font-weight:600;padding:5px 0;text-align:left}
- .ew .ew-link:hover{text-decoration:underline}.ew :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+ .ew :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
  .ew .ew-board{background:white;border-top:4px solid var(--blue);margin-bottom:20px}
  .ew .ew-board>section,.ew .ew-board>details{padding:22px 28px;border-bottom:1px solid var(--line)}
  .ew .ew-row{display:grid;grid-template-columns:minmax(145px,1fr) minmax(190px,1.3fr) minmax(115px,.8fr) minmax(150px,1fr);gap:6px 16px;text-align:left;width:100%;align-items:center;font-size:15px;padding:13px 14px;background:#fff;color:inherit;border-bottom:1px solid var(--line)}
  .ew .ew-row[aria-pressed=true]{box-shadow:inset 4px 0 var(--gold);background:#f4f7f9}
- .ew .ew-row:hover strong{text-decoration:underline}.ew .ew-row strong{color:var(--blue)}.ew .ew-head{background:#f7f7f6;color:#595754;font-weight:500;font-size:14px;margin-top:16px}
+ .ew .ew-row strong{color:var(--blue)}.ew .ew-head{background:#f7f7f6;color:#595754;font-weight:500;font-size:14px;margin-top:16px}
  .ew .ew-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 38px;margin:18px 0}
  .ew .ew-columns>section+section{border-left:1px solid var(--line);padding-left:34px}
  .ew .ew-state{font-size:26px;line-height:1.25;font-weight:500;margin:5px 0 1px}.ew .ew-warn{margin:14px 0 4px;border-left:3px solid #c78017;padding:8px 12px;background:#fff9ec;color:#663d09;font-size:14px}
@@ -9088,17 +8964,17 @@ async function ebayIntegration(version, selectedTracking = '') {
  </style>
  <div class="ew-tools"><a href="#operations">← Admin Dashboard</a><button class="ew-link" id="ew-refresh" type="button">Refresh Fulfillment</button></div>
  <div class="ew-board">
- <section><div class="ew-line"><h2>Order references</h2><span id="ew-sync" class="ew-small" role="status">Loading shipments…</span></div>
+ <section><div class="ew-line"><h2>Order References</h2><span id="ew-sync" class="ew-small" role="status">Loading shipments…</span></div>
  <p class="ew-small">Enter the eBay order number as the shipment reference to list a parcel here.</p>
  <div id="ew-list"></div><div class="ew-links" id="ew-pages" hidden><button class="ew-link" id="ew-prev">Previous</button><button class="ew-link" id="ew-next">Next</button></div></section>
  <section id="ew-details" hidden><div id="ew-summary"></div><p role="status" class="ew-small ew-gap" id="ew-progress"></p></section>
- <details id="ew-find"><summary>Look up another shipment</summary>
+ <details id="ew-find"><summary>Look Up Another Shipment</summary>
  <form id="ebay-form"><div class="ew-fields">
- <label>Fulfillment tracking number<input name="tracking" required pattern="[Ff][0-9A-Fa-f]{20}" maxlength="21" autocomplete="off"></label>
+ <label>Fulfillment Tracking Number<input name="tracking" required pattern="[Ff][0-9A-Fa-f]{20}" maxlength="21" autocomplete="off"></label>
  <label>eBay order number<input name="order" required pattern="[0-9]{2}-[0-9]{5}-[0-9]{5}" placeholder="00-00000-00000" autocomplete="off"></label>
- </div><div class="ew-links"><button class="btn" id="ebay-audit" type="submit">View shipment</button><button type="button" class="ew-link" hidden id="ebay-preview">Preview seller upload</button></div><div id="ebay-result" role="status"></div></form></details>
- <details><summary>Connection details</summary><p class="ew-gap" id="ebay-ready" role="status">Checking…</p><p class="ew-small">Fulfillment refreshes while this page is open. The eBay section shows a dated Seller Hub check. To see the latest scans, open the order and choose Track package.</p>
- <div class="ew-links"><button class="ew-link" id="ebay-refresh" type="button">Check connection</button><button class="ew-link" id="ew-carriers" type="button">Check eBay US carrier list</button></div>
+ </div><div class="ew-links"><button class="btn" id="ebay-audit" type="submit">View Shipment</button><button type="button" class="ew-link" hidden id="ebay-preview">Preview Seller Upload</button></div><div id="ebay-result" role="status"></div></form></details>
+ <details><summary>Connection Details</summary><p class="ew-gap" id="ebay-ready" role="status">Checking…</p><p class="ew-small">Fulfillment refreshes while this page is open. The eBay section shows a dated Seller Hub check. To see the latest scans, open the order and choose Track package.</p>
+ <div class="ew-links"><button class="ew-link" id="ebay-refresh" type="button">Check Connection</button><button class="ew-link" id="ew-carriers" type="button">Check eBay US Carrier List</button></div>
  <p class="ew-small" id="ew-carrier-result" role="status">The US list shows carrier names. A listing alone cannot verify scans.</p></details>
  </div></div>`,
   );
@@ -9225,8 +9101,8 @@ async function ebayIntegration(version, selectedTracking = '') {
           ? 'differs from the saved records. Check again.'
           : 'could not be verified. Refresh to retry.');
     const scanItems = [
-      ['Shipped to buyer', v?.shipped_step],
-      ['Out for delivery', v?.out_for_delivery_step],
+      ['Shipped to Buyer', v?.shipped_step],
+      ['Out for Delivery', v?.out_for_delivery_step],
       ['Delivery', v?.delivery_step],
     ];
     const inspection = v
@@ -9283,10 +9159,10 @@ async function ebayIntegration(version, selectedTracking = '') {
           : '') +
         '<div class="ew-links"><a href="#scan/' +
         esc(parcel.id) +
-        '">View driver activity</a><a href="#track/' +
+        '">View Driver Activity</a><a href="#track/' +
         esc(a.trackingNumber) +
-        '">Public tracking</a></div></section>' +
-        '<section><h3>Last eBay check</h3><p class="ew-state">' +
+        '">Public Tracking</a></div></section>' +
+        '<section><h3>Last eBay Check</h3><p class="ew-state">' +
         esc(v?.package_heading || 'Unverified') +
         '</p>' +
         inspection +
@@ -9311,7 +9187,7 @@ async function ebayIntegration(version, selectedTracking = '') {
         '</div><p class="ew-small ew-gap">Choose Track package on eBay to see its current status.</p></section></div>' +
         '<details' +
         (keepOpen ? ' open' : '') +
-        '><summary>Deadlines and event times</summary><div class="ew-columns"><section><h3>Handling and delivery</h3>' +
+        '><summary>Deadlines and Event Times</summary><div class="ew-columns"><section><h3>Handling and Delivery</h3>' +
         '<p>Carrier handoff by ' +
         esc(day(v?.handoff_by)) +
         '</p><p>Ship by ' +
@@ -9320,7 +9196,7 @@ async function ebayIntegration(version, selectedTracking = '') {
         range(v?.estimate_start, v?.estimate_end) +
         '</p>' +
         '<p class="ew-small ew-gap">Exact tracking upload time and acceptance scan timing remain unverified. Review the seller performance report for any defects.</p></section>' +
-        '<section><h3>Data entry times</h3>' +
+        '<section><h3>Data Entry Times</h3>' +
         a.timeline
           .map((e) => '<p class="ew-small">' + esc(status(e.status)) + ' · ' + esc(et(e.recordedAt)) + '</p>')
           .join('') +
@@ -9420,7 +9296,7 @@ async function ebayIntegration(version, selectedTracking = '') {
         signature = next;
         $('#ew-list').innerHTML = !watchRows.length
           ? '<p class="ew-gap">No shipments on this page have an eBay order reference. Use the lookup below.</p>'
-          : '<div class="ew-row ew-head" aria-hidden="true"><span>Order</span><span>Tracking number</span><span>Fulfillment</span><span>Last eBay check</span></div>' +
+          : '<div class="ew-row ew-head" aria-hidden="true"><span>Order</span><span>Tracking Number</span><span>Fulfillment</span><span>Last eBay Check</span></div>' +
             watchRows
               .map(
                 (s) =>
@@ -9547,7 +9423,7 @@ async function ebayIntegration(version, selectedTracking = '') {
       )
         return;
       result.innerHTML =
-        '<h3 class="ew-gap">Review tracking</h3><p>Order ' +
+        '<h3 class="ew-gap">Review Tracking</h3><p>Order ' +
         esc(orderId) +
         ' · ' +
         esc(plan.payload.shippingCarrierCode) +
@@ -9558,7 +9434,7 @@ async function ebayIntegration(version, selectedTracking = '') {
         const send = document.createElement('button');
         send.type = 'button';
         send.className = 'btn';
-        send.textContent = 'Confirm and send tracking';
+        send.textContent = 'Confirm and Send Tracking';
         result.appendChild(send);
         send.onclick = async () => {
           if (!active() || inPreview || !send.isConnected) return;
@@ -9702,31 +9578,31 @@ async function route() {
         );
     }
   } catch (e) {
-    shell('Something went wrong', '<a class="btn" href="#home">Back to home</a>');
+    shell('Something Went Wrong', '<a class="btn" href="#home">Back to Home</a>');
     message(e.message);
   }
 }
 
 const contentPages = {
   status: {
-    title: 'Tracking status explained',
+    title: 'Tracking Status Explained',
     intro:
       'Read the newest event first. Times are shown in US Eastern Time, including the applicable daylight saving adjustment.',
     sections: [
       [
-        'Label created',
+        'Label Created',
         'The sender has a tracking number. Check for a pickup event before assuming that the package has left the sender.',
       ],
       [
-        'Picked up',
+        'Picked Up',
         'A driver has recorded collection. Compare the location with the pickup city and state on your booking.',
       ],
       [
-        'In transit',
+        'In Transit',
         'The package is moving between stops. Each update reflects a recorded event. There may be a gap between updates on longer routes.',
       ],
       [
-        'Out for delivery',
+        'Out for Delivery',
         'A driver has the parcel for the final leg. Make sure the entrance is accessible and the name or unit is easy to find.',
       ],
       [
@@ -9740,466 +9616,466 @@ const contentPages = {
     ],
     related: ['track', 'proof-help', 'where-package', 'claims'],
     action: 'track',
-    cta: 'Track a package',
+    cta: 'Track a Package',
   },
   'where-package': {
-    title: 'Where is my package?',
+    title: 'Where Is My Package?',
     intro: 'Enter the number from your label or the sender’s message to see the last recorded location.',
     sections: [
       [
-        'Look for the latest event',
+        'Look for the Latest Event',
         'Check the city, state, date and time in the shipment history. This is a record of stops, not continuous GPS.',
       ],
       [
-        'Only a label is showing',
+        'Only a Label Is Showing',
         'Ask the sender whether a driver collected the box. A label can be printed before a pickup is requested.',
       ],
       [
-        'No recent updates',
+        'No Recent Updates',
         'Check for a delivery exception. If an agreed arrival window has passed, include the last event and your tracking number in a support request.',
       ],
       [
-        'It says delivered',
+        'It Says Delivered',
         'Check your doorstep, mailroom and anyone who could have accepted the package. Review any available delivery photo and report a missing item promptly.',
       ],
     ],
     related: ['tracking-support', 'status', 'delivery-notice', 'claims'],
     action: 'track',
-    cta: 'Track a package',
+    cta: 'Track a Package',
     topic: 'missing',
   },
   'proof-help': {
-    title: 'How to view delivery photos',
+    title: 'How to View Delivery Photos',
     intro:
       'A driver can include a photo when recording delivery. Look for the delivery confirmation in your tracking result.',
     sections: [
       [
-        'Find the handoff',
+        'Find the Handoff',
         'Open the delivered package and check the delivery time, location and handoff method. Select View delivery proof when an image is available.',
       ],
       [
-        'Who can see the photo?',
+        'Who Can See the Photo?',
         'Anyone with the tracking number can view a shared image. A private image is available to the signed-in sender and authorized carrier staff.',
       ],
       [
-        'When no photo appears',
+        'When No Photo Appears',
         'A photo is optional. Some handoffs only have a time and delivery method. Contact us if the image or delivery details appear to belong to another package.',
       ],
     ],
     related: ['track', 'status', 'claims', 'privacy'],
     action: 'track',
-    cta: 'Find delivery proof',
+    cta: 'Find Delivery Proof',
     topic: 'missing',
   },
   'delivery-notice': {
-    title: 'Missed a delivery?',
+    title: 'Missed a Delivery?',
     intro: 'Use your most recent event to find the reason and ask the carrier about a new attempt.',
     sections: [
       [
-        'Read the attempted delivery note',
+        'Read the Attempted Delivery Note',
         'Look for access instructions, an address issue or a request for someone to receive the parcel.',
       ],
       [
-        'Request a new attempt',
+        'Request a New Attempt',
         'Include the tracking number, a preferred day and any building hours. Avoid posting gate codes or other private credentials.',
       ],
       [
-        'Wait for a reply',
+        'Wait for a Reply',
         'Keep the original tracking number. Check Service requests for confirmation before planning around the new date.',
       ],
     ],
     related: ['track', 'delivery-change', 'requests'],
     action: 'requests/redelivery',
-    cta: 'Request redelivery',
+    cta: 'Request Redelivery',
     topic: 'redelivery',
   },
   'delivery-change': {
-    title: 'Change a delivery',
+    title: 'Change a Delivery',
     intro:
       'Tell us what needs to change. The team checks the shipment and verifies the request before making any change.',
     sections: [
       [
-        'Before collection',
+        'Before Collection',
         'The sender can open My shipments and cancel an unused label. If you create a replacement, use the new barcode and discard the cancelled label.',
       ],
       [
-        'After pickup',
+        'After Pickup',
         'Request help with the tracking number, the detail that is wrong and the best time to reach you. We may need to check with the sender.',
       ],
       [
-        'Follow the decision',
+        'Follow the Decision',
         'Look in Service requests for the reply. Keep using the original address and timing until a change is confirmed.',
       ],
     ],
     related: ['shipments', 'cancel-shipment', 'delivery-notice', 'requests'],
     action: 'requests/change',
-    cta: 'Request a change',
+    cta: 'Request a Change',
     topic: 'change',
   },
   pickup: {
-    title: 'Request a pickup',
+    title: 'Request a Pickup',
     intro: 'Have your shipment number ready. Choose a day and pickup window at the sender address on the label.',
     sections: [
       [
-        'Create a label',
+        'Create a Label',
         'Enter the actual collection address when you create the shipment. A label alone does not schedule a driver.',
       ],
       [
-        'Choose a time',
+        'Choose a Time',
         'Use the sender account to select an eligible label and enter a preferred day and window in local pickup time. Add business hours and a safe meeting point.',
       ],
       [
-        'Check for confirmation',
+        'Check for Confirmation',
         'The team checks the route and shipping charge, then replies in Service requests. Keep the sealed, labeled parcel ready for the confirmed time.',
       ],
       [
-        'At handoff',
+        'At Handoff',
         'Give the correct package to the driver. Open tracking to see the pickup once it has been recorded.',
       ],
     ],
     related: ['ship', 'shipments', 'requests', 'labels', 'coverage'],
     action: 'requests/pickup',
-    cta: 'Choose a pickup time',
+    cta: 'Choose a Pickup Time',
     topic: 'pickup',
     photo: 'sealing',
   },
   labels: {
-    title: 'Create and print a shipping label',
+    title: 'Create and Print a Shipping Label',
     intro: 'Each package needs its own active label and a readable tracking number.',
     sections: [
       [
-        'Generate the label',
+        'Generate the Label',
         'Complete Create a shipment and review the two addresses. Once you confirm, open Shipment details to find your tracking number.',
       ],
       [
-        'Print or save a PDF',
+        'Print or Save a PDF',
         'Open My shipments, select Print label and use the print preview. Make sure the full address and both codes fit on the page. You can save a PDF from the print dialog.',
       ],
       [
-        'Secure the label',
+        'Secure the Label',
         'Remove old labels. Attach the new one to a flat surface clear of seams and edges. Avoid glare across the barcode.',
       ],
       [
-        'Need another copy?',
+        'Need Another Copy?',
         'Reprint the same active label from your account. Never reuse one number on two different parcels.',
       ],
     ],
     related: ['ship', 'shipments', 'pickup', 'cancel-shipment'],
     action: 'shipments',
-    cta: 'Find a label',
+    cta: 'Find a Label',
     topic: null,
     photo: 'sealing',
   },
   measurements: {
-    title: 'Package size and weight',
+    title: 'Package Size and Weight',
     intro: 'Weigh the sealed parcel. Measure the outside edges in inches, including any parts that stick out.',
     sections: [
       [
-        'Start with the longest side',
+        'Start with the Longest Side',
         'Record length first, then width and height. For a round tube, measure the widest cross section twice. Use the outer box for an irregular object.',
       ],
       [
-        'Weigh everything together',
+        'Weigh Everything Together',
         'Include the box, padding, tape and contents. There are 16 ounces in one pound. A 2 lb 8 oz package weighs 2.5 lb.',
       ],
       [
-        'Check dimensional weight',
+        'Check Dimensional Weight',
         'Larger boxes can take up more space than their scale weight suggests. Our calculator explains the volume, weight and rounding used for the estimate.',
       ],
       [
-        'If your box changes',
+        'If Your Box Changes',
         'Recalculate after repacking. The carrier confirms the charge using the package actually presented for pickup.',
       ],
     ],
     related: ['quote', 'packaging', 'packing', 'billing'],
     action: 'quote',
-    cta: 'Calculate a rate',
+    cta: 'Calculate a Rate',
   },
   packing: {
-    title: 'Pack a parcel for shipping',
+    title: 'Pack a Parcel for Shipping',
     intro: 'Protect the contents, seal the seams and check your final measurements before booking.',
     sections: [
       [
-        'Choose a clean, rigid box',
+        'Choose a Clean, Rigid Box',
         'Avoid crushed corners and torn cardboard. Remove any old shipping labels and barcodes. Allow space for padding on every side.',
       ],
       [
-        'Keep the contents still',
+        'Keep the Contents Still',
         'Wrap pieces separately. Fill empty spaces so nothing shifts when the closed box is gently moved. Use extra protection around corners.',
       ],
       [
-        'Seal the top and bottom',
+        'Seal the Top and Bottom',
         'Apply packing tape along the center seam and both edge seams to form an H on each side. Leave a broad, even spot for the shipping label.',
       ],
       [
-        'Run the final check',
+        'Run the Final Check',
         'Weigh and measure the closed package and check the recipient’s address. For special-care contents, contact us before you book.',
       ],
     ],
     related: ['packaging', 'measurements', 'restricted', 'labels'],
     action: 'packaging',
-    cta: 'Compare packaging',
+    cta: 'Compare Packaging',
     topic: null,
     photo: 'sealing',
   },
   'address-guide': {
-    title: 'Write a US shipping address',
+    title: 'Write a US Shipping Address',
     intro:
       'Use a street address with a full name, city, state and ZIP code. Put the apartment or suite on its own line.',
     sections: [
       [
-        'Address line 1',
+        'Address Line 1',
         'Type a building number and street name. Pick the matching result to fill the city, state and ZIP. Similar street names can appear in several states.',
       ],
       [
-        'Apartment or suite',
+        'Apartment or Suite',
         'Add the unit number on the second line. Keep gate codes and sensitive information out of the address.',
       ],
       [
-        'City, state and ZIP',
+        'City, State and ZIP',
         'Check the two-letter state and five-digit ZIP or ZIP+4. You can type all fields manually if a suggestion is missing.',
       ],
       [
-        'Contact information',
+        'Contact Information',
         'Use an active US phone number including the area code. Provide the name of a person who can arrange access at a business.',
       ],
     ],
     related: ['address-book', 'ship', 'coverage', 'delivery-change'],
     action: 'ship',
-    cta: 'Enter shipping details',
+    cta: 'Enter Shipping Details',
   },
   returns: {
-    title: 'Start a return',
+    title: 'Start a Return',
     intro: 'Ask the original seller or sender which address to use and who will pay the return charge.',
     sections: [
       [
-        'Confirm the return first',
+        'Confirm the Return First',
         'Get the return address, any authorization number and instructions for packaging. Use a return label already provided by the seller if you have one.',
       ],
       [
-        'Prepare a new shipment',
+        'Prepare a New Shipment',
         'For a new return, enter your location as Ship from and the approved return location as Ship to. Use the authorization number as the reference.',
       ],
       [
-        'Send and track',
+        'Send and Track',
         'Remove the previous label, add the new one and request collection. Keep the return tracking number until the receiving party confirms receipt.',
       ],
     ],
     related: ['ship', 'labels', 'pickup', 'track'],
     action: 'ship',
-    cta: 'Create a return shipment',
+    cta: 'Create a Return Shipment',
     topic: 'returns',
     photo: 'order',
   },
   'cancel-shipment': {
-    title: 'Cancel a shipment',
+    title: 'Cancel a Shipment',
     intro: 'Unused labels can be cancelled by the sender while they are still at Label created.',
     sections: [
-      ['Choose the right label', 'In My shipments, compare the tracking number and destination with your parcel.'],
+      ['Choose the Right Label', 'In My shipments, compare the tracking number and destination with your parcel.'],
       [
-        'Confirm cancellation',
+        'Confirm Cancellation',
         'Select Cancel shipment and confirm. The unused label is void and the history stays in your account. Remove it from the package.',
       ],
       [
-        'Already collected?',
+        'Already Collected?',
         'Contact the team with your tracking number. A return or an address change may require approval instead.',
       ],
     ],
     related: ['requests', 'returns', 'delivery-change'],
     action: 'shipments',
-    cta: 'Open my shipments',
+    cta: 'Open My Shipments',
     topic: 'change',
   },
   international: {
-    title: 'US domestic shipping',
+    title: 'US Domestic Shipping',
     intro:
       'Fulfillment serves domestic routes within the 50 states and Washington, DC. Both addresses must be in the United States.',
     sections: [
       [
-        'Check both addresses',
+        'Check Both Addresses',
         'Use a US state and ZIP code for pickup and delivery. Confirm the route with our team before arranging a handoff.',
       ],
       [
-        'Shipping abroad',
+        'Shipping Abroad',
         'We do not accept international parcels, customs shipments or destinations outside the listed service area.',
       ],
     ],
     related: ['coverage', 'address-guide', 'services'],
     action: 'coverage',
-    cta: 'Check US coverage',
+    cta: 'Check US Coverage',
   },
   restricted: {
-    title: 'Special-care and restricted items',
+    title: 'Special-Care and Restricted Items',
     intro: 'Check with us before preparing a parcel that could leak, spoil, break or pose a safety risk.',
     sections: [
       [
-        'Describe the item',
+        'Describe the Item',
         'Tell us what you plan to send and how it is packaged. Include the quantity, size and any storage or temperature requirements.',
       ],
       [
-        'Pause before booking',
+        'Pause Before Booking',
         'Ask for a review for batteries, chemicals, liquids, perishables and other items with special handling needs. Do not hand over a dangerous or prohibited item.',
       ],
       [
-        'Get a decision',
+        'Get a Decision',
         'Wait for written instructions about acceptance, packaging and route availability. Creating a label does not establish eligibility.',
       ],
     ],
     related: ['packing', 'coverage', 'contact'],
     action: 'requests/contents',
-    cta: 'Ask about an item',
+    cta: 'Ask About an Item',
     topic: 'contents',
   },
   claims: {
-    title: 'Report a lost or damaged package',
+    title: 'Report a Lost or Damaged Package',
     intro: 'Start with your tracking number and describe what was missing or damaged and when you noticed it.',
     sections: [
       [
-        'Compare the tracking record',
+        'Compare the Tracking Record',
         'Check the last scan, delivery location and any shared delivery photo. Ask people at the address if they accepted the package.',
       ],
       [
-        'Keep the evidence',
+        'Keep the Evidence',
         'Retain the box, label, packing materials and the item. Take clear photos of the damage. Keep your proof of value until the review is complete.',
       ],
       [
-        'Open a request',
+        'Open a Request',
         'Describe the issue and include the tracking number. We will use your request thread to ask for any additional documents. A report starts a review and does not guarantee payment.',
       ],
     ],
     related: ['proof-help', 'where-package', 'requests', 'contact'],
     action: 'requests/claim',
-    cta: 'Report a problem',
+    cta: 'Report a Problem',
     topic: 'claim',
   },
   billing: {
-    title: 'Shipping charges and payment',
+    title: 'Shipping Charges and Payment',
     intro:
       'The booking shows your charge status in US dollars. Check it again if the weight, size or route changes.',
     sections: [
       [
-        'Before booking',
+        'Before Booking',
         'Use the calculator to compare weight and size. A published postal comparison helps you plan. A pending Fulfillment quote still requires carrier review.',
       ],
       [
-        'After booking',
+        'After Booking',
         'Open Shipment details to see the latest charge. Confirm the amount and pickup arrangements with the team. Creating a label does not debit a card.',
       ],
       [
-        'Ask about a charge',
+        'Ask About a Charge',
         'Include the shipment number and the amount in question. Never send card numbers, passwords or bank information in a service request.',
       ],
     ],
     related: ['quote', 'shipments', 'safety', 'requests'],
     action: 'shipments',
-    cta: 'View shipping charges',
+    cta: 'View Shipping Charges',
     topic: 'billing',
   },
   'account-help': {
-    title: 'Manage your account',
+    title: 'Manage Your Account',
     intro: 'Your account brings together shipments, labels, saved addresses, watched packages and requests.',
     sections: [
       [
-        'Sign in or register',
+        'Sign In or Register',
         'Use your email address and confirm it through the link in your inbox. On a shared device, leave Remember me unchecked.',
       ],
       [
-        'Recover your password',
+        'Recover Your Password',
         'Select Forgot password on the sign-in page and use the most recent link. Check spam and wait for the resend option if no message arrives.',
       ],
       [
-        'Update your profile',
+        'Update Your Profile',
         'Open Your account to edit your display name or change your password. Existing shipment labels keep their original addresses.',
       ],
     ],
     related: ['sign-in', 'register', 'forgot-password', 'privacy'],
     action: 'account',
-    cta: 'Open my account',
+    cta: 'Open My Account',
   },
   coverage: {
-    title: 'US service area',
+    title: 'US Service Area',
     intro:
       'Our booking form supports the 50 US states and Washington, DC. Collection and delivery depend on availability for the specific route.',
     sections: [
       [
-        'Check pickup and delivery',
+        'Check Pickup and Delivery',
         'Use the state and ZIP code for each address. Street suggestions can help you fill in the form. Confirm that the suggested address is correct.',
       ],
       [
-        'Confirm a route',
+        'Confirm a Route',
         'Tell us both ZIP codes, the size of the package and your preferred day. Wait for confirmation before promising a delivery date.',
       ],
       [
-        'Outside the service area',
+        'Outside the Service Area',
         'We cannot book international shipments or routes outside the 50 states and Washington, DC.',
       ],
     ],
     related: ['address-guide', 'ship', 'services', 'international'],
     action: 'requests/coverage',
-    cta: 'Ask about a route',
+    cta: 'Ask About a Route',
     topic: 'coverage',
   },
   alerts: {
-    title: 'Service alerts',
+    title: 'Service Alerts',
     intro: 'Check posted service notices and your own tracking history before planning a pickup or delivery.',
     sections: [
       [
-        'For a specific package',
+        'For a Specific Package',
         'Look at the latest tracking event for an exception, a change of route or delivery instructions.',
       ],
       [
-        'For planned shipments',
+        'For Planned Shipments',
         'If timing is critical, request a route check using both ZIP codes. The team will confirm the pickup window.',
       ],
     ],
     related: ['track', 'coverage', 'requests'],
     action: 'track',
-    cta: 'Check a shipment',
+    cta: 'Check a Shipment',
     topic: 'coverage',
   },
   preferences: {
-    title: 'Communication preferences',
+    title: 'Communication Preferences',
     intro: 'Choose what to keep in your account and how to follow a shipment.',
     sections: [
       [
-        'Watch a package',
+        'Watch a Package',
         'Sign in and select Watch package from a tracking result. To stop watching, open Watchlist and remove the package.',
       ],
       [
-        'Manage recent tracking',
-        'Recent lookups stay in this browser for your account. Use the controls in Recently tracked to remove a number.',
+        'Manage Recent Tracking',
+        'Recent lookups stay in this browser for your account. Use the controls in Recently Tracked to remove a number.',
       ],
       [
-        'Read replies',
+        'Read Replies',
         'Open Service requests to see replies from the carrier. Watchlist changes do not sign you up for marketing emails or text messages.',
       ],
     ],
     related: ['account', 'track', 'requests', 'privacy'],
     action: 'watchlist',
-    cta: 'Open watchlist',
+    cta: 'Open Watchlist',
   },
 };
 
 const pageNames = {
   home: 'Home',
-  zip: 'ZIP code lookup',
+  zip: 'ZIP Code Lookup',
   watchlist: 'Watchlist',
-  requests: 'Service requests',
-  'request-inbox': 'Support inbox',
-  'address-book': 'Address book',
-  'service-notices': 'Manage notices',
+  requests: 'Service Requests',
+  'request-inbox': 'Support Inbox',
+  'address-book': 'Address Book',
+  'service-notices': 'Manage Notices',
   ebay: 'eBay connection',
-  'sign-in': 'Sign in',
-  register: 'Create an account',
-  'forgot-password': 'Forgot password',
+  'sign-in': 'Sign In',
+  register: 'Create an Account',
+  'forgot-password': 'Forgot Password',
   track: 'Track a Package',
   ship: 'Create a Shipment',
-  quote: 'Calculate a rate',
+  quote: 'Calculate a Rate',
   shipments: 'My Shipments',
   support: 'Help and Support Center',
   'tracking-support': 'Tracking Support',
   guide: 'Shipping Guides and Resources',
-  'how-to-ship': 'How To Ship a Package',
+  'how-to-ship': 'How to Ship a Package',
   services: 'Shipping Services',
   packaging: 'Fulfillment Packaging',
   about: 'About Fulfillment',
@@ -10249,24 +10125,24 @@ function faqMarkup(items) {
 
 const commonFaq = [
   [
-    'Where is my package?',
-    'Use your tracking number to see the latest recorded status. ' + linkTo('where-package', 'Find your package'),
+    'Where Is My Package?',
+    'Use your tracking number to see the latest recorded status. ' + linkTo('where-package', 'Find Your Package'),
   ],
   [
-    'What does Label Created mean?',
+    'What Does Label Created Mean?',
     'Shipment details have been saved, but pickup has not yet been recorded. ' + linkTo('status'),
   ],
   [
-    'Can I change my delivery?',
+    'Can I Change My Delivery?',
     'Contact the team with your tracking number and requested change. Changes require carrier confirmation. ' +
       linkTo('delivery-change'),
   ],
   [
-    'What do Fulfillment tracking numbers look like?',
+    'What Do Fulfillment Tracking Numbers Look Like?',
     'A number begins with F followed by 20 hexadecimal characters (0–9 and A–F). This site tracks Fulfillment packages.',
   ],
   [
-    'How are shipping charges calculated?',
+    'How Are Shipping Charges Calculated?',
     'Rates use the higher of actual and dimensional weight. A pending quote means the carrier will confirm your charge. ' +
       linkTo('measurements'),
   ],
@@ -10288,15 +10164,10 @@ function smoothDisclosure(panel, opening, done) {
   const floats = panel.matches('.primary-panel,.account-popover,#language-options');
   const measure = (collapsed) => {
     if (collapsed)
-      return floats
-        ? { opacity: 0, transform: 'translateY(-4px) scale(.975)' }
-        : { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0.15 };
+      return floats ? { opacity: 0 } : { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0.15 };
     const style = getComputedStyle(panel);
     return floats
-      ? {
-          opacity: style.opacity,
-          transform: style.transform === 'none' ? 'translateY(0) scale(1)' : style.transform,
-        }
+      ? { opacity: style.opacity }
       : {
           height: panel.getBoundingClientRect().height + 'px',
           paddingTop: style.paddingTop,
@@ -10329,7 +10200,10 @@ function smoothDisclosure(panel, opening, done) {
   const end = measure(!opening);
   if (!floats) panel.style.overflow = 'hidden';
   panel.dataset.animating = 'true';
-  const animation = panel.animate([start, end], { duration: opening ? 200 : 160, easing: panelCurve });
+  const animation = panel.animate([start, end], {
+    duration: floats ? (opening ? 160 : 120) : opening ? 220 : 170,
+    easing: panelCurve,
+  });
   disclosureMotion.set(panel, { animation, open: opening, overflow });
   animation.onfinish = () => {
     if (disclosureMotion.get(panel)?.animation === animation) finish();
@@ -10373,13 +10247,8 @@ function retireSiteOverlay(overlay, immediate = false) {
   overlay.removeAttribute('id');
   if (!immediate && canMove()) {
     const panel = overlay.querySelector('.site-drawer');
-    if (panel)
-      motionEngine.to(panel, {
-        [panel.matches('.search-drawer') ? 'y' : 'x']: panel.matches('.search-drawer') ? -8 : 18,
-        ease: 'power3.out',
-        duration: 0.15,
-        overwrite: 'auto',
-      });
+    if (panel && !panel.matches('.search-drawer'))
+      motionEngine.to(panel, { x: 18, ease: 'power3.out', duration: 0.15, overwrite: 'auto' });
     motionEngine.to(overlay, {
       opacity: 0,
       duration: 0.15,
@@ -10430,7 +10299,10 @@ db.auth.onAuthStateChange((event, s) => {
 });
 
 const navigationGroups = [
-  ['Quick Tools', [['Quick Tools', ['track', 'ship', 'quote', 'pickup', 'zip', 'shipments', 'requests']]]],
+  [
+    'Quick Tools',
+    [['Quick Tools', ['track', 'ship', 'quote', 'pickup', 'zip', 'shipments', 'requests', 'status']]],
+  ],
   ['Send', [['Send', ['ship', 'quote', 'pickup', 'how-to-ship', 'address-book', 'returns', 'restricted']]]],
   [
     'Receive',
@@ -10446,36 +10318,37 @@ const navigationGroups = [
   ['Help', [['Help', ['support', 'tracking-support', 'account-help', 'alerts', 'requests', 'contact']]]],
 ];
 const menuLabels = {
-  'tracking-support': 'Tracking help',
-  restricted: 'Restricted items',
-  'delivery-notice': 'Missed a delivery?',
-  'delivery-change': 'Change a delivery',
-  'account-help': 'Account help',
-  'where-package': 'Find a package',
-  packing: 'Packing tips',
-  measurements: 'Size and weight',
-  'proof-help': 'Delivery photos',
-  coverage: 'Service area',
-  labels: 'Print a label',
-  claims: 'Lost or damaged packages',
-  international: 'Domestic shipping only',
-  requests: 'Service requests',
-  'address-book': 'Address book',
-  shipments: 'My shipments',
-  alerts: 'Service alerts',
-  business: 'Business shipping',
-  account: 'My account',
-  billing: 'Billing and charges',
-  packaging: 'Packaging options',
-  quote: 'Calculate a rate',
-  ship: 'Create a shipment',
-  pickup: 'Request a pickup',
-  'how-to-ship': 'How to ship',
-  services: 'Shipping services',
-  track: 'Track a package',
-  returns: 'Start a return',
-  contact: 'Contact us',
-  support: 'Help center',
+  status: 'Tracking Guide',
+  'tracking-support': 'Tracking Help',
+  restricted: 'Restricted Items',
+  'delivery-notice': 'Missed a Delivery?',
+  'delivery-change': 'Change a Delivery',
+  'account-help': 'Account Help',
+  'where-package': 'Find a Package',
+  packing: 'Packing Tips',
+  measurements: 'Size and Weight',
+  'proof-help': 'Delivery Photos',
+  coverage: 'Service Area',
+  labels: 'Print a Label',
+  claims: 'Lost or Damaged Packages',
+  international: 'Domestic Shipping Only',
+  requests: 'Service Requests',
+  'address-book': 'Address Book',
+  shipments: 'My Shipments',
+  alerts: 'Service Alerts',
+  business: 'Business Shipping',
+  account: 'My Account',
+  billing: 'Billing and Charges',
+  packaging: 'Packaging Options',
+  quote: 'Calculate a Rate',
+  ship: 'Create a Shipment',
+  pickup: 'Request a Pickup',
+  'how-to-ship': 'How to Ship',
+  services: 'Shipping Services',
+  track: 'Track a Package',
+  returns: 'Start a Return',
+  contact: 'Contact Us',
+  support: 'Help Center',
   about: 'About Fulfillment',
   watchlist: 'Watchlist',
 };
@@ -10491,7 +10364,7 @@ function closeSitePanel(restore = false, immediate = false) {
   document.getElementById('menu-open').textContent = '☰';
   document.getElementById('menu-open').setAttribute('aria-expanded', 'false');
   document.getElementById('search-open').setAttribute('aria-expanded', 'false');
-  document.getElementById('menu-open').setAttribute('aria-label', 'Open navigation menu');
+  document.getElementById('menu-open').setAttribute('aria-label', 'Open Navigation Menu');
   openPanel = null;
   if (restore) opener.focus();
 }
@@ -10510,7 +10383,7 @@ function openSitePanel(kind) {
   overlay.className = 'site-overlay' + (kind === 'search' ? ' search-overlay' : '');
   overlay.innerHTML =
     kind === 'menu'
-      ? '<nav class="site-drawer" aria-label="Full site navigation">' +
+      ? '<nav class="site-drawer" aria-label="Full Site Navigation">' +
         navigationGroups
           .map(
             ([name, groups], i) =>
@@ -10527,7 +10400,7 @@ function openSitePanel(kind) {
           .join('') +
         (session && role === 'admin' ? '<a class="drawer-direct" href="#operations">Manage Tracking</a>' : '') +
         '<a class="drawer-direct" href="#support">Support</a><p class="drawer-locale">United States · English</p></nav>'
-      : '<section class="site-drawer search-drawer" aria-label="Website search"><button class="close-search" aria-label="Close search">×</button><form><label for="global-search">What are you looking for?</label><div class="search-line"><input id="global-search" aria-label="Track a package or search" name="query" required placeholder="Track a package or search" autocomplete="off"><button class="btn">Search ' +
+      : '<section class="site-drawer search-drawer" aria-label="Website Search"><button class="close-search" aria-label="Close Search">×</button><form><label for="global-search">What Are You Looking For?</label><div class="search-line"><input id="global-search" aria-label="Track a package or search" name="query" required placeholder="Track a package or search" autocomplete="off"><button class="btn">Search ' +
         glyph('search', 17) +
         '</button></div><div class="search-suggestions">' +
         ['track', 'packaging', 'contact', 'delivery-change', 'claims', 'pickup', 'returns', 'account-help']
@@ -10545,7 +10418,7 @@ function openSitePanel(kind) {
   };
   if (kind === 'menu') {
     document.getElementById('menu-open').textContent = '×';
-    document.getElementById('menu-open').setAttribute('aria-label', 'Close navigation menu');
+    document.getElementById('menu-open').setAttribute('aria-label', 'Close Navigation Menu');
     document.getElementById('menu-open').setAttribute('aria-expanded', 'true');
     overlay.querySelectorAll('.drawer-toggle').forEach(
       (b) =>

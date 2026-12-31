@@ -184,7 +184,7 @@ test('Customer and operator dashboards expose the right shortcuts and escape pro
  assert.ok(operator.includes('#operations')&&operator.includes('#operations/trial')&&operator.includes('#settings'));
  assert.doesNotMatch(operator,/#resume|Private trial/);
  assert.equal(run('displayName({email:"anonymous@example.invalid"})'),'anonymous');
- assert.equal(run('displayName({user_metadata:{full_name:{}}})'),'My account');
+ assert.equal(run('displayName({user_metadata:{full_name:{}}})'),'My Account');
 });
 
 test('Saved and local tracking stay separate and entries are deduplicated before rendering',()=>{
@@ -218,21 +218,21 @@ test('Text reader uses the Fulfillment format, keeps distinct numbers and requir
  const raw='Tracking Number  '+num.toLowerCase()+'\n'+num+'\nF '+('0000-'.repeat(4))+'000O\nsome words';
  assert.deepEqual(Array.from(run('printedNumbers(value)',{value:raw})),[num,next]);
  for(const value of ['12345',num+'A','E'+num,'https://example.invalid/order/','F1234','F'+'Z'.repeat(20)])assert.equal(run('printedNumbers(value)',{value}).length,0);
- assert.ok(fn('offerNumbers').includes('Use this number'));
+ assert.ok(fn('offerNumbers').includes('Use this Number'));
  assert.doesNotMatch(fn('scanPrinted')+fn('workingPicture'),/\.upload\(|rpc\(|fetch\(/);
 });
 test('Recent package previews show a checked date, status and bookmark without notes or addresses',()=>{
  const summary=run('parcelSummary(s)',{s:fixture});
  assert.equal(summary.state,'delivered');assert.ok(!('note' in summary));
  const markup=run('previewMarkup(item,summary,true,false)',{summary,item:{number:num,account:true}});
- assert.match(markup,/Delivered/);assert.match(markup,/Remove from watchlist/);
+ assert.match(markup,/Delivered/);assert.match(markup,/Remove from Watchlist/);
  assert.match(markup,/Private trial/);assert.ok(markup.includes('#track/'+num));
  assert.doesNotMatch(markup,/<svg\/onload|visible<\/b>/);
 });
 test('Empty package lists explain how to start or sign in',()=>{
  assert.match(run('blankShelf(true,null,false,false)'),/Sign in/);
  assert.match(run('blankShelf(true,true,false,false)'),/bookmark/);
- assert.match(run('blankShelf(false,true,false,false)'),/No recently tracked/);
+ assert.match(run('blankShelf(false,true,false,false)'),/No Recently Tracked/);
 });
 
 test('Printed line segmentation ignores a blank frame and does not pad a short number',()=>{
@@ -269,7 +269,7 @@ test('A valid image review reports success and keeps the found-numbers message v
  const result=run(fn('offerNumbers')+'offerNumbers(dialog,values,info,captured=>capture.push(...captured))',{dialog,values,info,capture});
  assert.equal(result,true);
  assert.match(info.textContent,/Found 2 numbers/);
- assert.equal(panel.hidden,false);assert.equal(bulk.textContent,'Select all');
+ assert.equal(panel.hidden,false);assert.equal(bulk.textContent,'Select All');
  bulk.onclick();assert.match(apply.innerHTML,/Use 2 numbers/);
  apply.onclick();assert.equal(capture.length,2);
  assert.equal(run(fn('offerNumbers')+'offerNumbers(dialog,[],info,()=>{})',{dialog,info}),false);

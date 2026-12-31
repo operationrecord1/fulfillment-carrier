@@ -19,7 +19,7 @@ const definitions=[
  part('const esc =','const $ ='),part('const symbolPaths = {','\n};')+'\n};',
  part('const packageTypes = [','\n];')+'\n];',part('const deliveryLegs = [','\n];')+'\n];',
  "const parcelAxes=['length','width','height']; const US_TIME_ZONE='America/New_York';",
- ...['parcelSketch','mapPin','parcelVan','deliverySketch','glyph','guideArtwork','workflowSteps','trackingForm','trackingIntro','trackingShortcuts','diagramValues','parcelGeometry','measurementArt','guideTicks','shippingSteps','packageArt','safeAccountReturn','eventHistory','actionLink','bindRowHistory','parseTracking','trackingID','normalizeTracking','toolIcon','copyButton','testBadge','proofSummary','statusDraftText'].map(fn)
+ ...['parcelSketch','mapPin','parcelVan','deliverySketch','glyph','workflowSteps','trackingForm','trackingIntro','trackingShortcuts','diagramValues','parcelGeometry','measurementArt','guideTicks','shippingSteps','packageArt','safeAccountReturn','eventHistory','actionLink','bindRowHistory','parseTracking','trackingID','normalizeTracking','toolIcon','copyButton','testBadge','proofSummary','statusDraftText'].map(fn)
 ].join('\n');
 const run=(expr,vars={})=>runInNewContext(definitions+'\n'+expr,vars,{timeout:800});
 test('The shipment guide follows the real five states and never writes shipment data',()=>{
@@ -102,7 +102,7 @@ test('The inline history reads only when requested and blocks stale or mismatche
  button.onclick();assert.equal(calls[0].name,'shipment');assert.equal(calls[0].params.p_id,'a');
  button.onclick();calls[0].resolve({...state,history:[]});await ticks();assert.equal(slot.innerHTML,'');
  button.onclick();calls[1].resolve({...state,tracking_number:'unrelated',history:[{note:'wrong shipment'}]});await ticks();
- assert.match(slot.innerHTML,/Try again/);assert.doesNotMatch(slot.innerHTML,/wrong shipment/);
+ assert.match(slot.innerHTML,/Try Again/);assert.doesNotMatch(slot.innerHTML,/wrong shipment/);
  button.onclick();button.onclick();
  calls[2].resolve({...state,history:[1,2,3,4].map(i=>({status:'in_transit',note:'stop-'+i,location:'<img>',occurred_at:'2026-11-08T08:00:00Z'}))});await ticks();
  assert.match(slot.innerHTML,/stop-4/);assert.match(slot.innerHTML,/stop-2/);assert.doesNotMatch(slot.innerHTML,/stop-1|<img>/);
@@ -153,4 +153,43 @@ test('The proof page requires a matching delivered event before rendering any ha
  assert.match(view,/&lt;door&gt;/);
  assert.doesNotMatch(view,/<img src=x>|<door>/);
  assert.doesNotMatch(run('proofSummary(s)',{s:{...s,status:'returned',events:[ok]}}),/proof-confirmed|proof-view/);
+});
+
+test('No hover state draws text decoration or moves type or icons in any shipped style source',()=>{
+ const inline=[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]);
+ for(const source of [...inline,css,js]){
+  assert.doesNotMatch(source,/text-decoration(?:-line)?\s*:[^;}]*underline/i);
+  for(const match of source.matchAll(/([^{}]*:(?:hover|active)\b[^{}]*)\{([^{}]+)\}/g)){
+   assert.doesNotMatch(match[2],/(?:^|;)\s*(?:transform|translate|font-size|font-weight|margin|padding|letter-spacing)\s*:/i,match[1].slice(-90));
+  }
+ }
+ assert.match(css,/:focus-visible/);
+ assert.doesNotMatch(fn('home'),/task-rule|placeRule|scaleX/);
+ assert.doesNotMatch(fn('presentScreen'),/\by:\s*\d/);
+ assert.doesNotMatch(fn('revealPanel'),/\by:\s*\d/);
+});
+test('The shipping counter has a single stable title and editorial casing throughout',()=>{
+ const main=fn('home');
+ assert.equal((main.match(/<h1>/g)||[]).length,1);
+ for(const label of ['Create a Shipment','Calculate a Rate','Request a Pickup','Print a Label','Track by Reference','Track Multiple Packages'])assert.ok(main.includes(label),label);
+ for(const title of ['Payment','US Service Rates','Package Size and Weight','Shipping Services','How to Ship a Package','Delivery Photos','Out for Delivery','Sign In'])assert.ok(js.includes(title),title);
+ assert.match(main,/aria-controls="dispatch-panel-/);
+ assert.match(main,/doorstep-handoff\.jpg/);
+ assert.doesNotMatch(main,/deliverySketch\(/);
+});
+
+test('Task selectors, photo sources and tracking help match the available features',()=>{
+  assert.match(fn('trackingIntro'),/Find Your Tracking Number/);
+  assert.match(fn('trackingIntro'),/21 characters/);
+  assert.match(fn('trackingIntro'),/Find My Shipments/);
+  assert.match(fn('trackingForm'),/Track by Reference/);
+  assert.match(fn('trackingForm'),/Import Numbers/);
+  assert.match(fn('trackingForm'),/More Options/);
+  assert.match(fn('shippingSteps'),/aria-label="\$\{s\}"/);
+  assert.match(fn('shippingShell'),/Shipping Details/);
+  assert.doesNotMatch(fn('shippingShell'),/fromTo|\bscale:/);
+  assert.match(fn('accountScreen'),/editorialImage/);
+  assert.match(fn('memberEntry'),/editorialImage/);
+  assert.doesNotMatch(fn('enrichNavigation'),/deliverySketch/);
+  for(const f of ['doorstep-handoff.jpg','order-packing.jpg','packing-at-home.jpg','warehouse-order.jpg','sealing-a-package.jpg','preparing-labels.jpg'])assert.ok(existsSync(resolve(root,'assets',f)),f);
 });
