@@ -13,6 +13,10 @@ The site is served directly from the repository root. The release includes the p
 - A delivery photo is optional. Upload JPG, PNG or WebP up to 5 MiB, with at most five active per shipment. A photo can be added after delivery, replaced, hidden, shared or removed. The default is private. Review the picture for personal information before enabling access by tracking number. A previous signed link can remain usable until its 60-second expiry. Someone who already downloaded an image keeps that copy.
 - Watchlists are account-specific. Older bookmarks remain in the browser until the user saves individual entries to their account. Recent tracking stays in that browser and can be cleared separately. Profile edits change the display name only.
 
+## Reading a label
+
+Choose the camera control to open the scanner. Live camera scanning uses a barcode or QR code. **Choose a photo** accepts a saved image on the device. The browser tries barcode decoding first. A printed number without a barcode can be read using a character reader or a local Tesseract.js worker. Only the text fallback requires the on-demand compressed language data. The worker and data are loaded from the same site. Check the suggested letters and digits against the original and use the review field to correct them. Selecting a number fills the form. Tracking still requires the **Track** action. A blurry, cut off, or low-contrast image may need a closer photo or manual entry.
+
 ## Deployment dependencies
 
 These SQL files are a record of **incremental migrations already applied to the existing carrier database**. They depend on its existing tables, storage policies, Auth, tracking and operator functions. The older root database snapshot alone does not recreate the deployed schema. Use a verified backup and a separate staging copy when revalidating upgrades. Do not rerun the migrations blindly.

@@ -25,7 +25,7 @@ const src=[
  part('const photoTypes =','function validateProof'),
  "let session=null,role=null,shippingUnit='imperial',packageType='letter',packagingMode='standard';",
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
- ...['drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
+ ...['inkRuns','grayInk','printRows','tokenShape','matchPrintedRow','parcelSummary','previewMarkup','blankShelf','printedNumbers','drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
  'displayName','accountPanel','watchedItems','trackGroups','eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
@@ -211,4 +211,42 @@ test('Display name changes update profile metadata only',()=>{
  const profile=fn('profileEdit');
  assert.ok(profile.includes('db.auth.updateUser')&&profile.includes('full_name: name'));
  assert.doesNotMatch(profile,/auth\.admin|user_role|app_metadata|password:|set_watch|shipments|rpc\(/);
+});
+
+test('Text reader uses the Fulfillment format, keeps distinct numbers and requires review',()=>{
+ const next='F'+'0'.repeat(20);
+ const raw='Tracking Number  '+num.toLowerCase()+'\n'+num+'\nF '+('0000-'.repeat(4))+'000O\nsome words';
+ assert.deepEqual(Array.from(run('printedNumbers(value)',{value:raw})),[num,next]);
+ for(const value of ['12345',num+'A','E'+num,'https://example.invalid/order/','F1234','F'+'Z'.repeat(20)])assert.equal(run('printedNumbers(value)',{value}).length,0);
+ assert.ok(fn('offerNumbers').includes('Use this number'));
+ assert.doesNotMatch(fn('scanPrinted')+fn('workingPicture'),/\.upload\(|rpc\(|fetch\(/);
+});
+test('Recent package previews show a checked date, status and bookmark without notes or addresses',()=>{
+ const summary=run('parcelSummary(s)',{s:fixture});
+ assert.equal(summary.state,'delivered');assert.ok(!('note' in summary));
+ const markup=run('previewMarkup(item,summary,true,false)',{summary,item:{number:num,account:true}});
+ assert.match(markup,/Delivered/);assert.match(markup,/Remove from watchlist/);
+ assert.match(markup,/Private trial/);assert.ok(markup.includes('#track/'+num));
+ assert.doesNotMatch(markup,/<svg\/onload|visible<\/b>/);
+});
+test('Empty package lists explain how to start or sign in',()=>{
+ assert.match(run('blankShelf(true,null,false,false)'),/Sign in/);
+ assert.match(run('blankShelf(true,true,false,false)'),/bookmark/);
+ assert.match(run('blankShelf(false,true,false,false)'),/No recently tracked/);
+});
+
+test('Printed line segmentation ignores a blank frame and does not pad a short number',()=>{
+ const w=290,h=38,px=new Uint8Array(w*h).fill(255);
+ assert.equal(run('printRows(px,w,h)',{px,w,h}).length,0);
+ const mark=k=>{for(let y=10;y<=20;y++)for(let x=14+k*11;x<22+k*11;x++)px[y*w+x]=33};
+ for(let n=0;n<20;n++)mark(n);
+ assert.equal(run('printRows(px,w,h)',{px,w,h}).length,0);mark(20);
+ assert.equal(run('printRows(px,w,h)[0].segments.length',{px,w,h}),21);
+});
+test('Static OCR code and model parts are checked against the build digests',()=>{
+ const files=runInNewContext(literal('ocrFiles')+'ocrFiles');
+ for(const [id,meta] of Object.entries(files)){
+   const buf=Buffer.concat(Array.from({length:meta.parts},(_,i)=>Buffer.from(load('assets/ocr-'+id+'-'+meta.tag.slice(0,8)+'-'+i+'.txt'),'base64')));
+   assert.equal(createHash('sha256').update(buf).digest('hex'),meta.tag);
+ }
 });

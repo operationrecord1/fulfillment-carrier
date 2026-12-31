@@ -179,6 +179,11 @@ function resetCustomerDraft() {
   unpackaged = false;
 }
 const symbolPaths = {
+  bookmark: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.25L5 21V4a1 1 0 0 1 1-1Z"/>',
+  bookmarkOn: '<path fill="currentColor" d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.25L5 21V4a1 1 0 0 1 1-1Z"/>',
+  stop: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+  photo:
+    '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 6-6 5 5 3-3 4 4"/><circle cx="16.5" cy="8.5" r="1.3"/>',
   box: '<path d="M3 7 12 2l9 5v10l-9 5-9-5Zm0 0 9 5 9-5M12 12v10M7.5 4.5l9 5V13"/>',
   search: '<circle cx="10.6" cy="10.6" r="7.1"/><path d="m16 16 5 5"/>',
   arrow: '<path d="M3 12h17m-7-7 7 7-7 7"/>',
@@ -492,6 +497,435 @@ function readScanBand(reader, line) {
   return trackingID(direct) ? direct : readNarrowCode(line, decode);
 }
 
+const ocrFiles = {
+  core: { tag: '4928396767d3bfa615b342187f837580b9e2d32934a229c483635c552cadedff', parts: 4 },
+  eng: { tag: '45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91', parts: 7 },
+};
+
+// A straight line of dark printed characters on a light background can be
+// read without downloading a language model. Anything ambiguous goes to OCR.
+function inkRuns(projection, gap = 0) {
+  const runs = [];
+  let left = -1,
+    right = -1;
+  for (let i = 0; i <= projection.length; i++) {
+    if (projection[i]) {
+      if (left < 0) left = i;
+      right = i;
+    }
+    if (left >= 0 && (i - right > gap || i === projection.length)) {
+      runs.push([left, right + 1]);
+      left = -1;
+    }
+  }
+  return runs;
+}
+function printRows(px, w, h) {
+  const boxes = [],
+    seen = new Set();
+  for (const step of [10, 16, 24, 36, 54, 81]) {
+    if (step * 10 > w) break;
+    const minWidth = step * 9,
+      maxWidth = step * 28;
+    for (let sy = 0; sy < h - 4; sy += Math.max(4, Math.round(step * 0.45))) {
+      const endY = Math.min(h, sy + step),
+        cols = new Uint16Array(w);
+      for (let y = sy; y < endY; y++) for (let i = y * w, x = 0; x < w; x++) if (px[i + x] < 127) cols[x]++;
+      for (const [a, b] of inkRuns(cols, Math.round(step * 0.5))) {
+        if (b - a < minWidth || b - a > maxWidth) continue;
+        const dy = Math.ceil((b - a) / 10),
+          top = Math.max(0, sy - dy),
+          bottom = Math.min(h, endY + dy);
+        const bands = new Uint16Array(bottom - top);
+        for (let y = top; y < bottom; y++) {
+          let count = 0;
+          for (let i = y * w + a; i < y * w + b; i++) if (px[i] < 135) count++;
+          if (count > (b - a) * 0.105) bands[y - top] = count;
+        }
+        for (let [y1, y2] of inkRuns(bands)) {
+          y1 += top;
+          y2 += top;
+          const height = y2 - y1,
+            ratio = (b - a) / height;
+          if (height < 7 || ratio < 11 || ratio > 27 || y1 >= endY || y2 < sy) continue;
+          const left = Math.max(0, a - 2),
+            right = Math.min(w, b + 2),
+            key = y1 + '/' + Math.round(a / 6);
+          if (seen.has(key)) continue;
+          const levels = new Uint8Array(right - left);
+          levels.fill(255);
+          for (let y = y1; y < y2; y++)
+            for (let x = left; x < right; x++) levels[x - left] = Math.min(levels[x - left], px[y * w + x]);
+          for (const cut of [130, 90, 165, 69]) {
+            const segments = inkRuns(levels.map((k) => Number(k < cut))).map(([l, r]) => [l + left, r + left]);
+            if (segments.length !== 21 || segments.some(([l, r]) => r - l < height * 0.14 || r - l > height * 1.36))
+              continue;
+            const span = (segments.at(-1)[1] - segments[0][0]) / 21;
+            if (segments.some(([l, r], k) => Math.abs((l + r) * 0.5 - (a + (k + 0.5) * span)) > span * 1.1))
+              continue;
+            seen.add(key);
+            boxes.push({ y1, y2, segments });
+            break;
+          }
+          if (boxes.length >= 30) return boxes;
+        }
+      }
+    }
+  }
+  return boxes.sort((a, b) => a.y1 - b.y1);
+}
+function grayInk(rgba) {
+  const gray = new Uint8Array(rgba.length / 4);
+  for (let i = 0; i < gray.length; i++) gray[i] = (rgba[i * 4] + 2 * rgba[i * 4 + 1] + rgba[i * 4 + 2]) >> 2;
+  return gray;
+}
+function tokenShape(gray, w, x0, x1, y0, y1) {
+  const vector = new Float32Array(12 * 16);
+  for (let i = 0; i < vector.length; i++) {
+    const x = x0 + Math.floor((((i % 12) + 0.5) * (x1 - x0)) / 12),
+      y = y0 + Math.floor(((Math.floor(i / 12) + 0.5) * (y1 - y0)) / 16);
+    vector[i] = Math.min(1, Math.max(0, (225 - gray[y * w + x]) / 172));
+  }
+  // Low resolution glyphs can move by half a pixel. Compare coarse stroke
+  // density across the glyph as well as the normalized individual pixels.
+  const zones = new Float32Array(12);
+  for (let i = 0; i < vector.length; i++)
+    zones[Math.floor(i / 48) * 3 + Math.floor((i % 12) / 4)] += vector[i] / 16;
+  return { vector, zones, aspect: (x1 - x0) / (y1 - y0), height: y1 - y0 };
+}
+let printModels;
+function typeModels() {
+  if (printModels) return printModels;
+  const tile = document.createElement('canvas');
+  tile.width = 44;
+  tile.height = 50;
+  const ctx = tile.getContext('2d', { willReadFrequently: true });
+  const bank = [];
+  for (const family of [
+    '740 SIZEpx "Public Sans",Arial',
+    'bold SIZEpx Consolas,monospace',
+    'bold SIZEpx Arial',
+    '500 SIZEpx Arial',
+    'bold SIZEpx monospace',
+  ]) {
+    const model = {};
+    for (const code of 'F0123456789ABCDE') {
+      const records = [];
+      for (const size of [13, 14, 15, 16, 17, 18, 20, 25, 32])
+        for (const shift of [0, 0.25, 0.5, 0.75]) {
+          ctx.font = family.replace('SIZE', size);
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, 44, 50);
+          ctx.fillStyle = '#071f43';
+          ctx.fillText(code, 5 + shift, 37);
+          const p = grayInk(ctx.getImageData(0, 0, 44, 50).data);
+          let u = 44,
+            v = 50,
+            r = 0,
+            b = 0;
+          for (let i = 0; i < p.length; i++)
+            if (p[i] < 127) {
+              const x = i % 44,
+                y = Math.floor(i / 44);
+              u = Math.min(x, u);
+              v = Math.min(y, v);
+              r = Math.max(x + 1, r);
+              b = Math.max(y + 1, b);
+            }
+          if (r > u && b > v) records.push(tokenShape(p, 44, u, r, v, b));
+        }
+      model[code] = records;
+    }
+    bank.push(model);
+  }
+  printModels = bank;
+  return bank;
+}
+function matchPrintedRow(shapes, bank) {
+  let best,
+    lowest = Infinity;
+  for (const model of bank) {
+    let value = '',
+      cost = 0;
+    for (const { vector, zones, aspect, height } of shapes) {
+      let min = 1,
+        letter = '';
+      for (const [code, variants] of Object.entries(model)) {
+        for (const example of variants) {
+          let sum =
+            (0.078 * Math.abs(aspect - example.aspect) +
+              Math.min(0.018, 0.003 * Math.abs(height - example.height))) *
+            vector.length;
+          for (let i = 0; i < 12; i++) sum += 10 * (example.zones[i] - zones[i]) ** 2;
+          for (let i = 0; i < vector.length && sum < min * vector.length; i++) {
+            const d = example.vector[i] - vector[i];
+            sum += d * d;
+          }
+          if (sum < min * vector.length) {
+            letter = code;
+            min = sum / vector.length;
+          }
+        }
+      }
+      if (min > 0.19 || (!value && letter !== 'F')) break;
+      // Closed curves retain a left stem through the middle. An 8 has
+      // two closed counters, while a 3 has an open center-left edge.
+      if (letter === '8' && zones[3] < 0.18 && zones[6] < 0.19) letter = '3';
+      if (
+        letter === 'D' &&
+        vector[0] < 0.15 &&
+        zones[0] < 0.7 &&
+        zones[9] < 0.8 &&
+        Math.max(zones[3], zones[6]) > 0.47
+      )
+        letter = '0';
+      value += letter;
+      cost += min;
+    }
+    if (trackingID(value) && cost / 21 < 0.084 && cost < lowest) {
+      best = value;
+      lowest = cost;
+    }
+  }
+  return best || '';
+}
+async function straightNumbers(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas'),
+      scale = Math.min(1, 2000 / Math.max(image.naturalWidth, image.naturalHeight));
+    const w = (canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))),
+      h = (canvas.height = Math.max(1, Math.round(image.naturalHeight * scale)));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(image, 0, 0, w, h);
+    const px = grayInk(ctx.getImageData(0, 0, w, h).data),
+      rows = printRows(px, w, h);
+    if (!rows.length) return [];
+    const models = typeModels(),
+      values = [];
+    for (const row of rows) {
+      const shapes = row.segments.map(([left, right]) => tokenShape(px, w, left, right, row.y1, row.y2));
+      const n = matchPrintedRow(shapes, models);
+      if (n && !values.includes(n)) values.push(n);
+    }
+    return values;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Image-to-text fallback. Static assets are checked against the build manifest. No user image leaves this browser.
+function printedNumbers(text) {
+  const found = new Set(),
+    matches = String(text || '')
+      .slice(0, 30000)
+      .toUpperCase()
+      .split(/\r?\n/);
+  for (const line of matches) {
+    const normalized = line.replace(/[‐‑–—]/g, '-');
+    for (const m of normalized.matchAll(/(?:^|[^A-Z0-9])([F](?:[\t \-]*[0-9A-FOIL|]){20})(?![A-Z0-9])/g)) {
+      const n = m[1]
+        .replace(/[ \t-]/g, '')
+        .replace(/O/g, '0')
+        .replace(/[IL|]/g, '1');
+      if (trackingID(n)) found.add(n);
+      if (found.size === 25) return Array.from(found);
+    }
+  }
+  return Array.from(found);
+}
+async function ocrBundle(id, signal) {
+  const { tag, parts } = ocrFiles[id],
+    portions = [];
+  async function read(i) {
+    const path = 'assets/ocr-' + id + '-' + tag.slice(0, 8) + '-' + i + '.txt';
+    const r = await fetch(path, { signal, credentials: 'omit', cache: 'force-cache' });
+    if (!r.ok) throw Error('Scanner asset unavailable.');
+    const raw = atob((await r.text()).trim()),
+      arr = new Uint8Array(raw.length);
+    for (let j = 0; j < raw.length; j++) arr[j] = raw.charCodeAt(j);
+    portions[i] = arr;
+  }
+  for (let i = 0; i < parts; i += 3)
+    await Promise.all(Array.from({ length: Math.min(3, parts - i) }, (_, j) => read(i + j)));
+  const blob = new Blob(portions);
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  if (digest !== tag) throw Error('Scanner asset incomplete.');
+  return blob;
+}
+let ocrReady;
+async function getTextAssets() {
+  if (!ocrReady) {
+    const controller = new AbortController(),
+      cancel = setTimeout(() => controller.abort(), 30000);
+    ocrReady = Promise.all([
+      ocrBundle('core', controller.signal),
+      ocrBundle('eng', controller.signal),
+      loadVendor('ocr-6.min.js', 'Tesseract'),
+    ])
+      .then(async ([core, model]) => {
+        const code = new Response(core.stream().pipeThrough(new DecompressionStream('gzip')));
+        return {
+          code: new Blob([await code.arrayBuffer()], { type: 'application/javascript' }),
+          data: new Uint8Array(await model.arrayBuffer()),
+        };
+      })
+      .catch((error) => {
+        ocrReady = null;
+        throw error;
+      })
+      .finally(() => clearTimeout(cancel));
+  }
+  return ocrReady;
+}
+async function workingPicture(file) {
+  const image = new Image(),
+    url = URL.createObjectURL(file);
+  try {
+    image.src = url;
+    await image.decode();
+    const w = image.naturalWidth,
+      h = image.naturalHeight;
+    if (!w || !h) throw Error('Photo unavailable.');
+    const scale = Math.min(4, Math.max(1, 1750 / w), 2800 / Math.max(w, h), Math.sqrt(4500000 / (w * h)));
+    const cw = Math.round(w * scale),
+      ch = Math.round(h * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = cw + 44;
+    canvas.height = ch + 44;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = 'white';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 22, 22, cw, ch);
+    return { canvas, ratio: w / h };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function checkOcrView(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const bitmap = ctx.getImageData(0, 0, canvas.width, canvas.height),
+    p = bitmap.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const light = (p[i] + 2 * p[i + 1] + p[i + 2]) * 0.25;
+    p[i] = p[i + 1] = p[i + 2] = Math.max(0, Math.min(255, (light - 158) * 2.1 + 128));
+  }
+  ctx.putImageData(bitmap, 0, 0);
+  return canvas;
+}
+async function scanPrinted(file, dialog, report) {
+  report('Checking for printed tracking numbers…');
+  const straight = await straightNumbers(file).catch(() => []);
+  if (straight.length || !dialog.isConnected) return straight;
+  if (typeof WebAssembly === 'undefined' || !window.DecompressionStream || !crypto.subtle) return [];
+  report('Preparing text reader on this device…');
+  const [{ canvas, ratio }, assets] = await Promise.all([workingPicture(file), getTextAssets()]);
+  if (!dialog.isConnected) return [];
+  const url = URL.createObjectURL(assets.code);
+  let stop = false,
+    worker,
+    timer,
+    abort;
+  const cancel = () => {
+    stop = true;
+    worker?.terminate();
+    abort?.(Error('Reader stopped.'));
+  };
+  dialog.addEventListener('modalclose', cancel, { once: true });
+  const cutoff = new Promise((_, reject) => {
+    abort = reject;
+    timer = setTimeout(cancel, 35000);
+  });
+  try {
+    return await Promise.race([
+      cutoff,
+      (async () => {
+        worker = await window.Tesseract.createWorker([{ code: 'eng', data: assets.data }], 1, {
+          corePath: url + '#core.js',
+          workerPath: 'assets/ocr-worker-6.min.js',
+          workerBlobURL: false,
+          cacheMethod: 'none',
+          errorHandler: () => abort?.(Error('Reading failed.')),
+        });
+        if (stop) {
+          worker.terminate();
+          return [];
+        }
+        const line = ratio >= 4;
+        report('Reading the printed number…');
+        await worker.setParameters({
+          tessedit_pageseg_mode: line ? '7' : '11',
+          user_defined_dpi: '300',
+          preserve_interword_spaces: '1',
+        });
+        const read = async () => printedNumbers((await worker.recognize(canvas)).data.text);
+        let ids = await read();
+        if (ids.length || stop) return ids;
+        report('Checking the letters and digits…');
+        checkOcrView(canvas);
+        await worker.setParameters({
+          tessedit_pageseg_mode: line ? '13' : '6',
+          tessedit_char_whitelist: 'ABCDEFabcdef0123456789OiIl- ',
+        });
+        ids = await read();
+        return ids;
+      })(),
+    ]);
+  } finally {
+    stop = true;
+    clearTimeout(timer);
+    dialog.removeEventListener('modalclose', cancel);
+    await worker?.terminate();
+    URL.revokeObjectURL(url);
+  }
+}
+function offerNumbers(dialog, values, info, accept) {
+  const panel = dialog.querySelector('[data-read-text]');
+  const list = Array.from(new Set(values)).filter(trackingID).slice(0, 25);
+  if (!list.length || !dialog.isConnected) return false;
+  info.dataset.scanSource = 'review';
+  info.textContent =
+    list.length > 1
+      ? 'Found ' + list.length + ' numbers. Choose one and check it against the image.'
+      : 'Check the number against your original image before using it.';
+  panel.innerHTML = `<label for="scan-read">Printed tracking number</label>
+ ${list.length > 1 ? `<select aria-label="Numbers found in image">${list.map((n) => '<option>' + esc(n) + '</option>').join('')}</select>` : ''}
+ <input type="text" value="${esc(list[0])}" id="scan-read" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="45">
+ <button class="btn" type="button">Use this number ${glyph('arrow', 16)}</button>`;
+  panel.hidden = false;
+  const field = panel.querySelector('input'),
+    choices = panel.querySelector('select');
+  if (choices)
+    choices.onchange = () => {
+      field.value = choices.value;
+    };
+  panel.querySelector('button').onclick = () => {
+    const n = normalizeTracking(field.value);
+    if (!trackingID(n)) {
+      info.textContent = 'Check the number. Use F followed by 20 digits or letters A to F.';
+      field.focus();
+      return;
+    }
+    accept(n);
+  };
+  field.onkeydown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      panel.querySelector('button').click();
+    }
+  };
+  panel.scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
 // A full label often places its Code 128 well below the center of the picture.
 // Locate continuous bands of dark/light transitions, then try the middle of each
 // band in both orientations. Decoding and image processing stay on this device.
@@ -607,13 +1041,13 @@ function addScan(existing, incoming) {
 }
 function scanCamera() {
   const m = modal(
-    'Scan a barcode',
-    `<p>Use the barcode or QR code on your Fulfillment label. Choose a photo or start your camera.</p>
+    'Scan a package',
+    `<p>Scan a barcode or QR code, or choose an image with a printed tracking number.</p>
   <video id="scan-video" playsinline muted hidden></video>
-  <div id="scan-status" role="status">Loading scanner…</div>
+  <div id="scan-status" role="status">Loading scanner…</div><div data-read-text hidden></div><div class="scan-actions">
   <button class="btn" id="scan-start">${glyph('camera', 19)} Start camera</button>
-  <label class="choose-label">Choose a label photo<input id="scan-image" type="file" accept="image/*"></label>
-  <p class="field-hint">Images are read on your device. Keep the full barcode visible, including the white space at each end.</p>`,
+  <label class="choose-label">${glyph('photo', 19)} Choose a photo<input id="scan-image" type="file" accept="image/*"></label></div>
+  <p class="field-hint">Photos stay on this device. Use a clear image with the whole code visible. For printed text, crop closely around the number.</p>`,
   );
   const video = m.querySelector('video'),
     start = m.querySelector('#scan-start'),
@@ -631,7 +1065,7 @@ function scanCamera() {
     video.hidden = true;
     started = false;
     start.disabled = false;
-    start.textContent = 'Start camera';
+    start.innerHTML = glyph('camera', 19) + ' Start camera';
   }
   m.addEventListener('modalclose', () => {
     closed = true;
@@ -670,6 +1104,7 @@ function scanCamera() {
       return;
     }
     if (reading) return;
+    m.querySelector('[data-read-text]').hidden = true;
     started = true;
     start.disabled = true;
     pick.disabled = true;
@@ -703,6 +1138,8 @@ function scanCamera() {
     e.target.value = '';
     if (!file || closed || reading) return;
     stop();
+    m.querySelector('[data-read-text]').hidden = true;
+    delete info.dataset.scanSource;
     if (
       !file.size ||
       file.size > 16 * 1024 * 1024 ||
@@ -716,16 +1153,27 @@ function scanCamera() {
     pick.disabled = true;
     info.textContent = 'Reading label…';
     try {
-      const r = await reader();
+      let code = '';
+      try {
+        const r = await reader();
+        if (!closed) code = await scanLabelFile(r, file, () => closed);
+      } catch {}
       if (closed) return;
-      const code = await scanLabelFile(r, file, () => closed);
-      if (closed) return;
-      if (code) accept(code);
-      else
-        info.textContent =
-          'No readable barcode found. Try a closer photo with good lighting or type the tracking number.';
+      if (trackingID(code)) {
+        accept(code);
+        return;
+      }
+      const values = await scanPrinted(file, m, (s) => {
+        if (!closed) info.textContent = s;
+      });
+      if (closed || offerNumbers(m, values, info, accept)) return;
+      info.textContent =
+        code === 'other'
+          ? 'This code is not a Fulfillment tracking number. Try the printed number instead.'
+          : 'No clear number found. Crop around the tracking number, try a sharper photo or type it in.';
     } catch {
-      if (!closed) info.textContent = 'Could not read this file. Try a clear JPEG or PNG photo of the barcode.';
+      if (!closed)
+        info.textContent = 'Could not read this image. Try a clear JPEG or PNG, or enter the tracking number.';
     } finally {
       reading = false;
       start.disabled = false;
@@ -1317,8 +1765,8 @@ function shipmentRow(s, ops) {
    <span class="date-label">${esc(date(s.created_at))}</span>
    ${s.sender.reference ? `<span class="reference-label">Ref. ${esc(s.sender.reference)}</span>` : ''}</div>
   <div class="row-route"><strong>${esc(s.recipient.name)}</strong><span>${esc(cityLabel(s.sender))} → ${esc(cityLabel(s.recipient))}</span></div>
-  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.last_location || 'Awaiting update')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
-  <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? 'Update status' : 'Track package', 'btn outline small-btn')}</div>
+  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label voided' : s.last_location || 'Awaiting pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
+  <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? (s.status === 'cancelled' ? 'View history' : 'Update status') : 'Track package', 'btn outline small-btn')}</div>
   <nav class="row-links" aria-label="Shipment actions">
    <a href="#shipment/${id}">View details</a>
    ${ops ? `<a href="#track/${code}">Customer tracking</a>` : ''}
@@ -2149,7 +2597,7 @@ function accountPanel(user, admin, trial, pending) {
   <div class="profile-layout"><section class="profile-main">
    <h2>${admin ? 'Manage shipments' : 'Shipping and tracking'}</h2>
    <nav aria-label="Shipment shortcuts">
-    ${[...menu, ...extra, ['watchlist', 'history', 'Watchlist', 'Open saved tracking numbers on your devices.']].map(shortcut).join('')}
+    ${[...menu, ...extra, ['watchlist', 'bookmark', 'Watchlist', 'Open saved tracking numbers on your devices.']].map(shortcut).join('')}
    </nav>
   </section>
   <aside class="profile-side" aria-label="Profile details">
@@ -2200,6 +2648,182 @@ function account() {
   };
 }
 
+function parcelSummary(s) {
+  if (!s || !trackingID(s.tracking_number)) return { missing: true };
+  const last = s.events?.at(-1);
+  return {
+    state: s.status,
+    is_test: !!s.is_test,
+    when: last?.occurred_at || s.created_at,
+    location: last?.location || '',
+    service: s.service,
+    from: cityLabel(s.origin),
+    to: cityLabel(s.destination),
+  };
+}
+function previewMarkup(item, info, ready, isWatch) {
+  const n = esc(item.number),
+    state = info?.state || item.status,
+    unavailable = info?.missing || info?.failed;
+  const terminal = ['cancelled', 'returned', 'exception'].includes(state);
+  const tone = unavailable
+    ? 'muted'
+    : terminal
+      ? 'held'
+      : state === 'delivered'
+        ? 'done'
+        : state === 'label_created'
+          ? 'new'
+          : 'travel';
+  const icon =
+    state === 'delivered'
+      ? 'check'
+      : terminal
+        ? 'stop'
+        : state === 'label_created'
+          ? 'label'
+          : state === 'out_for_delivery'
+            ? 'van'
+            : 'box';
+  const label = unavailable
+    ? info.failed
+      ? 'Check tracking'
+      : 'Unavailable'
+    : state
+      ? status(state)
+      : 'Checking…';
+  const ref = `<a class="saved-number" href="#track/${n}" title="View package ${n}">${n}</a>`;
+  const route = info?.to
+    ? `<span class="saved-destination">${glyph('pin', 14)}<span>${esc(info.to)}</span></span>`
+    : '';
+  const stamp = info?.when ? `<time datetime="${esc(info.when)}">${esc(date(info.when))}</time>` : '';
+  const pinned = item.account,
+    old = item.local;
+  const save = pinned || (old && isWatch) ? 'Remove from watchlist' : old ? 'Save to account' : 'Add to watchlist';
+  const marker = pinned || (old && isWatch) ? 'bookmarkOn' : 'bookmark';
+  const control = `<button type="button" class="saved-toggle ${pinned ? 'selected' : ''}" ${pinned || (old && isWatch) ? 'data-forget' : 'data-save'}="${n}" title="${save}" aria-label="${save} ${n}" aria-pressed="${pinned || (!!old && isWatch)}" ${ready && (!unavailable || pinned || old) ? '' : 'disabled'}>${glyph(marker, 21)}</button>`;
+  const deviceOnly =
+    old && isWatch
+      ? `<button type="button" class="plain sync-old" data-save="${n}" ${ready ? '' : 'disabled'}>Save to account</button>`
+      : '';
+  return `<li class="saved-entry ${tone}">
+ <div class="saved-ident"><span class="saved-glyph">${glyph(icon, 21)}</span><div>${ref}${route}</div></div>
+ <div class="saved-info"><div class="saved-state"><i></i>${esc(label)}${info?.is_test || item.is_test ? '<small>Private trial</small>' : ''}</div>${stamp}</div>
+ <div class="saved-buttons">${deviceOnly}${control}<a class="saved-open" href="#track/${n}" aria-label="Open tracking ${n}">Details ${glyph('right', 16)}</a></div>
+ </li>`;
+}
+function blankShelf(list, owner, loading, fail) {
+  const head = loading
+    ? 'Checking saved packages…'
+    : fail
+      ? 'Unable to sync bookmarks'
+      : !owner
+        ? list
+          ? 'Follow packages on any device'
+          : 'See your recent packages'
+        : list
+          ? 'No packages on your watchlist'
+          : 'No recently tracked packages';
+  const caption = loading
+    ? ''
+    : fail
+      ? 'Check your connection, then try again.'
+      : !owner
+        ? list
+          ? 'Sign in to keep your watchlist with you.'
+          : 'Sign in to keep recent tracking numbers on this device.'
+        : list
+          ? 'Select the bookmark next to a package to save it here.'
+          : 'Enter a tracking number above to start your list.';
+  return `<div class="saved-blank"><span class="saved-blank-icon">${glyph(list ? 'bookmark' : 'history', 26)}</span>
+ <div><h2>${head}</h2>${caption ? '<p>' + caption + '</p>' : ''}</div>${owner ? '' : actionLink('sign-in', 'Sign in', 'btn outline')}</div>`;
+}
+function listPreviewFeed(valid, redraw, ignore) {
+  const details = new Map(),
+    channels = new Map(),
+    locked = new Set(),
+    dirty = new Set();
+  let visible = [],
+    closed = false,
+    busy = false;
+  const current = (n) => !closed && valid() && visible.includes(n);
+  function schedule() {
+    if (busy || closed || !valid()) return;
+    busy = true;
+    requestAnimationFrame(() => {
+      busy = false;
+      if (!closed && valid()) redraw();
+    });
+  }
+  async function fresh(n) {
+    if (!current(n) || document.hidden) return;
+    if (locked.has(n)) {
+      dirty.add(n);
+      return;
+    }
+    locked.add(n);
+    try {
+      const item = await rpc('track', { p_tracking: n });
+      if (!current(n)) return;
+      details.set(n, parcelSummary(item));
+    } catch {
+      if (current(n)) details.set(n, { failed: true });
+    } finally {
+      locked.delete(n);
+      if (current(n)) schedule();
+      if (dirty.delete(n)) fresh(n);
+    }
+  }
+  function show(items) {
+    const next = items.map((item) => item.number);
+    if (next.join(',') === visible.join(',')) return;
+    const prev = visible;
+    visible = next;
+    for (const [n, c] of channels)
+      if (!visible.includes(n)) {
+        db.removeChannel(c);
+        channels.delete(n);
+      }
+    for (const n of visible) {
+      if (prev.includes(n)) continue;
+      if (!ignore.includes(n))
+        channels.set(
+          n,
+          db
+            .channel('tracking:' + n)
+            .on('broadcast', { event: 'shipment_updated' }, () => fresh(n))
+            .subscribe(),
+        );
+      fresh(n);
+    }
+  }
+  function update(s, n) {
+    if (closed || !valid() || !visible.includes(n)) return;
+    const summary = parcelSummary(s);
+    if (JSON.stringify(details.get(n)) !== JSON.stringify(summary)) {
+      details.set(n, summary);
+      schedule();
+    }
+  }
+  function sync() {
+    if (!closed && valid())
+      visible.forEach((n) => {
+        if (!ignore.includes(n) || !details.has(n)) fresh(n);
+      });
+  }
+  return {
+    show,
+    details,
+    update,
+    sync,
+    close() {
+      closed = true;
+      for (const c of channels.values()) db.removeChannel(c);
+      channels.clear();
+    },
+  };
+}
+
 function watchedItems(records, local) {
   const selected = new Set(),
     items = [];
@@ -2227,7 +2851,7 @@ function trackGroups(items) {
   }
   return items.length > 1 ? groups.join('') : '';
 }
-function startWatchlist(version, watchOnly) {
+function startWatchlist(version, watchOnly, codes = []) {
   const owner = session?.user?.id,
     host = $('#tracking-saved');
   let active = watchOnly ? 'watch' : 'recent',
@@ -2238,6 +2862,10 @@ function startWatchlist(version, watchOnly) {
     stamp = 0;
   const valid = () => version === routeVersion && host.isConnected && owner === session?.user?.id;
   const local = () => (owner ? savedTracking('watch') : []);
+  const pages = { watch: 0, recent: 0 },
+    limit = 5;
+  const feed = listPreviewFeed(valid, () => saved(active), codes);
+  const commands = $('#shelf-commands');
   const published = (n) => remote.some((r) => r.tracking_number === n);
   function toggleButtons() {
     for (const btn of all('[data-watch]')) {
@@ -2293,6 +2921,7 @@ function startWatchlist(version, watchOnly) {
     notice.textContent = description;
   }
   function saved(key) {
+    // Keep tab counters and focus stable while the status preview refreshes.
     if (!valid()) return;
     active = key;
     const list = active === 'watch',
@@ -2302,43 +2931,43 @@ function startWatchlist(version, watchOnly) {
       b.classList.toggle('active', active === k);
       b.setAttribute('aria-pressed', String(active === k));
     }
-    let view = '';
-    if (!owner)
-      view =
-        '<p>Sign in to save and manage tracking numbers.</p>' + actionLink('sign-in', 'Sign in', 'btn outline');
-    else {
-      const items = list ? watchedItems(remote, local()) : watchedItems([], savedTracking('recent'));
-      const explanation = list
-        ? 'Bookmarks saved to your account appear on your other signed-in devices.'
-        : 'Recently viewed on this device.';
-      const row = (item) => {
-        const n = esc(item.number);
-        const actions = list
-          ? (item.account
-              ? ''
-              : `<button type="button" class="plain" data-save="${n}" ${ready ? '' : 'disabled'}>Save to account</button>`) +
-            `<button type="button" class="plain" data-forget="${n}" aria-label="Remove ${n}">Remove</button>`
-          : '';
-        return `<li class="watch-row"><a class="number" href="#track/${n}">${n}</a>
-       ${list ? `<span class="watch-state">${item.account ? esc(status(item.status)) : 'This device only'} ${testBadge(item)}</span><div class="watch-actions">${actions}</div>` : ''}</li>`;
-      };
-      const warning =
-        list && problem
-          ? '<div class="watch-retry" role="status">Watchlist sync interrupted. <button class="plain" type="button" data-reload>Try again</button></div>'
-          : '';
-      const empty =
-        list && !ready
-          ? problem
-            ? ''
-            : 'Loading your watchlist…'
-          : list
-            ? 'Choose Watch package on a tracking result to save it here.'
-            : 'Track a package to see it here.';
-      view = `<div class="watch-overview"><p>${explanation}</p><div class="watch-actions">${trackGroups(items)}
-     ${!list && items.length ? '<button class="plain" type="button" data-clear-recent>Clear recent</button>' : ''}</div></div>${warning}
-     ${items.length ? '<ul class="watch-rows">' + items.map(row).join('') + '</ul>' : empty ? '<p>' + empty + '</p>' : ''}`;
+    const onlyLocal = local();
+    const watch = watchedItems(remote, onlyLocal).map((i) => ({ ...i, local: !i.account }));
+    const recent = watchedItems([], owner ? savedTracking('recent') : []).map((i) => ({
+      ...i,
+      account: published(i.number),
+      local: onlyLocal.includes(i.number) && !published(i.number),
+    }));
+    const items = list ? watch : recent;
+    $('#watch-tab span').textContent = owner && watch.length ? String(watch.length) : '';
+    $('#recent-tab span').textContent = owner && recent.length ? String(recent.length) : '';
+    const page = (pages[key] = Math.min(pages[key], Math.max(0, Math.ceil(items.length / limit) - 1)));
+    const slice = items.slice(page * limit, (page + 1) * limit);
+    feed.show(slice);
+    const controls =
+      (items.length > 1
+        ? items.length > 25
+          ? trackGroups(slice).replace('Track all', 'Track this page')
+          : trackGroups(items)
+        : '') +
+      (!list && items.length ? '<button class="plain" type="button" data-clear-recent>Clear recent</button>' : '');
+    if (commands._controls !== controls) {
+      commands.innerHTML = controls;
+      commands._controls = controls;
     }
-    const html = '<div class="tracking-empty">' + view + '</div>';
+    const warning =
+      list && problem
+        ? '<div class="watch-retry" role="status">Watchlist sync interrupted. <button class="plain" type="button" data-reload>Try again</button></div>'
+        : '';
+    const more =
+      items.length > limit
+        ? `<div class="shelf-pager"><button class="plain" data-page="-1" ${page ? '' : 'disabled'}>Previous</button><span>${page * limit + 1}–${page * limit + slice.length} of ${items.length}</span><button class="plain" data-page="1" ${(page + 1) * limit >= items.length ? 'disabled' : ''}>Next</button></div>`
+        : '';
+    const html =
+      warning +
+      (items.length
+        ? `<ul class="saved-entries">${slice.map((item) => previewMarkup(item, feed.details.get(item.number), ready, list)).join('')}</ul>${more}`
+        : blankShelf(list, owner, list && owner && !ready && !problem, !!problem && list));
     if (host._savedView !== html) {
       const prior = host.contains(oldFocus)
         ? { cmd: oldFocus.dataset.save || oldFocus.dataset.forget, href: oldFocus.getAttribute('href') }
@@ -2423,9 +3052,15 @@ function startWatchlist(version, watchOnly) {
       }
     }
   }
-  host.addEventListener('click', (e) => {
+  host.closest('.package-shelf').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!owner || !b || !valid()) return;
+    if (b.dataset.page) {
+      pages[active] = Math.max(0, pages[active] + Number(b.dataset.page));
+      saved(active);
+      host.querySelector('a')?.focus();
+      return;
+    }
     if (b.hasAttribute('data-clear-recent')) {
       saveTracking('recent', []);
       saved(active);
@@ -2466,22 +3101,26 @@ function startWatchlist(version, watchOnly) {
         if (state === 'SUBSCRIBED') reload();
       });
     const refresh = () => {
-      if (!document.hidden && valid()) reload();
+      if (!document.hidden && valid()) {
+        reload();
+        feed.sync();
+      }
     };
     const fallback = setInterval(() => {
-      if (active === 'watch' || problem) refresh();
+      if (host.getBoundingClientRect().top < innerHeight || problem) refresh();
     }, 30000);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     const cleanup = routeCleanup;
     routeCleanup = () => {
       cleanup();
+      feed.close();
       clearInterval(fallback);
       window.removeEventListener('online', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
   }
-  return { saved, activeTab: () => active, bindRow };
+  return { saved, activeTab: () => active, bindRow, update: feed.update };
 }
 
 function trackingCard(s) {
@@ -2521,11 +3160,11 @@ function parseTracking(value) {
 }
 async function track(code, version, watchOnly = false) {
   const codes = Array.from(new Set(parseTracking(String(code || '').slice(0, 2100))));
-  const showResult = codes.length > 0 && codes.length <= 25 && codes.every(trackingID);
-  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>${watchOnly ? 'Saved tracking' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + 'Track another package</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
+  const showResult = watchOnly || (codes.length > 0 && codes.length <= 25 && codes.every(trackingID));
+  app.innerHTML = `<section class="tracking-page ${showResult ? 'has-result' : ''}"><div class="track-heading"><h1>${watchOnly ? 'Your packages' : 'Track a package'}</h1>${showResult ? '<button type="button" class="plain" aria-expanded="false" aria-controls="entry-box" id="show-entry">' + glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package') + '</button>' : ''}</div><div class="tracking-body"><div class="tracking-box" id="entry-box" ${showResult ? 'hidden' : ''}><label for="tracking-input">Tracking ${codes.length === 1 ? 'number' : 'numbers'}</label>${trackingForm(codes.join('\n'))}</div><div id="message" role="status"></div>
  ${codes.length ? '<div class="tracking-refresh"><span id="tracking-connection" role="status">Checking for updates…</span><button type="button" class="plain" id="refresh-tracking">Refresh now</button></div>' : ''}
  <div id="track-result" aria-busy="${!!codes.length}"></div>
- <div class="tracking-tabs" role="group" aria-label="Saved tracking"><button id="recent-tab">Recently tracked</button><button id="watch-tab">Watchlist</button></div><div id="tracking-saved"></div></div></section>`;
+ <section class="package-shelf" aria-label="Saved packages"><div class="shelf-bar"><div class="package-tabs" role="group" aria-label="Saved tracking"><button type="button" id="recent-tab">${glyph('history', 19)}Recently tracked<span aria-hidden="true"></span></button><button type="button" id="watch-tab">${glyph('bookmark', 18)}Watchlist<span aria-hidden="true"></span></button></div><div id="shelf-commands"></div></div><div id="tracking-saved"></div></section></div></section>`;
   $('#tracking-form textarea').id = 'tracking-input';
   bindTrack();
   const entry = $('#show-entry'),
@@ -2536,7 +3175,7 @@ async function track(code, version, watchOnly = false) {
       entry.setAttribute('aria-expanded', String(opening));
       entry.innerHTML = opening
         ? glyph('down', 18) + 'Hide tracking form'
-        : glyph('add', 18) + 'Track another package';
+        : glyph('add', 18) + (watchOnly ? 'Track a package' : 'Track another package');
       smoothDisclosure(box, opening);
       if (opening) {
         area.focus({ preventScroll: true });
@@ -2555,7 +3194,7 @@ async function track(code, version, watchOnly = false) {
     openCameraOnTrack = false;
     scanCamera();
   }
-  const { saved, activeTab, bindRow } = startWatchlist(version, watchOnly);
+  const { saved, activeTab, bindRow, update } = startWatchlist(version, watchOnly, codes);
   if (!codes.length) return;
   const results = $('#track-result');
   if (codes.length > 25) {
@@ -2588,6 +3227,7 @@ async function track(code, version, watchOnly = false) {
         try {
           const s = await rpc('track', { p_tracking: n });
           if (!slot.isConnected) return;
+          update(s, n);
           if (!s) {
             html = `<article class="tracking-item"><h2>Tracking number not found</h2><p class="number">${esc(n)}</p><p>Check the number or contact the sender.</p></article>`;
             snapshots.delete(n);
