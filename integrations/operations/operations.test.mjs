@@ -274,3 +274,12 @@ test('A valid image review reports success and keeps the found-numbers message v
  apply.onclick();assert.equal(capture.length,2);
  assert.equal(run(fn('offerNumbers')+'offerNumbers(dialog,[],info,()=>{})',{dialog,info}),false);
 });
+
+test('The compact scanner overrides the shared form rule without clipping numbers inside the field',()=>{
+ const narrow=css.indexOf('body .modal [data-read-text] .print-matches .print-match input[type="text"]');
+ assert.ok(narrow>0);
+ const rules=css.slice(narrow,narrow+570);
+ assert.ok(rules.includes('ui-monospace'));
+ assert.ok(rules.includes('padding: 6px 2px !important'));
+ assert.match(css,/font-size: clamp\(10px, 4.2vw, 12px\)/);
+});

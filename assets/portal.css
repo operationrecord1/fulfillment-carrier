@@ -5635,10 +5635,10 @@ body .modal [data-read-text] .read-heading .plain {
 .print-match:focus-within {
   box-shadow: inset 0 0 0 2px var(--blue);
 }
-body .modal .print-match input[type="text"] {
+body .modal [data-read-text] .print-matches .print-match input[type="text"] {
   flex: 1 1 auto;
   background: none;
-  padding: 6px 2px;
+  padding: 6px 2px !important;
   border: none;
   outline: none;
   color: var(--navy);
@@ -5646,7 +5646,8 @@ body .modal .print-match input[type="text"] {
   min-width: 0;
   width: 100%;
   font:
-    650 clamp(13px, 3.8vw, 17px) / 1.4 ui-monospace,
+    650 clamp(13px, 3.8vw, 16px) / 1.4 ui-monospace,
+    "Cascadia Mono",
     Consolas,
     monospace;
   margin: 0;
@@ -5687,15 +5688,24 @@ body .modal [data-read-text] button.btn {
   }
 }
 @media (max-width: 315px) {
-  body .modal .print-match input[type="text"] {
-    font-size: clamp(10px, 4.1vw, 12px);
+  body .modal [data-read-text] .print-matches .print-match input[type="text"] {
+    font-size: clamp(10px, 4.2vw, 12px);
   }
   .print-match {
     padding: 3px 4px;
     gap: 4px;
   }
   body .modal .print-match input[type="checkbox"] {
-    width: 15px;
-    height: 15px;
+    width: 16px;
+    height: 16px;
   }
+}
+
+body .modal [data-read-text] .print-matches .print-match input[type="text"]:focus {
+  outline: 0;
+  box-shadow: none !important;
+}
+body .modal [data-read-text] .print-matches .print-match:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
