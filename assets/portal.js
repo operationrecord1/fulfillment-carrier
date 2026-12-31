@@ -342,6 +342,13 @@ function afterLeave() {
 }
 
 let nextAfterLogin = '';
+function safeAccountReturn(hash) {
+  const match =
+    /^#(?:operations|shipment|proof|label|scan|settings|shipments|watchlist|track|requests|request-inbox|service-notices|address-book|account)(?:\/[A-Za-z0-9-]{1,55}(?:~[A-Za-z0-9-]{1,55})?)?$/.test(
+      hash,
+    );
+  return match ? hash.slice(1) : '';
+}
 function showSignInResult(form) {
   const area = form.closest('.auth-main');
   form.elements.password.value = '';
@@ -349,13 +356,7 @@ function showSignInResult(form) {
   const resuming = shipDraft?.sender && quotes.length;
   const target = resuming
     ? 'resume'
-    : /^#(?:operations|shipment|proof|label|scan|settings|shipments|watchlist|track)(?:\/[A-Za-z0-9-]+)?$/.test(
-          nextAfterLogin,
-        )
-      ? nextAfterLogin.slice(1)
-      : isAdmin()
-        ? 'operations'
-        : 'shipments';
+    : safeAccountReturn(nextAfterLogin) || (isAdmin() ? 'operations' : 'shipments');
   nextAfterLogin = '';
   const label = resuming
     ? 'Resume shipment'
@@ -363,7 +364,13 @@ function showSignInResult(form) {
       ? 'Manage tracking'
       : target === 'shipments'
         ? 'My shipments'
-        : 'Continue';
+        : target.startsWith('requests/pickup')
+          ? 'Continue to pickup'
+          : target.startsWith('requests')
+            ? 'Service requests'
+            : target === 'address-book'
+              ? 'Address book'
+              : 'Continue';
   area.querySelector('.auth-intro')?.remove();
   area.querySelector('h1').textContent = 'Welcome back';
   const result = document.createElement('div');
@@ -4229,6 +4236,44 @@ function shipmentMeasurements(s) {
       .join(' × ');
   return Number(w.toFixed(4)) + (metric ? ' kg' : ' lb') + ' · ' + dims + (metric ? ' cm' : ' in');
 }
+function pickupSummary(s, inbox = false) {
+  if (s.status !== 'label_created') return '';
+  const p = s.pickup;
+  if (!p)
+    return inbox
+      ? ''
+      : `<div class="label-pickup"><strong>Your label is ready.</strong>${actionLink('requests/pickup~' + s.tracking_number, 'Request a pickup')}</div>`;
+  const path = threadRoute(inbox, s.is_test, p.id);
+  return `<div class="label-pickup" role="status">${requestStatus(p.state)}<span>${p.state === 'confirmed' ? 'Confirmed window' : 'Requested window'} ${dateWindow(p)}</span>${actionLink(path, 'View pickup request')}</div>`;
+}
+function shipmentRevision(s) {
+  return [s.updated_at, s.pickup?.id, s.pickup?.rev].join('|');
+}
+function watchLabelPickup(s, admin, refresh, version) {
+  if (s.status !== 'label_created') return;
+  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
+  let queued;
+  function check() {
+    if (version !== routeVersion) return;
+    clearTimeout(queued);
+    queued = setTimeout(() => {
+      if (version === routeVersion) refresh();
+    }, 145);
+  }
+  trackingChannels.push(
+    db
+      .channel(topic, { config: { private: true } })
+      .on('broadcast', { event: 'desk_changed' }, check)
+      .subscribe((state) => {
+        if (state === 'SUBSCRIBED') check();
+      }),
+  );
+  const cleanup = routeCleanup;
+  routeCleanup = () => {
+    cleanup();
+    clearTimeout(queued);
+  };
+}
 async function shipmentDetail(id, version) {
   if (!requireUser()) return;
   shell('Shipment details', '<p>Loading shipment…</p>');
@@ -4245,9 +4290,10 @@ async function shipmentDetail(id, version) {
     try {
       const s = await rpc('shipment', { p_id: id });
       if (version !== routeVersion) return;
-      if (previous === s.updated_at) return;
+      if ($('#detail-status')) $('#detail-status').textContent = '';
+      if (previous === shipmentRevision(s)) return;
       const first = !previous;
-      previous = s.updated_at;
+      previous = shipmentRevision(s);
       const owner = s.owner_id === session?.user?.id;
       const back = isAdmin() && !owner ? 'operations' + (s.is_test ? '/trial' : '') : 'shipments';
       app.innerHTML = `<div class="wide-frame workspace details-main">
@@ -4262,7 +4308,7 @@ async function shipmentDetail(id, version) {
        ${!s.is_test ? '<button class="plain" id="copy-tracking">Copy tracking link</button>' : ''}
        ${isAdmin() && s.status === 'label_created' ? '<button type="button" class="plain" id="edit-label">' + glyph('edit', 16) + ' Correct label details</button>' : ''}
        ${isAdmin() ? actionLink('scan/' + s.id, 'Update status') : ''}</div><span role="status" id="copy-result"></span>
-      ${owner && s.status === 'label_created' ? `<p class="field-hint">Your label is ready. ${actionLink('requests/pickup~' + s.tracking_number, 'Request a pickup')} or ${linkTo('requests', 'check your pickup window')}.</p>` : ''}
+      ${pickupSummary(s, !owner)}
      </section>
      <div class="detail-lanes"><section><h2>Ship from</h2>${addressText(s.sender)}</section><section><h2>Ship to</h2>${addressText(s.recipient)}</section>
        <section><h2>Package</h2><p>${esc(shipmentMeasurements(s))}</p>${s.billable_weight_kg > 0 ? `<p>Billable weight · ${Number((s.billable_weight_kg / 0.45359237).toFixed(2))} lb</p>` : ''}<p>${esc(shipmentCharge(s))}</p>
@@ -4292,6 +4338,7 @@ async function shipmentDetail(id, version) {
       if (first) {
         onResume = refresh;
         startTrackingStream(s, refresh, version, 15000);
+        watchLabelPickup(s, !owner, refresh, version);
       }
     } catch (err) {
       if (version !== routeVersion) return;
@@ -5687,7 +5734,14 @@ async function scan(id, version, demo = false) {
       if (version !== routeVersion) return;
       const note = storedNote;
       storedNote = '';
-      if (current && s.updated_at === current.updated_at && !note) return;
+      if (current && s.updated_at === current.updated_at && !note) {
+        if (shipmentRevision(s) !== shipmentRevision(current)) {
+          const info = $('#ops-pickup');
+          if (info) info.innerHTML = pickupSummary(s, true);
+          current = s;
+        }
+        return;
+      }
       if (
         current &&
         !note &&
@@ -5716,6 +5770,7 @@ async function scan(id, version, demo = false) {
       <div class="event-columns">
        <div class="operator-form">
         ${s.status === 'label_created' ? '<p class="edit-label-hint"><a href="#shipment/' + s.id + '">Review addresses or correct the label ' + glyph('right', 16) + '</a></p>' : ''}
+        <div id="ops-pickup">${pickupSummary(s, true)}</div>
         ${scanEditor(s)}
         ${s.status === 'delivered' ? `<div class="manage-proof"><div class="resource-head"><h2>Delivery photos</h2><button type="button" data-add-photo class="plain">${glyph('add', 16)} Add photo</button></div><div class="proof-gallery" id="proof-gallery">Loading photos…</div></div>` : ''}
         ${s.history.length > 1 ? `<div class="latest-undo"><h3>Saved the wrong update?</h3><button class="plain" data-last-undo type="button">${glyph('undo', 17)} Undo ${esc(status(s.status))}</button></div>` : ''}
@@ -5748,6 +5803,7 @@ async function scan(id, version, demo = false) {
         started = true;
         onResume = () => reload();
         startTrackingStream(s, () => reload(), version, 20000);
+        watchLabelPickup(s, true, () => reload(), version);
       }
       if (note)
         $('.workflow-success')?.scrollIntoView({

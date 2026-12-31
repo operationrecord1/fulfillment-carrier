@@ -7201,6 +7201,55 @@ body #app .contact-heading h2 {
   }
 }
 
+.label-pickup {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  font-size: 15px;
+  line-height: 1.55;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  overflow-wrap: anywhere;
+}
+.label-pickup > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.label-pickup .text-action {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.label-pickup .window-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #122c49;
+}
+.label-pickup .window-note svg,
+.label-pickup .text-action svg {
+  flex-shrink: 0;
+}
+#ops-pickup:not(:empty) {
+  padding-bottom: 16px;
+}
+#ops-pickup .label-pickup {
+  align-items: start;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .label-pickup {
+    align-items: start;
+    flex-direction: column;
+    gap: 9px;
+  }
+}
+
 .quote-grid {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.16fr);

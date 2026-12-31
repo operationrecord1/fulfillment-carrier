@@ -134,3 +134,23 @@ test('A private pickup confirmation makes no real driver claim and new replies r
  assert.match(reply,/f\.elements\.message\.value\.trim\(\)\s*\|\|\s*f\.elements\.ack\.checked/);
  assert.match(reply,/f\.elements\.ack\.checked\s*=\s*false/);
 });
+
+test('A returning user keeps only an internal, known destination through sign-in',()=>{
+ const route=runInNewContext(fn('safeAccountReturn')+'\nsafeAccountReturn');
+ for(const h of ['requests/pickup~F1234567890ABCDEFABCD','address-book','request-inbox/trial~01234567-dead-0123-abc0-111223344556','track','shipments','settings','requests/claim'])assert.equal(route('#'+h),h);
+ for(const h of ['https://example.org','#requests/javascript:alert','#track/../a','#requests/%2f%2fexample.org','#track/AA?bad=1','#anything','#//example.org',''])assert.equal(route(h),'');
+});
+test('A scheduled pickup replaces the create action and a closed label has no booking control',()=>{
+ const {show,rev}=runInNewContext([fn('threadRoute'),fn('pickupSummary'),fn('shipmentRevision'),'({show:pickupSummary,rev:shipmentRevision})'].join('\n'),{actionLink:(href,title)=>href+' '+title,requestStatus:x=>x,dateWindow:x=>x.preferred_day});
+ const s={status:'label_created',tracking_number:'F1234567890ABCDEFABCD',updated_at:'date',is_test:true};
+ assert.match(show(s),/Request a pickup/);assert.equal(show(s,true),'');
+ const t={...s,pickup:{id:'tid',rev:1,state:'open',preferred_day:'2027-01-04'}};
+ assert.notEqual(rev(s),rev(t));assert.match(show(t),/Requested window/);
+ const u={...t,pickup:{...t.pickup,rev:2,state:'confirmed'}};
+ assert.notEqual(rev(t),rev(u));assert.doesNotMatch(show(u),/Request a pickup/);
+ assert.match(show(u),/Confirmed window 2027-01-04/);assert.match(show(u),/requests\/tid/);
+ assert.match(show(u,true),/request-inbox\/trial~tid/);assert.equal(show({...u,status:'picked_up'}),'');
+});
+test('Previously cached site pages also request the credited photograph',()=>{
+ assert.deepEqual(readFileSync(resolve(root,'assets/neighborhood-delivery.jpg')),readFileSync(resolve(root,'assets/doorstep-handoff.jpg')));
+});
