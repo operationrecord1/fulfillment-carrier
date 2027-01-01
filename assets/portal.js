@@ -1048,40 +1048,12 @@ function safeAccountReturn(hash) {
   return match ? hash.slice(1) : '';
 }
 function showSignInResult(form) {
-  const area = form.closest('.auth-main');
+  if (!form.isConnected || !session?.user) return;
   form.elements.password.value = '';
-  if (!area) return;
-  const resuming = shipDraft?.sender && quotes.length;
-  const target = resuming
-    ? 'resume'
-    : safeAccountReturn(nextAfterLogin) || (isAdmin() ? 'operations' : 'shipments');
+  const target = shipDraft?.sender && quotes.length ? 'resume' : safeAccountReturn(nextAfterLogin) || 'account';
   nextAfterLogin = '';
-  const label = resuming
-    ? 'Resume Shipment'
-    : target === 'operations' || target === 'operations/trial'
-      ? 'Manage Tracking'
-      : target === 'shipments'
-        ? 'My Shipments'
-        : target.startsWith('requests/pickup')
-          ? 'Continue to Pickup'
-          : target.startsWith('requests')
-            ? 'Service Requests'
-            : target === 'address-book'
-              ? 'Address Book'
-              : 'Continue';
-  area.querySelector('.auth-intro')?.remove();
-  area.querySelector('h1').textContent = 'Welcome Back';
-  const result = document.createElement('div');
-  result.className = 'login-success';
-  result.innerHTML =
-    '<p class="workflow-success" tabindex="-1" role="status">' +
-    glyph('check', 20) +
-    ' You are signed in. Your account is ready.</p><div class="button-row">' +
-    actionLink(target, label, 'btn') +
-    actionLink('account', 'Your Account') +
-    '</div>';
-  form.replaceWith(result);
-  result.querySelector('[role=status]').focus({ preventScroll: true });
+  if (location.hash === '#' + target) route();
+  else location.replace('#' + target);
 }
 
 function detachDialog(layer) {
@@ -1440,11 +1412,36 @@ const navStories = [
   ['how-to-ship', 'Shipping Guide', 'Prepare a package, create a label and arrange a pickup.'],
   ['where-package', 'Where Is My Package?', 'Use your latest tracking update to decide what to do next.'],
 ];
-function enrichNavigation() {
+function refreshAccountMenu(user) {
   const old = document.querySelector('#account-popover');
-  old.innerHTML = `<h2>Welcome to Fulfillment</h2><p>Sign in to print labels, manage shipments and follow your watchlist.</p>
+  if (!old) return;
+  const mode = !user ? 'guest' : isAdmin() ? 'admin' : 'member';
+  if (old.dataset.mode === mode) return;
+  if (old.dataset.mode && !old.hidden) closeAccountMenu();
+  old.dataset.mode = mode;
+  if (!user) {
+    old.innerHTML = `<h2>Welcome to Fulfillment</h2><p>Sign in to print labels, manage shipments and follow your watchlist.</p>
  <a class="btn" href="#sign-in">Sign In</a><a class="btn outline" href="#register">Create an Account</a>
  <a href="#forgot-password">Forgot Password?</a>`;
+    return;
+  }
+  const choices = [
+    ['account', 'user', isAdmin() ? 'Carrier Dashboard' : 'My Dashboard'],
+    ...(isAdmin() ? [['operations', 'van', 'Manage Tracking']] : []),
+    ['shipments', 'box', 'My Shipments'],
+    ['watchlist', 'bookmark', 'Watchlist'],
+    ['account/profile', 'edit', 'My Profile'],
+  ];
+  old.innerHTML = `<nav class="signed-links" aria-label="My Account">
+  ${choices.map(([path, icon, label]) => `<a href="#${path}">${glyph(icon, 18)} ${label}</a>`).join('')}
+  <button type="button" class="plain" data-leave-account>${glyph('outside', 18)} Log Out</button>
+  <div role="alert"></div>
+ </nav>`;
+  old.querySelector('[data-leave-account]').onclick = (e) => signOutHere(e.currentTarget);
+}
+function enrichNavigation() {
+  const old = document.querySelector('#account-popover');
+  refreshAccountMenu(session?.user);
   old.addEventListener('click', (e) => {
     if (e.target.closest('a')) closeAccountMenu();
   });
@@ -4943,7 +4940,7 @@ function home() {
   <section class="wide-frame home-lower">
     <div class="home-vehicle">${editorialImage('business')}</div>
     <div><h2>${session ? 'Manage Your Shipments' : 'Keep Track of Every Shipment'}</h2><p>${session ? 'Open a label, follow a pickup or check the latest scan from your dashboard.' : 'Create an account to save addresses, print labels and follow deliveries across your devices.'}</p>
-    <div class="button-row">${actionLink(session ? 'shipments' : 'register', session ? 'My Shipments' : 'Create an Account', 'btn')}${actionLink('status', 'Explore Tracking Statuses')}</div></div>
+    <div class="button-row">${actionLink(session ? 'account' : 'register', session ? (isAdmin() ? 'Carrier Dashboard' : 'My Dashboard') : 'Create an Account', 'btn')}${actionLink('status', 'Explore Tracking Statuses')}</div></div>
   </section>`;
   const tabs = all('.dispatch-tabs button'),
     frame = $('.dispatch-photo');
@@ -5437,17 +5434,20 @@ async function shipments(version, ops = false, rawQuery = '') {
     'returned',
     'cancelled',
   ];
-  app.innerHTML = `<section class="workspace wide-frame">
-  <div class="workspace-title" data-entrance><div><p class="scene-label">${ops ? 'Carrier Operations' : 'Your Account'}</p><h1>${ops ? 'Manage Tracking' : 'My Shipments'}</h1></div>
-   <div class="button-row">${ops ? '<a href="#ebay" class="quiet-link">eBay Connection</a>' : ''}<a href="#ship" class="btn">${glyph('add', 18)} Create Shipment</a></div></div>
-  ${ops ? `<nav class="workspace-modes" aria-label="Shipment Lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live Shipments</a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial Shipments</a></nav>` : ''}
-  <nav class="case-tools" aria-label="Related Services">${ops ? actionLink(threadRoute(true, trial), 'Support Inbox') + actionLink('service-notices', 'Service Notices') + actionLink('settings', 'Booking Settings') : actionLink('requests', 'My Requests') + actionLink('requests/pickup', 'Request a Pickup') + actionLink('address-book', 'Address Book')}</nav>
+  app.innerHTML = `<section class="workspace wide-frame parcel-desk ${ops ? 'operator-list' : 'owner-list'}">
+  <div class="workspace-title" data-entrance>
+   <div><a class="desk-back" href="#account">${glyph('right', 15)} Dashboard</a><h1>${ops ? 'Manage Tracking' : 'My Shipments'}</h1></div>
+   <a href="#ship" class="btn desk-create">${glyph('add', 18)} Create a Shipment</a>
+  </div>
+  <div class="desk-tools">
+   ${ops ? `<nav class="workspace-modes" aria-label="Shipment Lists"><a href="#operations" ${!trial ? 'aria-current="page"' : ''}>Live<span> Shipments</span></a><a href="#operations/trial" ${trial ? 'aria-current="page"' : ''}>Trial<span> Shipments</span></a></nav>` : ''}
+   <button type="button" id="more-tools" class="plain" aria-controls="parcel-tools" aria-expanded="false">${ops ? 'Tools' : 'Shipping Tools'} ${glyph('down', 15)}</button>
+   <nav class="case-tools" id="parcel-tools" aria-label="Related Services">${ops ? actionLink(threadRoute(true, trial), 'Support Inbox') + actionLink('service-notices', 'Service Notices') + actionLink('settings', 'Booking Settings') + actionLink('ebay', 'eBay Connection') : actionLink('requests', 'My Requests') + actionLink('requests/pickup', 'Request a Pickup') + actionLink('address-book', 'Address Book')}</nav>
+  </div>
   ${trial ? '<div class="trial-ribbon">Private trial · Test shipments have no charge, public tracking or marketplace updates.</div>' : ''}
-  <div class="status-strip" role="group" aria-label="Filter by Status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
-  ${dispatchShortcuts(ops, trial)}
   <form id="shipment-search" class="workspace-search">
-   <label>Search Shipments<span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
-   <label>Filter Shipments<select name="state"><option value="">All Statuses</option><optgroup label="Pickup and Pricing">${dispatchFilters(
+   <label><span class="sr-only">Search shipments by tracking number, name, reference, city or ZIP</span><span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" enterkeyhint="search" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
+   <label class="filter-select"><span class="sr-only">Filter Shipments</span><select name="state"><option value="">All Statuses</option><optgroup label="Pickup and Pricing">${dispatchFilters(
      ops,
      trial,
    )
@@ -5455,8 +5455,13 @@ async function shipments(version, ops = false, rawQuery = '') {
      .join(
        '',
      )}</optgroup><optgroup label="Tracking Status">${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the Way' : esc(status(k))}</option>`).join('')}</optgroup></select></label>
-   <button type="submit" class="btn outline">Search</button>
+   <button type="submit" class="btn outline" aria-label="Search Shipments">${glyph('search', 18)} <span>Search</span></button>
+   <button type="button" class="plain" id="more-filters" aria-controls="parcel-filters" aria-expanded="false">Counts ${glyph('down', 15)}</button>
   </form>
+  <div id="parcel-filters">
+   <div class="status-strip" role="group" aria-label="Filter by Status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
+   ${dispatchShortcuts(ops, trial)}
+  </div>
   <p id="filter-hint" class="queue-hint" hidden></p>
   <div class="list-controls"><div class="list-health"><strong id="list-summary">Loading shipments…</strong><span id="list-checked" role="status"></span></div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear Filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
   <div id="list-message" role="status"></div>
@@ -5469,6 +5474,54 @@ async function shipments(version, ops = false, rawQuery = '') {
     filters = all('[data-state]'),
     pager = $('#list-pagination');
   if (prefilter) f.elements.state.value = prefilter;
+  const compact = matchMedia('(max-width: 900px)'),
+    small = matchMedia('(max-width: 600px)'),
+    narrow = matchMedia('(max-width: 359px)');
+  const groups = [
+    ['#more-tools', '#parcel-tools'],
+    ['#more-filters', '#parcel-filters'],
+  ].map(([a, b]) => [$(a), $(b)]);
+  function expandDesk(button, panel, open) {
+    button.setAttribute('aria-expanded', String(open));
+    smoothDisclosure(panel, open);
+  }
+  for (const [button, panel] of groups) {
+    button.onclick = () => expandDesk(button, panel, button.getAttribute('aria-expanded') !== 'true');
+    panel.onkeydown = (e) => {
+      if (e.key === 'Escape' && compact.matches) {
+        expandDesk(button, panel, false);
+        button.focus({ preventScroll: true });
+      }
+    };
+  }
+  function sizeDesk() {
+    for (const [button, panel] of groups) {
+      if (compact.matches && panel.contains(document.activeElement)) button.focus({ preventScroll: true });
+      else if (!compact.matches && document.activeElement === button)
+        f.elements.query.focus({ preventScroll: true });
+      const moving = disclosureMotion.get(panel);
+      if (moving) expandDesk(button, panel, !compact.matches);
+      else {
+        panel.hidden = compact.matches;
+        panel.inert = compact.matches;
+        button.setAttribute('aria-expanded', String(!compact.matches));
+      }
+    }
+  }
+  function sizeHint() {
+    f.elements.query.placeholder = narrow.matches
+      ? 'Search'
+      : small.matches || compact.matches
+        ? 'Number, name or ZIP'
+        : 'Tracking number, name, reference, city or ZIP';
+  }
+  sizeDesk();
+  sizeHint();
+  compact.addEventListener('change', sizeDesk);
+  compact.addEventListener('change', sizeHint);
+  small.addEventListener('change', sizeHint);
+  narrow.addEventListener('change', sizeHint);
+
   if (!ops) showReceiptReminder(f.closest('.workspace').querySelector('.workspace-title'));
   let offset = 0,
     last = null,
@@ -5597,6 +5650,10 @@ async function shipments(version, ops = false, rawQuery = '') {
     (b) =>
       (b.onclick = () => {
         f.elements.state.value = f.elements.state.value === b.dataset.state ? '' : b.dataset.state;
+        if (compact.matches) {
+          expandDesk(...groups[1], false);
+          groups[1][0].focus({ preventScroll: true });
+        }
         apply();
       }),
   );
@@ -5609,6 +5666,10 @@ async function shipments(version, ops = false, rawQuery = '') {
   const leave = routeCleanup;
   routeCleanup = () => {
     clearTimeout(timer);
+    compact.removeEventListener('change', sizeDesk);
+    compact.removeEventListener('change', sizeHint);
+    small.removeEventListener('change', sizeHint);
+    narrow.removeEventListener('change', sizeHint);
     leave();
   };
   attachReads(feed);
@@ -6331,53 +6392,100 @@ function profileEdit() {
   };
 }
 function accountPanel(user, admin, trial, pending) {
-  const menu = admin
+  const links = admin
     ? [
-        ['operations', 'van', 'Manage Tracking', 'Find a parcel, record a scan or correct a delivery.'],
-        ['operations/trial', 'history', 'Trial Shipments', 'Review private test labels and updates.'],
-        ['settings', 'edit', 'Carrier Settings', 'Review domestic booking options.'],
+        ['operations', 'van', 'Manage Tracking'],
+        ['request-inbox', 'mail', 'Support Inbox'],
+        ['settings', 'edit', 'Booking Settings'],
+        ['service-notices', 'file', 'Service Notices'],
+        ['operations/trial', 'history', 'Trial Shipments'],
+        ['address-book', 'pin', 'Address Book'],
+        ['requests', 'send', 'My Requests'],
       ]
     : [
-        ['ship', 'add', 'Create a Shipment', 'Enter the addresses and choose a service.'],
-        ['shipments', 'box', 'My Shipments', 'Find a label, a delivery photo or the shipment history.'],
-        ['track', 'pin', 'Track a Package', 'Enter a number, scan a label or look up a reference.'],
+        ['requests/pickup', 'calendar', 'Request a Pickup'],
+        ['watchlist', 'bookmark', 'Watchlist'],
+        ['requests', 'mail', 'Service Requests'],
+        ['address-book', 'pin', 'Address Book'],
+        ['quote', 'calculator', 'Calculate a Rate'],
       ];
-  const extra = [
-    ...(admin
-      ? [
-          ['request-inbox', 'mail', 'Support Inbox', 'Handle pickup requests and reply to customers.'],
-          ['service-notices', 'file', 'Service Notices', 'Publish or retire a service alert.'],
-          ['shipments', 'box', 'My Shipments', 'Open the parcels you created yourself.'],
-        ]
-      : []),
-    ['address-book', 'pin', 'Address Book', 'Save senders and recipients for future labels.'],
-    ['requests', 'mail', 'Service Requests', 'Arrange a pickup and see replies from our team.'],
-  ];
-  const shortcut = ([path, icon, label, subtitle]) =>
-    `<a class="profile-action" href="#${path}">${glyph(icon, 24)}<span><strong>${esc(label)}</strong><small>${esc(subtitle)}</small></span>${glyph('right', 18)}</a>`;
-  return `<section class="workspace wide-frame profile-page">
-  <div class="workspace-title" data-entrance><div><p class="scene-label">${admin ? 'Carrier Operations' : 'Fulfillment'}</p><h1>Your Account</h1></div>
-  <a class="btn" href="#${admin ? 'operations' : 'ship'}">${glyph(admin ? 'van' : 'add', 19)}${admin ? 'Manage Tracking' : 'Create Shipment'}</a></div>
-  ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
-  ${pending ? '<div class="draft-notice"><span>Finish your shipment by reviewing the details.</span><a class="text-action" href="#resume">Resume Shipment ' + glyph('arrow', 17) + '</a></div>' : ''}
-  <div id="account-numbers"></div>
-  <div class="profile-layout"><section class="profile-main">
-   <h2>${admin ? 'Manage Shipments' : 'Shipping and Tracking'}</h2>
-   <nav aria-label="Shipment Shortcuts">
-    ${[...menu, ...extra, ['watchlist', 'bookmark', 'Watchlist', 'Open saved tracking numbers on your devices.']].map(shortcut).join('')}
-   </nav>
-  </section>
-  <aside class="profile-side" aria-label="Profile Details">
-   <div class="profile-person">${glyph('user', 25)}<div><h2 id="display-name">${esc(displayName(user))}</h2><span>${admin ? 'Administrator' : 'Customer'}</span></div></div>
-   <div class="profile-contact"><strong>Email Address</strong><p>${esc(user.email)}</p>
-   ${user.email_confirmed_at ? '<span class="verified-email">' + glyph('check', 15) + ' Email verified</span>' : ''}
+  const tool = ([path, icon, label]) =>
+    `<a href="#${path}">${glyph(icon, 19)}<span>${esc(label)}</span>${glyph('right', 15)}</a>`;
+  return `<section class="wide-frame workspace profile-page post-office${admin ? ' is-operator' : ''}">
+  <div class="workspace-title" data-entrance>
+   <h1 tabindex="-1">${admin ? 'Carrier Dashboard' : 'My Dashboard'}</h1>
+   <div class="dash-buttons">
+    <button type="button" class="plain profile-trigger" id="profile-switch" aria-controls="account-profile" aria-expanded="false">${glyph('user', 17)} My Profile ${glyph('down', 14)}</button>
+    <a class="btn" href="#ship">${glyph('add', 18)} Create a Shipment</a>
    </div>
-   <button type="button" class="plain" id="edit-profile">${glyph('edit', 17)} Edit Display Name</button>
+  </div>
+  <section class="profile-side" id="account-profile" aria-label="Profile Details" hidden>
+   <div class="profile-person">${glyph('user', 25)}<div><h2 id="display-name">${esc(displayName(user))}</h2><span>${admin ? 'Administrator' : 'Customer'}</span></div></div>
+   <div class="profile-contact"><strong>Email Address</strong><p>${esc(user.email || '')}</p>
+    ${user.email_confirmed_at ? '<span class="verified-email">' + glyph('check', 15) + ' Email verified</span>' : ''}
+   </div>
+   <nav class="profile-links" aria-label="Account and Help">
+    <button type="button" class="plain" id="edit-profile">${glyph('edit', 16)} Edit Display Name</button>
+    <a href="#forgot-password">Reset Password</a><a href="#support">Help and Support</a>
+    <button type="button" class="btn outline" id="logout">Log Out</button>
+   </nav>
    <div class="profile-result" role="status" id="profile-result" tabindex="-1"></div>
-   <nav class="profile-links" aria-label="Account and Help"><a href="#forgot-password">Reset Password</a><a href="#support">Help and Support</a>
-   <button type="button" class="btn outline" id="logout">Log Out</button></nav><div id="message" role="status"></div>
-  </aside></div>
+  </section>
+  <div id="message" role="status"></div>
+  ${trial ? '<p class="trial-ribbon">Private trial · Shipments stay private and have no charge.</p>' : ''}
+  ${pending ? `<div class="draft-notice"><span>You have an unfinished shipment.</span><a class="text-action" href="#resume">Resume Shipment ${glyph('arrow', 17)}</a></div>` : ''}
+  <div class="dash-body">
+   <section class="dash-inventory" aria-label="Shipment overview">
+    <div class="dash-heading"><h2>${admin ? 'Live Shipments' : 'My Shipments'}</h2>
+     <a id="all-shipments" href="#${admin ? 'operations' : 'shipments'}">View All ${glyph('right', 15)}</a>
+    </div>
+    <div class="dash-picker"><div id="account-numbers"></div>
+     <button type="button" class="plain" id="dash-jump" aria-controls="${admin ? 'dash-requests' : 'dash-track'}">${glyph(admin ? 'van' : 'search', 17)} ${admin ? 'Dispatch' : 'Track'}</button>
+    </div>
+    <div id="dash-parcels" aria-busy="true"><p class="dash-wait" role="status">Loading shipments…</p></div>
+    <div class="dash-end"><div><span id="dash-coverage"></span><span id="dash-fresh" role="status"></span></div><button type="button" id="dash-reload" class="plain">${glyph('history', 15)} Refresh</button></div>
+   </section>
+   <aside class="dash-aside" aria-label="Shipping Tools">
+    ${
+      admin
+        ? ''
+        : `<section class="dash-track"><h2>Track a Package</h2>
+     <form id="dash-track"><label class="sr-only" for="dash-number">Tracking Number</label><input type="text" name="number" id="dash-number" placeholder="Tracking number" maxlength="72" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="dash-issue">
+      <button type="submit" class="btn" aria-label="Track Package">${glyph('arrow', 20)}</button></form>
+     <div id="dash-issue" role="alert"></div>
+     <div class="dash-track-links"><a href="#track">Track Multiple Packages</a><button type="button" class="plain" id="dash-reference">By Reference</button></div></section>`
+    }
+    <section id="dash-requests" tabindex="-1" aria-label="${admin ? 'Dispatch queue' : 'Service Requests'}">${admin ? '<h2>Dispatch Queue</h2><p role="status">Loading tasks…</p>' : ''}</section>
+    <nav class="dash-utilities" aria-label="Shipment Shortcuts"><h2>${admin ? 'Carrier Tools' : 'Shipping Tools'}</h2>${links.map(tool).join('')}</nav>
+   </aside>
+  </div>
  </section>`;
+}
+
+async function signOutHere(button) {
+  if (!session || button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Signing out…';
+  try {
+    const { error } = await db.auth.signOut({ scope: 'local' });
+    if (error && !/session.*missing|session_not_found/i.test(error.message + ' ' + error.code)) throw error;
+    authStorage.removeItem('sb-gbkvcpeejqsoyjrtfywq-auth-token');
+    session = null;
+    role = null;
+    trialMode = false;
+    nextAfterLogin = '';
+    authEmail = '';
+    resetCustomerDraft();
+    closeAccountMenu();
+    updateAccountHeader();
+    if (location.hash === '#home') route();
+    else location.hash = 'home';
+  } catch (error) {
+    button.disabled = false;
+    button.textContent = 'Log Out';
+    const messageBox = button.closest('.account-popover')?.querySelector('[role=alert]') || $('#message');
+    if (messageBox) messageBox.textContent = authError(error);
+  }
 }
 function account() {
   if (!session) {
@@ -6385,36 +6493,57 @@ function account() {
     return;
   }
   document.body.classList.remove('auth-mode');
-  document.title = 'Your account | Fulfillment';
-  app.innerHTML = accountPanel(session.user, !!isAdmin(), trialMode, !!(shipDraft?.sender && quotes.length));
+  document.title = (isAdmin() ? 'Carrier Dashboard' : 'My Dashboard') + ' | Fulfillment';
+  const admin = !!isAdmin();
+  app.innerHTML = accountPanel(session.user, admin, !admin && trialMode, !!(shipDraft?.sender && quotes.length));
   showReceiptReminder($('.profile-page .workspace-title'));
-  followDashboard(routeVersion, !!isAdmin());
+  const profile = $('#account-profile'),
+    toggle = $('#profile-switch');
+  toggle.onclick = (e) => {
+    const open = toggle.getAttribute('aria-expanded') !== 'true';
+    toggle.setAttribute('aria-expanded', String(open));
+    smoothDisclosure(profile, open);
+    if (!open && location.hash === '#account/profile') history.replaceState(null, '', '#account');
+  };
+  if (location.hash === '#account/profile') {
+    toggle.setAttribute('aria-expanded', 'true');
+    profile.hidden = false;
+  }
   $('#edit-profile').onclick = profileEdit;
   $('.profile-links a[href="#forgot-password"]').onclick = () => {
     authEmail = session?.user?.email || '';
   };
-  $('#logout').onclick = async (e) => {
-    const button = e.currentTarget;
-    button.disabled = true;
-    button.textContent = 'Signing out…';
-    try {
-      const { error } = await db.auth.signOut({ scope: 'local' });
-      if (error && !/session.*missing|session_not_found/i.test(error.message + ' ' + error.code)) throw error;
-      authStorage.removeItem('sb-gbkvcpeejqsoyjrtfywq-auth-token');
-      session = null;
-      role = null;
-      trialMode = false;
-      nextAfterLogin = '';
-      authEmail = '';
-      resetCustomerDraft();
-      updateAccountHeader();
-      location.hash = 'home';
-    } catch (error) {
-      button.disabled = false;
-      button.textContent = 'Log Out';
-      message(authError(error));
-    }
+  $('#logout').onclick = (e) => signOutHere(e.currentTarget);
+  $('#dash-jump').onclick = () => {
+    const target = $(admin ? '#dash-requests' : '#dash-number');
+    target.focus({ preventScroll: true });
+    (admin ? target : target.closest('.dash-track')).scrollIntoView({
+      block: 'start',
+      behavior: canMove() ? 'smooth' : 'instant',
+    });
   };
+  const form = $('#dash-track');
+  if (form) {
+    $('#dash-reference').onclick = referenceModal;
+    const field = $('#dash-number'),
+      hint = $('#dash-issue');
+    field.oninput = () => {
+      field.removeAttribute('aria-invalid');
+      hint.textContent = '';
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const n = normalizeTracking(field.value);
+      if (!trackingID(n)) {
+        hint.textContent = 'Use the F and all 20 characters on the label.';
+        field.setAttribute('aria-invalid', 'true');
+        field.focus();
+        return;
+      }
+      location.hash = 'track/' + n;
+    };
+  }
+  followDashboard(routeVersion, admin);
 }
 
 function parcelSummary(s) {
@@ -7480,60 +7609,218 @@ async function scan(id, version, demo = false) {
   await reload();
 }
 
+// One compact, read-only view of the existing owner and operations queues.
+function overviewMark(state, scheduling = false) {
+  const index = ['label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'].indexOf(state);
+  const icon = scheduling
+    ? 'calendar'
+    : ['label', 'box', 'van', 'pin', 'check'][index] || (state === 'returned' ? 'undo' : 'stop');
+  const segments = index < 0 ? 5 : index + 1;
+  return `<span class="progress-emblem" aria-hidden="true">
+   <svg class="progress-loop" viewBox="0 0 48 48" fill="none" stroke-width="3.25">
+    <circle cx="24" cy="24" r="20" pathLength="100" stroke="#dbe5ee" stroke-dasharray="17 3"/>
+    <circle cx="24" cy="24" r="20" pathLength="100" stroke="currentColor" stroke-dasharray="${'17 3 '.repeat(segments)}0 100"/>
+   </svg>${glyph(icon, 19)}
+ </span>`;
+}
+function overviewParcel(s, admin) {
+  const state = s.status;
+  const scheduling = state === 'label_created' && !!s.pickup;
+  const tint =
+    scheduling && s.pickup.elapsed
+      ? 'interrupted'
+      : state === 'delivered'
+        ? 'complete'
+        : state === 'exception'
+          ? 'interrupted'
+          : state === 'cancelled' || state === 'returned'
+            ? 'closed'
+            : '';
+  const target = admin ? 'scan/' + s.id : 'track/' + s.tracking_number;
+  const from = cityLabel(s.sender),
+    to = cityLabel(s.recipient);
+  const time = s.last_event_at || s.created_at;
+  const label = scheduling
+    ? s.pickup.elapsed
+      ? 'Pickup Window Passed'
+      : s.pickup.state === 'confirmed'
+        ? 'Pickup Confirmed'
+        : s.pickup.state === 'open'
+          ? 'Pickup Requested'
+          : status(state)
+    : status(state);
+  return `<a class="dash-parcel ${tint}" href="#${esc(target)}">
+  ${overviewMark(state, scheduling)}
+  <span class="dash-package">
+   <strong>${esc(label)}</strong>
+   <span class="dash-route">${esc(from)}${from && to ? ' <span aria-hidden="true">→</span><span class="sr-only"> to </span> ' : ''}${esc(to)}</span>
+  </span>
+  <span class="dash-detail">
+   <span class="dash-code">${esc(s.tracking_number)}</span>
+   ${time && Number.isFinite(Date.parse(time)) ? `<time datetime="${esc(time)}">${esc(date(time))}</time>` : ''}
+  </span>
+  ${glyph('right', 17)}
+ </a>`;
+}
+function overviewTasks(admin, counts, requests) {
+  const total = Number.isInteger(requests) && requests >= 0 ? requests : null;
+  const tasks = admin
+    ? [
+        ['operations/status~needs_quote', 'Needs a Quote', counts?.needs_quote],
+        ['operations/status~pickup_requested', 'Pickup Requests', counts?.pickup_requested],
+        ['operations/status~pickup_today', 'Today’s Pickups', counts?.pickup_today],
+        ['operations/status~pickup_overdue', 'Window Passed', counts?.pickup_overdue],
+        ['request-inbox/pending', 'Needs Reply', total],
+      ]
+    : [['requests/active', 'Active Requests', total]];
+  if (!admin && !total && total !== null) return '';
+  return (
+    (admin ? '<h2>Dispatch Queue</h2>' : '') +
+    tasks
+      .map(
+        ([path, label, count]) => `<a href="#${path}" class="task-link">
+   <span>${label}</span><strong>${Number.isInteger(count) && count >= 0 ? count.toLocaleString('en-US') : '–'}</strong>${glyph('right', 15)}</a>`,
+      )
+      .join('')
+  );
+}
 function followDashboard(version, admin) {
-  const root = $('#account-numbers');
-  if (!root) return;
-  const main = admin ? 'operations' : 'shipments';
-  const counters = [
-    ['ready', 'Awaiting Pickup', main + '/status~label_created'],
-    ['moving', 'On the Way', main + '/status~moving'],
-    ['delivered', 'Delivered', main + '/status~delivered'],
-    ['exception', 'Exceptions', main + '/status~exception'],
-    ['requests', admin ? 'Needs Reply' : 'Active Requests', admin ? 'request-inbox/pending' : 'requests/active'],
+  const root = $('#account-numbers'),
+    list = $('#dash-parcels'),
+    tasks = $('#dash-requests');
+  if (!root || !list || !tasks) return;
+  const main = admin ? 'operations' : 'shipments',
+    trial = !admin && !!trialMode;
+  const filters = [
+    ['', 'Recent'],
+    ['label_created', 'Awaiting Pickup'],
+    ['moving', 'On the Way'],
+    ['delivered', 'Delivered'],
+    ['exception', 'Exceptions'],
   ];
-  root.innerHTML = `<nav aria-label="${admin ? 'Live Operations' : 'Shipment Activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${glyph({ ready: 'label', moving: 'van', delivered: 'check', exception: 'stop', requests: 'mail' }[id], 19)}${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
-  const statusLine = root.querySelector('p');
+  root.innerHTML = `<div class="dash-tabs" role="group" aria-label="Filter shipments">
+   ${filters.map(([id, label]) => `<button type="button" aria-pressed="${id === ''}" data-overview="${id}">${label} <b>–</b></button>`).join('')}
+  </div><label class="dash-compact"><span class="sr-only">Filter shipments</span><select id="dash-filter">
+  ${filters.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label>`;
+  const select = $('#dash-filter'),
+    more = $('#all-shipments'),
+    tabs = [...root.querySelectorAll('[data-overview]')];
+  const statusLine = $('#dash-fresh'),
+    coverage = $('#dash-coverage'),
+    refresh = $('#dash-reload');
   const owner = session.user.id,
-    scope = admin ? 'operations' : trialMode ? 'trial' : 'owner';
-  const valid = () => version === routeVersion && root.isConnected && session?.user?.id === owner;
-  let last = '';
+    scope = admin ? 'operations' : trial ? 'trial' : 'owner';
+  const valid = () =>
+    version === routeVersion && root.isConnected && session?.user?.id === owner && !!isAdmin() === admin;
+  let revision = 0,
+    hasRows = false,
+    lastList = '',
+    lastTasks = '',
+    knownRequests = null,
+    counts = null;
+  function choose(value) {
+    if (!valid() || !filters.some(([k]) => k === value)) return;
+    revision++;
+    select.value = value;
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.overview === value));
+    more.href = '#' + main + (value ? '/status~' + value : '');
+    more.setAttribute(
+      'aria-label',
+      'View all ' + (value ? filters.find(([id]) => id === value)[1].toLowerCase() + ' shipments' : 'shipments'),
+    );
+    hasRows = false;
+    lastList = '';
+    coverage.textContent = '';
+    list.innerHTML = '<p role="status" class="dash-wait">Loading shipments…</p>';
+    list.setAttribute('aria-busy', 'true');
+    feed.run(true);
+  }
   const feed = liveReads({
     isCurrent: valid,
     interval: 30000,
     async read() {
-      const data = await rpc('account_summary', { p_ops: admin });
-      if (!valid()) return;
-      if (!data || data.scope !== scope || counters.some(([id]) => !Number.isInteger(data[id]) || data[id] < 0))
-        throw Error();
-      if (last !== JSON.stringify(data)) {
-        for (const [id] of counters) {
-          const field = root.querySelector(`[data-count="${id}"]`),
-            value = Number(data[id]).toLocaleString('en-US');
-          if (field.textContent !== value) {
-            field.textContent = value;
-            if (last) revealPanel(field);
-          }
+      const run = revision,
+        filter = select.value;
+      const [queue, summary] = await Promise.allSettled([
+        rpc('workspace', { p_ops: admin, p_search: '', p_status: filter, p_offset: 0, p_trial: trial }).then(
+          (data) => validatedQueue(data, trial),
+        ),
+        rpc('account_summary', { p_ops: admin }),
+      ]);
+      if (!valid() || revision !== run) return false;
+      const ok =
+        summary.status === 'fulfilled' &&
+        summary.value?.scope === scope &&
+        Number.isInteger(summary.value.requests) &&
+        summary.value.requests >= 0;
+      if (ok) knownRequests = summary.value.requests;
+      if (queue.status === 'fulfilled') {
+        const data = queue.value;
+        counts = data.counts;
+        filters.forEach(([id, label], i) => {
+          const count = counts[id || 'all'];
+          const n = Number.isInteger(count) && count >= 0 ? count.toLocaleString('en-US') : '–';
+          tabs[i].querySelector('b').textContent = n;
+          const caption = label + ' (' + n + ')';
+          if (select.options[i].textContent !== caption) select.options[i].textContent = caption;
+        });
+        const entries = data.items.slice(0, 4);
+        const html = entries.length
+          ? entries.map((s) => overviewParcel(s, admin)).join('')
+          : `<div class="dash-empty">${glyph('box', 38)}<h3>${filter ? 'No Matching Shipments' : 'No Shipments Yet'}</h3>
+       ${filter ? '<button class="plain" type="button" data-return-to-all>Show Recent Shipments</button>' : admin ? '<p>New bookings will appear here.</p>' : '<p>Create a shipping label to start tracking your first package.</p><a href="#ship" class="btn outline">Create a Shipment</a>'}</div>`;
+        if (html !== lastList) {
+          const focus = list.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+          list.innerHTML = html;
+          lastList = html;
+          if (focus)
+            ([...list.querySelectorAll('a')].find((el) => el.getAttribute('href') === focus) || more).focus({
+              preventScroll: true,
+            });
+          const back = list.querySelector('[data-return-to-all]');
+          if (back)
+            back.onclick = () => {
+              (select.offsetWidth ? select : tabs[0]).focus({ preventScroll: true });
+              choose('');
+            };
         }
-        last = JSON.stringify(data);
+        coverage.textContent = entries.length
+          ? 'Showing ' + entries.length + ' of ' + data.total.toLocaleString('en-US')
+          : '';
+        hasRows = true;
+        list.setAttribute('aria-busy', 'false');
       }
+      const markup = overviewTasks(admin, counts, knownRequests);
+      if (markup !== lastTasks) {
+        const focus = tasks.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+        tasks.innerHTML = lastTasks = markup;
+        if (focus)
+          ([...tasks.querySelectorAll('a')].find((el) => el.getAttribute('href') === focus) || more).focus({
+            preventScroll: true,
+          });
+      }
+      if (queue.status !== 'fulfilled' || !ok) throw Error('Dashboard update incomplete');
     },
     report(state) {
-      const scopeLabel = admin ? 'Live Shipments Only' : trialMode ? 'Private Trial Activity' : 'Your Activity';
-      statusLine.textContent = scopeLabel + ' · ' + connectionLabel(state);
-      if (state.name === 'failed' || state.name === 'offline') {
-        const retry = document.createElement('button');
-        retry.type = 'button';
-        retry.className = 'plain';
-        retry.textContent = 'Try Again';
-        retry.onclick = () => feed.run(true);
-        statusLine.append(' ', retry);
+      statusLine.textContent = connectionLabel(state);
+      statusLine.classList.toggle('is-delayed', ['failed', 'offline'].includes(state.name));
+      if (!hasRows && (state.name === 'failed' || state.name === 'offline')) {
+        list.setAttribute('aria-busy', 'false');
+        list.innerHTML = '<p class="dash-wait">Shipment details are unavailable. Use Refresh to try again.</p>';
       }
     },
   });
+  tabs.forEach(
+    (tab) =>
+      (tab.onclick = () => {
+        if (tab.dataset.overview !== select.value) choose(tab.dataset.overview);
+      }),
+  );
+  select.onchange = () => choose(select.value);
+  refresh.onclick = () => feed.run(true);
   attachReads(feed);
-  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + owner;
   privateUpdates(
-    topic,
+    admin ? 'fulfillment-ops' : 'fulfillment-owner:' + owner,
     { workspace_changed: () => feed.signal(), desk_changed: () => feed.signal() },
     feed.connection,
   );
@@ -8784,8 +9071,10 @@ function updateAccountHeader() {
   const button = document.getElementById('account-link');
   button.textContent = user ? name + ' ▾' : 'Register / Sign In';
   button.title = user ? 'Your account: ' + name : 'Register or sign in';
-  button.setAttribute('aria-haspopup', user ? 'false' : 'true');
+  button.removeAttribute('aria-haspopup');
+  button.setAttribute('aria-controls', 'account-popover');
   updateSiteLinks();
+  refreshAccountMenu(user);
 }
 
 const authScreenNames = {
@@ -11052,10 +11341,6 @@ function closeAccountMenu() {
 }
 accountButton.onclick = () => {
   closeSitePanel();
-  if (session) {
-    location.hash = 'account';
-    return;
-  }
   const opening = accountButton.getAttribute('aria-expanded') !== 'true';
   smoothDisclosure(accountPopover, opening);
   accountButton.setAttribute('aria-expanded', String(opening));

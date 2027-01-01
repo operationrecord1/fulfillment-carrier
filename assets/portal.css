@@ -11679,3 +11679,1139 @@ body :where(a, button, summary, input, textarea, select, [tabindex]):focus-visib
     line-height: 1.38;
   }
 }
+
+/* Signed-in navigation. Keep utility links on the header baseline. */
+body .utility .account-popover[data-mode]:not([data-mode="guest"]) {
+  padding: 6px 12px;
+  width: min(280px, 100vw - 36px);
+  border-radius: 8px;
+  text-align: left;
+}
+body .utility .account-popover .signed-links {
+  display: block;
+  padding: 0;
+  margin: 0;
+}
+body .utility .signed-links :is(a, button.plain) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  gap: 12px;
+  min-height: 45px;
+  white-space: normal;
+  color: var(--navy);
+  padding: 10px 8px;
+  margin: 0;
+  border-radius: 4px;
+  font: 610 15px/1.38 var(--font);
+  text-align: left;
+}
+body .utility .signed-links svg {
+  color: var(--blue);
+  flex: none;
+}
+body .utility .signed-links button.plain {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+body .signed-links [role="alert"]:not(:empty) {
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 8px;
+  color: #a21329;
+}
+/* Shipment overview. Only the current task is prominent. */
+#app :is(.post-office, .parcel-desk) {
+  padding-block: clamp(24px, 3.2vw, 48px) clamp(48px, 6vw, 92px);
+}
+#app :is(.post-office, .parcel-desk) .workspace-title {
+  gap: 12px 20px;
+  margin: 0 0 clamp(22px, 2.45vw, 36px);
+}
+#app :is(.post-office, .parcel-desk) .workspace-title h1 {
+  font-size: clamp(30px, 3.1vw, 44px);
+  line-height: 1.14;
+}
+#app .post-office h2,
+#app .parcel-desk h2 {
+  font: 740 clamp(20px, 1.68vw, 24px) / 1.25 var(--display);
+  margin: 0;
+  letter-spacing: -0.025em;
+  color: var(--navy);
+}
+#app .post-office .dash-buttons,
+#app .post-office .profile-trigger,
+.dash-heading,
+.dash-heading > a,
+.dash-track-links,
+.dash-end,
+#app .dash-end button,
+.desk-back,
+#app .parcel-desk :is(#more-filters, #more-tools) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#app .post-office .dash-buttons {
+  gap: 10px clamp(14px, 1.9vw, 25px);
+  flex-wrap: wrap;
+}
+#app .post-office .profile-trigger,
+#app .parcel-desk :is(#more-filters, #more-tools) {
+  font: 630 15px/1.32 var(--font);
+  min-height: 42px;
+  padding: 5px 0;
+  color: var(--blue);
+}
+#app .profile-trigger svg:last-child,
+#app .parcel-desk [aria-controls] svg:last-child {
+  transition: rotate 0.19s var(--ease-out);
+  flex: none;
+}
+#app .profile-trigger[aria-expanded="true"] svg:last-child,
+#app .parcel-desk :is(#more-filters, #more-tools)[aria-expanded="true"] svg:last-child {
+  rotate: 180deg;
+}
+#app .post-office .profile-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.4fr);
+  gap: 16px 24px;
+  align-items: center;
+  padding: 22px clamp(16px, 2.2vw, 26px);
+  border-radius: 8px;
+  margin: 0 0 24px;
+}
+#app .post-office .profile-side :is(.profile-contact, .profile-links) {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+#app .post-office .profile-links {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 5px 16px;
+}
+#app .post-office .profile-links a,
+#app .post-office .profile-links .plain {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  line-height: 1.35;
+  font-size: 14px;
+  text-align: left;
+}
+#app .post-office .profile-links .btn {
+  min-height: 41px;
+  padding: 9px 16px;
+  justify-content: center;
+}
+#app .post-office .profile-result {
+  grid-column: 1/-1;
+  margin: 0;
+}
+#app .post-office #message:empty,
+.post-office .profile-result:empty,
+#dash-issue:empty,
+#dash-requests:empty {
+  display: none;
+}
+.post-office .draft-notice,
+.post-office .trial-ribbon {
+  margin: 0 0 21px;
+}
+.post-office .dash-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 29%, 370px);
+  align-items: start;
+  gap: clamp(26px, 3.15vw, 46px);
+  border-top: 1px solid var(--line);
+  padding-top: clamp(20px, 2.15vw, 32px);
+}
+.dash-heading,
+.dash-end,
+.dash-track-links {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#app .dash-heading {
+  margin-bottom: 13px;
+}
+#app .dash-heading > a {
+  font: 650 15px/1.35 var(--font);
+  min-height: 34px;
+}
+#app .post-office #account-numbers {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#account-numbers .dash-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 7px;
+  background: var(--fog);
+}
+#account-numbers .dash-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: auto;
+  gap: 6px;
+  min-height: 44px;
+  border: 0;
+  padding: 9px 8px;
+  border-radius: 5px;
+  color: #38516c;
+  background: transparent;
+  font: 595 14px/1.32 var(--font);
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+#account-numbers .dash-tabs button b {
+  font-weight: 740;
+  font-variant-numeric: tabular-nums;
+  color: inherit;
+  letter-spacing: 0.01em;
+}
+#account-numbers .dash-tabs button[aria-pressed="true"] {
+  color: white;
+  background: var(--navy);
+}
+#account-numbers .dash-compact {
+  display: none;
+}
+#app #dash-parcels {
+  min-height: 100px;
+}
+#app .dash-parcel {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1.16fr) minmax(197px, auto) 17px;
+  align-items: center;
+  gap: 7px clamp(10px, 1.1vw, 17px);
+  padding: 22px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--blue);
+  transition: background-color 0.15s ease;
+}
+#app .dash-parcel.complete {
+  color: var(--green);
+}
+#app .dash-parcel.interrupted {
+  color: #a33821;
+}
+#app .dash-parcel.closed {
+  color: var(--muted);
+}
+#app .progress-emblem {
+  width: 46px;
+  height: 46px;
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+#app .progress-emblem .progress-loop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+#app .dash-package,
+#app .dash-detail {
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  line-height: 1.38;
+  font-size: 14px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+#app .dash-package strong {
+  font-size: 17px;
+  font-weight: 680;
+  line-height: 1.32;
+  color: var(--navy);
+}
+#app :is(.complete, .interrupted, .closed) .dash-package strong {
+  color: var(--green);
+}
+#app .interrupted .dash-package strong {
+  color: #a33821;
+}
+#app .closed .dash-package strong {
+  color: var(--muted);
+}
+#app .dash-route > span:first-child {
+  color: var(--blue);
+  padding-inline: 2px;
+}
+#app .dash-detail {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#app .dash-code {
+  color: var(--blue);
+  font: 610 14px/1.4 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.018em;
+}
+#app .dash-parcel > svg {
+  color: var(--blue);
+}
+#app .dash-end {
+  margin-top: 13px;
+  gap: 5px 12px;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#app .dash-end > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 16px;
+}
+#dash-coverage {
+  font-weight: 610;
+  color: var(--ink);
+}
+#dash-coverage:empty {
+  display: none;
+}
+#app .dash-end button {
+  font: 620 14px/1.4 var(--font);
+  min-height: 40px;
+  color: var(--blue);
+  padding: 4px 0;
+}
+#app .dash-wait,
+#app .dash-empty {
+  padding: 48px 8px;
+  text-align: center;
+  color: var(--secondary);
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+#app .dash-empty h3 {
+  margin: 10px 0;
+  font-size: 21px;
+}
+#app .dash-empty p {
+  margin: 0 auto 16px;
+  max-width: 42ch;
+}
+#app .dash-aside {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(24px, 2.7vw, 38px);
+  min-width: 0;
+}
+#app .dash-aside h2 {
+  margin-bottom: 13px;
+}
+#app .dash-aside :is(.dash-track, #dash-requests:not(:empty)) {
+  margin-bottom: 26px;
+}
+#app #dash-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 50px;
+  gap: 0;
+  margin: 18px 0 0;
+}
+#app #dash-track input {
+  margin: 0;
+  min-height: 50px;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #7990aa;
+  border-right: 0;
+  border-radius: 5px 0 0 5px;
+  color: var(--ink);
+  font: 450 16px/1.4 var(--font);
+  padding: 10px 12px;
+}
+#app #dash-track input:focus {
+  outline: 3px solid #2277c350;
+  outline-offset: 0;
+  border-color: var(--blue);
+}
+#app #dash-track .btn {
+  min-width: 0;
+  min-height: 50px;
+  border-radius: 0 5px 5px 0;
+  padding: 0;
+  width: 100%;
+  justify-content: center;
+}
+#app #dash-track input[aria-invalid="true"] {
+  border-color: #9c1a33;
+}
+#app #dash-issue:not(:empty),
+#app #dash-fresh.is-delayed {
+  color: #9f2335;
+  font-size: 14px;
+  line-height: 1.48;
+}
+#app #dash-issue:not(:empty) {
+  margin: 8px 0;
+}
+#app .dash-track-links {
+  gap: 2px 10px;
+  margin: 5px 0;
+}
+#app .dash-track-links :is(a, button) {
+  font: 620 13px/1.35 var(--font);
+  color: var(--blue);
+  min-height: 40px;
+  padding: 5px 0;
+  display: flex;
+  align-items: center;
+}
+#app .dash-utilities a,
+#app .dash-aside .task-link {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr) 15px;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  width: 100%;
+  color: var(--blue);
+  font: 605 15px/1.4 var(--font);
+  padding: 12px 2px;
+  border-top: 1px solid var(--line);
+  transition: background-color 0.15s ease;
+}
+#app .dash-utilities a:last-child,
+#app .dash-aside .task-link:last-child {
+  border-bottom: 1px solid var(--line);
+}
+#app .dash-aside .task-link {
+  grid-template-columns: minmax(0, 1fr) auto 15px;
+  color: var(--navy);
+}
+#app .dash-aside .task-link strong {
+  font: 750 17px/1.35 var(--display);
+  color: var(--blue);
+  font-variant-numeric: tabular-nums;
+}
+/* Keep the list close to the search field at every width. */
+#app .parcel-desk .workspace-title {
+  align-items: flex-end;
+  margin-bottom: 18px;
+}
+#app .parcel-desk .desk-back {
+  width: fit-content;
+  padding: 3px 0 8px;
+  font-size: 14px;
+  font-weight: 620;
+}
+#app .desk-back svg {
+  rotate: 180deg;
+}
+#app .parcel-desk .desk-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+#app .parcel-desk .workspace-modes,
+#app .parcel-desk .case-tools {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+#app .parcel-desk .case-tools {
+  flex-wrap: wrap;
+  gap: 4px clamp(12px, 1.7vw, 24px);
+}
+#app .parcel-desk .case-tools .text-action {
+  font: 610 14px/1.42 var(--font);
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+  color: var(--blue);
+}
+#app .parcel-desk .case-tools a svg {
+  display: none;
+}
+#app .parcel-desk :is(#more-filters, #more-tools),
+#app .parcel-desk button[type="submit"] > svg {
+  display: none;
+}
+#app .parcel-desk .workspace-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 25%) auto;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+}
+#app .parcel-desk .workspace-search label {
+  margin: 0;
+  padding: 0;
+  grid-column: auto;
+}
+#app .parcel-desk .workspace-search :is(input, select, button) {
+  margin: 0;
+  height: 46px;
+  min-height: 46px;
+}
+#app .parcel-desk .workspace-search .input-icon svg {
+  bottom: 13px;
+}
+#app .parcel-desk .workspace-search .btn {
+  justify-content: center;
+  min-width: 100px;
+}
+#app .parcel-desk .status-strip {
+  margin: 20px 0 0;
+  border-radius: 7px;
+}
+#app .parcel-desk .status-strip button {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 15px clamp(9px, 1.2vw, 18px);
+}
+#app .parcel-desk .status-strip button strong {
+  font-size: 22px;
+}
+#app .parcel-desk .pickup-queue {
+  margin: 19px 0 0;
+  padding: 0;
+}
+#app .parcel-desk .queue-heading {
+  margin-bottom: 8px;
+}
+#app .parcel-desk .queue-heading h2 {
+  font-size: 18px;
+}
+#app .parcel-desk .queue-tasks {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+#app .parcel-desk .queue-tasks:has(button:nth-child(4):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#app .parcel-desk .queue-tasks button {
+  padding: 9px clamp(9px, 1.2vw, 18px);
+  font-size: 14px;
+  min-height: 46px;
+}
+#app .parcel-desk .list-controls {
+  margin: 12px 0 8px;
+  gap: 3px 14px;
+}
+#app .parcel-desk .list-switch .plain {
+  min-height: 40px;
+  padding: 6px 0;
+}
+#app .parcel-desk .queue-hint:not([hidden]) {
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+@media (hover: hover) and (pointer: fine) {
+  body .utility .signed-links :is(a, button):hover,
+  #app .dash-parcel:hover,
+  #app .dash-aside :is(.dash-utilities a, .task-link):hover {
+    background: var(--paper);
+  }
+  #account-numbers .dash-tabs button[aria-pressed="false"]:hover {
+    background: #e2ebf6;
+  }
+}
+@media (min-width: 901px) and (max-width: 1250px) {
+  #app .post-office .dash-body {
+    grid-template-columns: minmax(0, 1fr) minmax(272px, 30%);
+    gap: 22px;
+  }
+  #app .post-office .dash-aside {
+    padding-left: 22px;
+  }
+  #account-numbers .dash-tabs button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 5px;
+    font-size: 13px;
+  }
+  #account-numbers .dash-tabs button b {
+    font-size: 16px;
+  }
+  #app .dash-parcel {
+    padding-inline: 1px;
+    column-gap: 9px;
+  }
+  #app .dash-code {
+    font-size: 13px;
+  }
+  #app .dash-detail {
+    font-size: 13px;
+  }
+  #app .parcel-desk .status-strip button span svg {
+    display: none;
+  }
+  #app .parcel-desk .case-tools {
+    gap: 3px 13px;
+  }
+  #app .post-office .profile-side {
+    grid-template-columns: 1fr 1fr;
+  }
+  #app .post-office .profile-links {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 900px) {
+  #app .post-office .dash-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  #app .post-office .dash-aside {
+    padding: 24px 0 0;
+    border: 0;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 10px 28px;
+  }
+  #app .post-office .dash-aside .dash-utilities {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  #app .post-office .profile-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 20px;
+  }
+  #app .post-office .profile-links {
+    display: flex;
+    flex-wrap: wrap;
+    flex-direction: row;
+    justify-content: space-between;
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    padding-top: 10px;
+  }
+  #app .parcel-desk .desk-tools {
+    gap: 4px 12px;
+    padding: 0 0 10px;
+    margin-bottom: 12px;
+  }
+  #app .parcel-desk .case-tools {
+    width: 100%;
+    gap: 2px 16px;
+  }
+  #app .parcel-desk .case-tools .text-action {
+    min-height: 42px;
+  }
+  #app .parcel-desk :is(#more-filters, #more-tools) {
+    display: inline-flex;
+    justify-content: center;
+    gap: 5px;
+    font-size: 14px;
+  }
+  #app .parcel-desk .workspace-search {
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 25%) auto auto;
+    gap: 10px;
+  }
+  #app .parcel-desk .workspace-search .btn {
+    min-width: 46px;
+    justify-self: stretch;
+    padding: 0 10px;
+  }
+  #app .parcel-desk .workspace-search .btn span {
+    display: none;
+  }
+  #app .parcel-desk .workspace-search .input-icon > svg {
+    display: none;
+  }
+  #app .parcel-desk .workspace-search .input-icon input[type="search"] {
+    padding-inline: 12px;
+  }
+  #app .parcel-desk button[type="submit"] > svg {
+    display: block;
+  }
+  #app .parcel-desk .status-strip {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-top: 13px;
+  }
+  #app .parcel-desk .status-strip button {
+    flex-direction: column;
+    justify-content: center;
+    padding: 10px 6px;
+    gap: 4px;
+    grid-column: auto;
+    border: 0;
+    box-shadow: inset 0 0 0 0.5px var(--line);
+  }
+  #app .parcel-desk .status-strip button span svg {
+    display: none;
+  }
+  #app .parcel-desk .queue-tasks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #app .parcel-desk .queue-tasks button {
+    border: 0;
+    box-shadow: inset 0 0 0 0.5px var(--line);
+  }
+  #app .parcel-desk .list-health {
+    gap: 2px 12px;
+  }
+  #app .parcel-desk .list-health span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 760px) {
+  #account-numbers .dash-tabs {
+    display: none;
+  }
+  #account-numbers .dash-compact {
+    display: block;
+    width: 100%;
+  }
+  #app #account-numbers select {
+    width: 100%;
+    font: 600 16px/1.4 var(--font);
+    color: var(--navy);
+    height: 46px;
+    border-radius: 5px;
+    border: 1px solid #b8c8d9;
+    background-color: var(--paper);
+    padding: 8px 12px;
+    margin: 0;
+  }
+  #app .parcel-desk .workspace-search {
+    grid-template-columns: minmax(0, 1fr) auto 46px;
+    gap: 8px 10px;
+  }
+  #app .parcel-desk .workspace-search label:first-child {
+    grid-column: 1/3;
+  }
+  #app .parcel-desk .workspace-search .btn {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  #app .parcel-desk .workspace-search .filter-select {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #app .parcel-desk .workspace-search #more-filters {
+    grid-column: 2/4;
+    grid-row: 2;
+    justify-self: end;
+  }
+  #app .parcel-desk .workspace-search select {
+    padding-inline: 10px 24px;
+    font-size: 16px;
+  }
+  #app .parcel-desk .workspace-search .input-icon input[type="search"] {
+    padding-inline: 12px;
+  }
+  #app .parcel-desk .workspace-title,
+  #app .post-office .workspace-title {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  #app :is(.post-office, .parcel-desk) .workspace-title .btn {
+    font-size: 14px;
+    min-height: 44px;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  #app .post-office .profile-trigger {
+    font-size: 14px;
+  }
+  #app .parcel-desk .status-strip button span {
+    font-size: 13px;
+  }
+  #app .parcel-desk .queue-tasks:has(button:nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .parcel-desk .list-controls {
+    margin: 8px 0 5px;
+  }
+  #app .parcel-desk .list-health {
+    display: grid;
+    font-size: 14px;
+  }
+}
+@media (max-width: 620px) {
+  #app .post-office .dash-buttons {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px 10px;
+  }
+  #app .post-office .dash-body {
+    padding-top: 16px;
+    gap: 16px;
+  }
+  #app .post-office .dash-aside {
+    display: block;
+  }
+  #app .dash-heading {
+    margin-bottom: 8px;
+  }
+  #app .dash-parcel {
+    grid-template-columns: 40px minmax(0, 1fr) 16px;
+    grid-template-rows: auto auto;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 16px 1px;
+  }
+  #app .progress-emblem {
+    width: 40px;
+    height: 40px;
+    grid-row: 1/3;
+    align-self: start;
+  }
+  #app .dash-package,
+  #app .dash-detail {
+    grid-column: 2;
+    gap: 2px;
+    font-size: 14px;
+    text-align: left;
+  }
+  #app .dash-code {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  #app .dash-parcel > svg {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  #app .dash-detail time {
+    font-size: 13px;
+  }
+  #app .dash-end {
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+  #app .dash-end > div {
+    display: grid;
+  }
+  #app .dash-end button {
+    flex: none;
+  }
+  #app .post-office .profile-side {
+    grid-template-columns: 1fr;
+    gap: 13px;
+    padding: 14px;
+  }
+  #app .post-office .profile-links {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 14px;
+  }
+  #app .parcel-desk .queue-tasks,
+  #app .parcel-desk .status-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .parcel-desk :is(.status-strip, .queue-tasks) button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+  #app .parcel-desk .status-strip button {
+    justify-content: space-between;
+    flex-direction: row;
+    padding: 10px;
+    min-height: 44px;
+  }
+  #app .parcel-desk .status-strip button strong {
+    font-size: 17px;
+  }
+  #app .parcel-desk .workspace-modes a {
+    min-height: 40px;
+    padding: 9px 12px;
+  }
+  #app .parcel-desk .workspace-modes a span {
+    display: none;
+  }
+  #app .parcel-desk .parcel-row {
+    padding: 17px 0;
+    gap: 12px;
+  }
+  #app .parcel-desk .row-links {
+    gap: 4px 15px;
+  }
+  #app .parcel-desk .row-links :is(a, button) {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+  #app .parcel-desk .desk-tools {
+    padding-bottom: 8px;
+  }
+  #app .parcel-desk .case-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .parcel-desk .list-switch {
+    gap: 4px 12px;
+  }
+  #app .parcel-desk .list-health span {
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 430px) {
+  #app .parcel-desk .list-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px 10px;
+  }
+  #app .parcel-desk .list-switch {
+    display: grid;
+    gap: 0;
+    justify-items: end;
+    align-self: start;
+  }
+  #app .parcel-desk .list-switch .plain {
+    font-size: 13px;
+  }
+  #app .parcel-desk .queue-heading > span {
+    display: block;
+  }
+  #app .parcel-desk .workspace-search {
+    gap: 8px;
+  }
+  #app .parcel-desk .workspace-search #more-filters {
+    grid-column: 2/4;
+  }
+  #app .dash-parcel {
+    gap: 4px 9px;
+  }
+  #app .parcel-desk .workspace-title {
+    gap: 8px;
+  }
+}
+@media (max-width: 359px) {
+  #app .post-office .dash-buttons,
+  #app .post-office .profile-links {
+    display: flex;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #app .post-office .profile-trigger {
+    align-self: flex-start;
+  }
+  #app :is(.parcel-desk, .post-office) .workspace-title .btn {
+    width: 100%;
+  }
+  #app .dash-parcel {
+    grid-template-columns: 32px minmax(0, 1fr) 14px;
+    gap: 4px 7px;
+  }
+  #app .progress-emblem {
+    width: 32px;
+    height: 32px;
+  }
+  #app .progress-emblem svg:not(.progress-loop) {
+    width: 15px;
+    height: 15px;
+  }
+  #app .dash-detail {
+    grid-column: 1/4;
+    gap: 3px;
+    margin-top: 4px;
+  }
+  #app .dash-code {
+    font-size: 13px;
+  }
+  #app .dash-end {
+    flex-wrap: wrap;
+    gap: 0;
+  }
+  #app .dash-heading > a {
+    font-size: 14px;
+  }
+  #app .dash-track-links {
+    display: block;
+  }
+  #app .post-office .profile-links .plain {
+    min-height: 44px;
+  }
+  #app .parcel-desk .workspace-search .filter-select {
+    grid-column: 1/-1;
+  }
+  #app .parcel-desk .workspace-search #more-filters {
+    grid-column: 1/-1;
+    grid-row: 3;
+    justify-self: start;
+    min-height: 40px;
+    height: 40px;
+  }
+  #app .parcel-desk .queue-tasks,
+  #app .parcel-desk .status-strip,
+  #app .parcel-desk .queue-tasks:has(button:nth-child(4):last-child),
+  #app .parcel-desk .case-tools,
+  #app .parcel-desk .list-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .parcel-desk .list-switch {
+    display: flex;
+    justify-content: space-between;
+  }
+  #app .parcel-desk .list-health span {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #app :is(.post-office, .parcel-desk) :is(a, button, svg) {
+    transition: none !important;
+  }
+}
+
+#app #dash-jump {
+  display: none;
+}
+#app .dash-track,
+#app #dash-requests {
+  scroll-margin-top: 18px;
+}
+@media (max-width: 900px) {
+  #app .dash-picker {
+    display: grid;
+    align-items: center;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  #app #dash-jump {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 6px;
+    min-height: 44px;
+    color: var(--blue);
+    font: 650 14px/1.4 var(--font);
+  }
+  #app .parcel-desk :is(#more-filters, #more-tools) {
+    padding-inline: 4px;
+  }
+  #app .parcel-desk .workspace-search .filter-select select {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  #app #account-numbers .dash-tabs button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 4px;
+    font-size: 13px;
+  }
+  #app #account-numbers .dash-tabs button b {
+    font-size: 16px;
+  }
+}
+@media (max-width: 620px) {
+  #app .parcel-desk .workspace-title {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 8px;
+  }
+  #app .parcel-desk .workspace-title > div {
+    display: contents;
+  }
+  #app .parcel-desk .desk-back {
+    grid-area: 1/1;
+    padding: 4px 0;
+    min-height: 42px;
+  }
+  #app .parcel-desk .workspace-title h1 {
+    grid-area: 2/1/3/-1;
+  }
+  #app .parcel-desk .workspace-title .desk-create {
+    grid-area: 1/2;
+    min-height: 42px;
+    font-size: 14px;
+    padding: 9px 12px;
+  }
+  #app .parcel-desk .parcel-row :is(.row-ident, .row-route, .row-state) {
+    gap: 3px;
+  }
+  #app .parcel-desk .row-ident .number-line {
+    margin: 0;
+  }
+  #app .parcel-desk .row-state {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 10px;
+    font-size: 14px;
+  }
+  #app .parcel-desk .row-state time {
+    font-size: 13px;
+  }
+  #app .parcel-desk .row-state .state-pill {
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+  #app .parcel-desk {
+    padding-top: 14px;
+  }
+  #app .parcel-desk .row-direct .btn {
+    min-height: 44px;
+  }
+  #app .parcel-desk .parcel-row {
+    row-gap: 10px;
+  }
+}
+@media (max-width: 375px) {
+  #app .parcel-desk .workspace-title .desk-create {
+    padding: 8px 10px;
+  }
+  #app .parcel-desk .workspace-title .desk-create > svg {
+    display: none;
+  }
+  #app .dash-picker {
+    gap: 6px;
+  }
+  #app #dash-jump {
+    padding-inline: 0;
+  }
+}
+@media (max-width: 319px) {
+  #app .dash-picker {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  #app #dash-jump {
+    justify-self: start;
+  }
+  #app .parcel-desk .workspace-title {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  #app .parcel-desk .workspace-title > div {
+    display: block;
+  }
+  #app .parcel-desk .workspace-title .desk-create > svg {
+    display: block;
+  }
+  #app .parcel-desk .desk-tools {
+    gap: 4px 6px;
+  }
+  #app .parcel-desk .workspace-modes a {
+    padding-inline: 9px;
+  }
+  #app .parcel-desk :is(#more-filters, #more-tools) {
+    padding-inline: 4px;
+  }
+}
