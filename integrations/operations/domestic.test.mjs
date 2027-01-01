@@ -24,26 +24,86 @@ const app=runInNewContext([
 ].join('\n'));
 const make=(lb,x,y,z)=>({weight:lb*.45359237,length:x*2.54,width:y*2.54,height:z*2.54});
 const packageIn=make(2,12,10,8);
-test('Fulfillment owns the customer experience and keeps legal details in the mailing block',()=>{
- const info=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
+test('Public pages show Fulfillment with the matching address and phone without activating pending email',()=>{
+ const pages=[...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>new URL(m[1]));
+ const graph=doc=>JSON.parse(doc.match(/<script id="page-data" type="application\/ld\+json">(.+?)<\/script>/)[1])['@graph'];
+ const info=graph(html).find(item=>item['@type']==='Organization');
  assert.equal(info.name,'Fulfillment');
  assert.equal(info.url,'https://fulfilment.site/');
- assert.equal(info.legalName,'Artisan Mart LLC');
+ assert.equal(info.address.streetAddress,'7901 4th St N, Ste 18005');
  assert.equal(info.address.postalCode,'33702');
  assert.equal(info.address.addressLocality,'St. Petersburg');
  assert.equal(info.address.addressRegion,'FL');
- for(const value of [info.legalName,info.address.streetAddress,info.address.addressLocality])assert.ok(js.includes(value));
- assert.equal(info.contactPoint.url,'https://fulfilment.site/#contact');
+ assert.equal(info.telephone,'+17272255768');
+ assert.equal(info.contactPoint.url,'https://fulfilment.site/contact/');
  assert.equal(info.contactPoint.areaServed,'US');
- for(const k of ['foundingDate','telephone','email'])assert.ok(!Object.hasOwn(info,k));
- assert.doesNotMatch(html+js,/artisanmart\.site|addison\s*mart|L26000147720|March 12, 2026|2026-03-12|727\D*225\D*5768|mailto:|tel:\+1|published business number|email app/i);
- assert.equal((html+js).match(/Artisan Mart LLC/gi)?.length,2);
- assert.doesNotMatch(fn('companyPage')+fn('renderFooter')+fn('contactPage'),/Artisan Mart|filing date|companyInfo\.(?:mail|phone|tel)/i);
- assert.match(fn('addressBlock'),/c\.legalName/);
+ assert.equal(info.contactPoint.telephone,info.telephone);
+ for(const k of ['legalName','foundingDate','email'])assert.ok(!Object.hasOwn(info,k));
+ assert.ok(!Object.hasOwn(info.contactPoint,'email'));
+ const contact=read('contact/index.html');
+ for(const value of [info.address.streetAddress,info.address.addressLocality,'support@fulfilment.site','domain@fulfilment.site','+1 (727) 225-5768','These inboxes are being set up.'])assert.ok(contact.includes(value),value);
+ const publicMarkup=pages.map(p=>read(p.pathname.slice(1)+'index.html')).join('\n');
+ assert.doesNotMatch(publicMarkup+js,/arti[s]an[\s-]*mart|addison\s*mart|L26000147720|March 12, 2026|2026-03-12|@gmail\.com|@yahoo\.com/i);
+ assert.doesNotMatch(publicMarkup,/mailto:|['"]legalName['"]/);
+ assert.match(fn('addressBlock'),/esc\(c\.name\)/);
+ assert.match(fn('supportAddress'),/inboxActive/);
+ assert.match(fn('inboxAddresses'),/inboxActive/);
+});
+test('The operating date is identified as business history, separate from filing dates and the copyright year',()=>{
+ const about=read('about/index.html');
+ assert.match(about,/Our business began on <time datetime="2025-11-08" class="business-since">November 8, 2025<\/time>\./);
+ assert.match(html,/<p class="carrier-intro">US Parcel Carrier .*?Since 2025<\/time>/);
+ for(const page of [html,about])assert.doesNotMatch(page,/foundingDate|datePublished|[Tt]wo years|2 years|incorporated on/);
+});
+test('Search pages expose unique canonical URLs, current content, contact links and no private shipment URLs',()=>{
+ const origin='https://fulfilment.site',maps=read('sitemap.xml'),urls=[...maps.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
+ assert.ok(urls.length>=16);
+ assert.equal(new Set(urls).size,urls.length);
+ assert.ok(read('robots.txt').includes('Sitemap: '+origin+'/sitemap.xml'));
+ const titles=new Set(),descs=new Set(),links=new Set(),initial=html.match(/portal\.js\?v=[a-f0-9]+/)[0];
+ for(const url of urls){
+  const {pathname,origin:actual}=new URL(url);
+  assert.equal(actual,origin);
+  assert.equal(url,actual+pathname);
+  assert.ok(pathname.endsWith('/'));
+  assert.doesNotMatch(pathname,/account|admin|requests|shipment[s]?\/|register|login|auth|email|[Ff][0-9a-f]{20}/);
+  const doc=read(pathname.slice(1)+'index.html');
+  assert.equal((doc.match(/<h1\b/g)||[]).length,1,url);
+  assert.equal((doc.match(/<title>/g)||[]).length,1,url);
+  assert.equal((doc.match(/rel="canonical"/g)||[]).length,1,url);
+  assert.ok(doc.includes('<link rel="canonical" href="'+url+'">'));
+  assert.ok(doc.includes('<meta property="og:url" content="'+url+'">'));
+  assert.ok(doc.includes('href="tel:+17272255768"'));
+  assert.match(doc,/<footer .*?<time datetime="2025-11-08" class="business-since">Since 2025<\/time>/s);
+  for(const email of ['support@fulfilment.site','domain@fulfilment.site'])assert.ok(doc.includes(email));
+  assert.ok(doc.includes(initial));
+  assert.doesNotMatch(doc,/Loading Fulfillment|undefined|<form(?! method="dialog")/);
+  if(pathname!=='/')assert.doesNotMatch(doc,/(?:href|src|srcset)="assets\//);
+  const data=JSON.parse(doc.match(/<script id="page-data" type="application\/ld\+json">(.+?)<\/script>/)[1])['@graph'];
+  assert.equal(data[2].provider['@id'],data[0]['@id']);
+  assert.equal(data[3].url,url);
+  assert.equal(data[3].name,doc.match(/<title>(.*?)<\/title>/)[1].replaceAll('&amp;','&'));
+  assert.equal(data[3].description,doc.match(/<meta name="description" content="([^"]+)"/)[1].replaceAll('&amp;','&'));
+  titles.add(data[3].name);descs.add(data[3].description);
+  for(const [,path] of doc.matchAll(/href="(\/[^"]*\/|\/)"/g))links.add(origin+path)
+ }
+ assert.equal(titles.size,urls.length);
+ assert.equal(descs.size,urls.length);
+ for(const url of urls)assert.ok(links.has(url),'Orphan URL '+url);
+ for(const link of links)assert.ok(urls.includes(link),'Unexpected page '+link);
+});
+test('Public URLs, saved hash links, and individual tracking lookups resolve to the correct views',()=>{
+ const location={pathname:'/tracking/',hash:''},publicPages={home:{path:'/'},track:{path:'/tracking/'},contact:{path:'/contact/'}};
+ const requested=runInNewContext(fn('requestedPage')+'\nrequestedPage',{location,publicPages});
+ assert.deepEqual([...requested()],['track','']);
+ location.hash='#email';assert.equal(requested()[0],'email');
+ location.hash='#track/F1234567890ABCDEF1234';assert.deepEqual([...requested()],['track','F1234567890ABCDEF1234']);
+ location.pathname='/contact/';location.hash='#app';assert.equal(requested()[0],'contact');
+ location.pathname='/';location.hash='#about';assert.equal(requested()[0],'about');
 });
 test('The old email link opens the private request workflow or provides account recovery',()=>{
  const user={id:'test'}, calls=[],app={innerHTML:'',querySelectorAll:()=>[]};
- const ctx={session:{user},routeVersion:8,app,createThread:(...args)=>calls.push(args),deskHead:()=>'',routeList:list=>list.map(x=>x[0]).join('|'),actionLink:key=>key,addressBlock:()=>'',contactLinks:()=>''};
+ const ctx={session:{user},routeVersion:8,app,createThread:(...args)=>calls.push(args),deskHead:()=>'',routeList:list=>list.map(x=>x[0]).join('|'),actionLink:key=>key,addressBlock:()=>'',contactLinks:()=>'',supportAddress:()=>''};
  const open=runInNewContext(fn('contactPage')+'\ncontactPage',ctx);
  open(true);assert.deepEqual(calls,[[8,'other','',true]]);
  ctx.session=null;open(true);

@@ -110,6 +110,226 @@ function message(text, kind = 'error') {
 function busy(form, on) {
   form.querySelectorAll('button').forEach((x) => (x.disabled = on));
 }
+const publicCompany = {
+  name: 'Fulfillment',
+  operatingSince: '2025-11-08',
+  url: 'https://fulfilment.site',
+  street: '7901 4th St N, Ste 18005',
+  city: 'St. Petersburg, FL 33702',
+  locality: 'St. Petersburg',
+  state: 'FL',
+  zip: '33702',
+  phone: '+1 (727) 225-5768',
+  tel: '+17272255768',
+  email: 'support@fulfilment.site',
+  domainEmail: 'domain@fulfilment.site',
+  inboxActive: false,
+};
+const publicPages = {
+  home: {
+    path: '/',
+    title: 'Fulfillment | US Parcel Carrier, Shipping & Package Tracking',
+    description:
+      'Ship a package in the United States with Fulfillment. Create a shipping label, request a pickup or track a package from the first scan to delivery.',
+  },
+  track: {
+    path: '/tracking/',
+    title: 'Track a Package | Fulfillment Tracking',
+    description:
+      'Track up to 25 Fulfillment packages without signing in. Enter tracking numbers or scan a label to see the latest recorded location and shipment history.',
+  },
+  services: {
+    path: '/shipping-services/',
+    title: 'US Shipping Services | Fulfillment',
+    description:
+      'Compare Standard and Express shipping, review package measurements and choose a delivery service for your US shipment.',
+  },
+  coverage: {
+    path: '/service-area/',
+    title: 'US Service Area | Fulfillment',
+    description:
+      'Check pickup and destination ZIP Codes for domestic package delivery. Review US service coverage and request help with a specific route.',
+  },
+  pickup: {
+    path: '/pickup/',
+    title: 'Request a Package Pickup | Fulfillment',
+    description:
+      'Prepare a package for pickup, request a collection window and learn what to expect when your shipment is collected.',
+  },
+  business: {
+    path: '/business-shipping/',
+    title: 'Business Shipping | Fulfillment',
+    description:
+      'Organize US business shipments, pickup addresses, order references and delivery tracking in your Fulfillment account.',
+  },
+  about: {
+    path: '/about/',
+    title: 'About Fulfillment | US Parcel Carrier Since 2025',
+    description:
+      'Our business began on November 8, 2025. Learn about Fulfillment package pickup and delivery in the United States and find our phone number and mailing address.',
+  },
+  contact: {
+    path: '/contact/',
+    title: 'Contact Fulfillment | Customer Support',
+    description:
+      'Call Fulfillment at +1 (727) 225-5768 or send a private message about a shipment, pickup or delivery. Find our business mailing address in St. Petersburg, Florida.',
+  },
+  support: {
+    path: '/support/',
+    title: 'Help Center | Fulfillment',
+    description:
+      'Find answers about sending a package, tracking a delivery, reporting damage and getting help with your Fulfillment account.',
+  },
+  guide: {
+    path: '/shipping-guide/',
+    title: 'Shipping Guide | Fulfillment',
+    description:
+      'Learn how to prepare your parcel, choose packaging, measure your shipment and attach a shipping label before pickup.',
+  },
+  'how-to-ship': {
+    path: '/how-to-ship/',
+    title: 'How to Ship a Package | Fulfillment',
+    description:
+      'Follow the steps to create a US shipment, print your label, prepare the package for pickup and share tracking with the recipient.',
+  },
+  returns: {
+    path: '/returns/',
+    title: 'Returning a Package | Fulfillment',
+    description:
+      'Check return instructions, prepare the correct label and follow the progress of a return shipment with Fulfillment.',
+  },
+  'tracking-support': {
+    path: '/tracking-help/',
+    title: 'Package Tracking Help | Fulfillment',
+    description:
+      'Find your tracking number, understand the latest scan and get help with missing updates or a package marked delivered.',
+  },
+  'proof-help': {
+    path: '/delivery-photos/',
+    title: 'Delivery Photos and Proof of Delivery | Fulfillment',
+    description:
+      'Learn when a delivery photo is available, how to view proof of delivery and what to do if you cannot find your package.',
+  },
+  privacy: {
+    path: '/privacy/',
+    title: 'Privacy Notice | Fulfillment',
+    description:
+      'Learn how Fulfillment handles shipment details, contact information, delivery photos and account data.',
+  },
+  safety: {
+    path: '/fraud-prevention/',
+    title: 'Protect Yourself from Shipping Fraud | Fulfillment',
+    description:
+      'Check a delivery message before following a link, protect your account and report suspicious requests to Fulfillment.',
+  },
+};
+function pageSchema(key) {
+  const c = publicCompany,
+    base = c.url + '/',
+    page = publicPages[key],
+    url = c.url + page.path;
+  const entity = { '@id': base + '#carrier' },
+    site = { '@id': base + '#website' },
+    service = { '@id': base + '#parcel-service' };
+  const us = { '@type': 'Country', name: 'United States' };
+  const contactPoint = {
+    '@type': 'ContactPoint',
+    contactType: 'Customer support',
+    telephone: c.tel,
+    url: c.url + publicPages.contact.path,
+    areaServed: 'US',
+    availableLanguage: 'English',
+  };
+  if (c.inboxActive) contactPoint.email = c.email;
+  const organization = {
+    '@type': 'Organization',
+    ...entity,
+    name: c.name,
+    url: base,
+    logo: base + '/assets/fulfillment.svg',
+    telephone: c.tel,
+    description:
+      'Fulfillment provides domestic parcel pickup, shipping, package tracking and delivery in the United States.',
+    areaServed: us,
+    contactPoint,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: c.street,
+      addressLocality: c.locality,
+      addressRegion: c.state,
+      postalCode: c.zip,
+      addressCountry: 'US',
+    },
+  };
+  const type = key === 'contact' ? 'ContactPage' : key === 'about' ? 'AboutPage' : 'WebPage';
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      organization,
+      { '@type': 'WebSite', ...site, name: c.name, url: base, inLanguage: 'en-US', publisher: entity },
+      {
+        '@type': 'Service',
+        ...service,
+        name: 'Fulfillment US Parcel Delivery',
+        serviceType: 'Domestic parcel shipping and delivery',
+        areaServed: us,
+        provider: entity,
+        url: c.url + publicPages.services.path,
+      },
+      {
+        '@type': type,
+        '@id': url + '#webpage',
+        url,
+        name: page.title,
+        description: page.description,
+        inLanguage: 'en-US',
+        isPartOf: site,
+        publisher: entity,
+        about: type === 'WebPage' ? service : entity,
+      },
+    ],
+  };
+}
+// Native public links are usable without JavaScript. The old #route links still
+// use the in-page router, including authenticated workflows and private lookups.
+function requestedPage() {
+  const path = Object.keys(publicPages).find((key) => publicPages[key].path === location.pathname);
+  const fragment = location.hash.slice(1);
+  if (!fragment || fragment === 'app') return [path || 'home', ''];
+  return fragment.split('/');
+}
+function setPageInformation(page, arg) {
+  const key = page || 'home';
+  const item = !arg && Object.hasOwn(publicPages, key) ? publicPages[key] : null;
+  const title =
+    item?.title || (Object.hasOwn(pageNames, page) ? pageNames[page] : 'Ship & Track') + ' | Fulfillment';
+  document.title = title;
+  const set = (selector, value) => {
+    const tag = document.head.querySelector(selector);
+    if (tag) tag.content = value;
+  };
+  const description = item?.description || 'Manage your Fulfillment shipments and account.';
+  set('meta[name="robots"]', item ? 'index,follow,max-image-preview:large' : 'noindex,nofollow');
+  set('meta[name="description"]', description);
+  set('meta[property="og:description"]', description);
+  set('meta[name="twitter:description"]', description);
+  set('meta[property="og:title"]', title);
+  set('meta[name="twitter:title"]', title);
+  const url = publicCompany.url + (item?.path || '/');
+  set('meta[property="og:url"]', url);
+  const canonical = document.head.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.href = url;
+  const data = document.getElementById('page-data');
+  if (data) data.textContent = item ? JSON.stringify(pageSchema(key)) : '{}';
+}
+function publicLinks(container) {
+  for (const a of container.querySelectorAll('a[href^="#"]')) {
+    const id = a.getAttribute('href').slice(1);
+    if (Object.hasOwn(publicPages, id) && !a.hasAttribute('data-login-return'))
+      a.setAttribute('href', publicPages[id].path);
+  }
+}
+
 // Timeout only reads and the idempotent reservation. Other mutations keep their
 // original semantics. Realtime packets invalidate data; never trust packet content.
 const boundedOperations = new Set([
@@ -1142,7 +1362,7 @@ function parcelVan() {
  <path d="M97 164h162v21H97Z" fill="#0c3669"/><path d="M96 165h123l-9 12H96Zm132 0h12l-9 12h-13Z" fill="#df1939" stroke="none"/>
  <path d="M98 185h274v13H98Z" fill="#103764"/><path d="M354 169h18v8h-18Z" fill="#ffcc66"/>
  <rect x="359" y="187" width="18" height="10" rx="3" fill="#dfeefa"/>
- <image href="assets/fulfillment.svg" x="118" y="109" width="121" height="24" preserveAspectRatio="xMidYMid meet"/>
+ <image href="/assets/fulfillment.svg" x="118" y="109" width="121" height="24" preserveAspectRatio="xMidYMid meet"/>
  <path d="M116 146h53m-41 6h29" stroke="#88a8c9" stroke-width="1.75"/>
  ${[147, 320].map((x) => `<g transform="translate(${x} 196)"><circle r="20" fill="#0b2446"/><circle r="10" fill="#dbedff"/><circle r="3" fill="#507fa9"/></g>`).join('')}
  <path d="M56 119h23m-49 16h41m-18 16h33m-22 18h13m-35 0h9" stroke="#517faa" stroke-width="3"/>
@@ -1187,7 +1407,7 @@ function deliverySketch(i) {
         `<g class="sketch-subject"><path d="m104 77 115-51 118 51v133H104Z" fill="#fff"/>
  <path d="m92 83 1-11 126-56 130 56v11L219 28Z" fill="#143d71"/><path d="M122 209v-106h194v106Z" fill="#406892"/>
  <path d="M122 103h194v36H122z" fill="#d9e9f9"/><path d="M122 115h194m-194 12h194M111 204v-22m216 22v-22" fill="none"/>
- <image x="152" y="57" width="133" height="27" href="assets/fulfillment.svg"/>${parcelSketch(145, 138, 0.65)}${parcelSketch(213, 105, 0.98)}${parcelSketch(90, 166, 0.45)}<path d="M293 212h71l17-86h14" stroke-width="6" fill="none"/><circle cx="356" cy="215" r="10" fill="#fff"/></g>`;
+ <image x="152" y="57" width="133" height="27" href="/assets/fulfillment.svg"/>${parcelSketch(145, 138, 0.65)}${parcelSketch(213, 105, 0.98)}${parcelSketch(90, 166, 0.45)}<path d="M293 212h71l17-86h14" stroke-width="6" fill="none"/><circle cx="356" cy="215" r="10" fill="#fff"/></g>`;
       break;
     case 2:
       part = city + cloud + floor + parcelVan() + mapPin(387, 40);
@@ -1516,13 +1736,19 @@ function renderFooter() {
   ];
   const footer = document.querySelector('.foot');
   footer.innerHTML = `<div class="foot-stripe"><div class="wide-frame foot-start">
-  <a href="#home" aria-label="Fulfillment Home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a>
-  <div class="foot-contacts"><a href="#requests">${glyph('file', 18)} My Requests</a><a href="#email">${glyph('mail', 19)} Message Support</a><a href="#support">${glyph('help', 19)} Help Center</a></div>
+  <a href="#home" aria-label="Fulfillment Home"><img alt="Fulfillment" width="210" height="28" src="/assets/fulfillment.svg"></a>
+  <div class="foot-contacts"><a href="tel:${companyInfo.tel}">${glyph('phone', 18)} ${esc(companyInfo.phone)}</a><a href="#email">${glyph('mail', 19)} Message Support</a><a href="#support">${glyph('help', 19)} Help Center</a></div>
   <button type="button" class="to-start" aria-label="Back to Top" title="Back to Top">${glyph('arrow', 20)}</button>
  </div></div>
  <div class="wide-frame">
   <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping Guide', sitemap: 'Site Map', operations: 'Manage Tracking', settings: 'Rate Settings', status: 'Tracking Guide', 'cancel-shipment': 'Cancel a Shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
-  <div class="business-footer"><div><strong>Fulfillment</strong><address><a href="#about">Business Mailing Address</a> · ${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States Service Area</a></div>
+  <div class="business-footer">
+   <div class="business-identity"><strong>Fulfillment</strong> · US Parcel Carrier <span class="business-year">· ${businessSince()}</span>
+    <address><a href="#about">Business Mailing Address</a> · ${companyInfo.street}, ${companyInfo.city}</address>
+    <a href="#coverage" class="service-region">${glyph('pin', 16)} United States Service Area</a>
+   </div>
+   <section class="footer-inboxes" aria-label="Fulfillment email addresses" data-nosnippet>${inboxAddresses()}${companyInfo.inboxActive ? '' : '<small>Email setup in progress. <a href="#email">Message us online</a> or call us.</small>'}</section>
+  </div>
   <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Fulfillment. All rights reserved.</span><nav aria-label="Legal and Safety"><a href="#safety">Protect Against Fraud</a><a href="#privacy">Privacy Notice</a><a href="#preferences">Preferences</a></nav></div>
   <p class="independent">For package returns, use the address on your return label.</p>
  </div>`;
@@ -1552,7 +1778,7 @@ function trackingForm(value = '') {
 }
 function trackingIntro(value) {
   return `<div class="track-intro"><div class="wide-frame"><div><h1>Track a Package</h1>
- <p>Enter up to 25 tracking numbers or scan a shipping label.</p>
+ <p>Enter up to 25 Fulfillment tracking numbers or scan a shipping label.</p>
  <div class="tracking-box" id="entry-box"><label for="tracking-input" class="sr-only">Tracking Numbers</label>${trackingForm(value)}</div></div>
  <aside class="number-guide" aria-label="Tracking Number Help"><h2>Find Your Tracking Number</h2>
  <p>Look below the barcode on your shipping label or check the message from your sender. A Fulfillment tracking number starts with F and has 21 characters.</p>
@@ -1657,11 +1883,17 @@ function bindPasswordFeedback() {
 }
 
 // Public contact details are separate from shipment addresses and user identities.
-const companyInfo = Object.freeze({
-  legalName: 'Artisan Mart LLC',
-  street: '7901 4th St N, Ste 18005',
-  city: 'St. Petersburg, FL 33702',
-});
+const companyInfo = Object.freeze(publicCompany);
+function businessSince(full = false) {
+  const date = companyInfo.operatingSince;
+  // A date without a clock time must never move to the previous day in US time zones.
+  const name = full
+    ? new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(
+        new Date(date + 'T00:00:00Z'),
+      )
+    : 'Since ' + date.slice(0, 4);
+  return `<time datetime="${esc(date)}" class="business-since">${esc(name)}</time>`;
+}
 const editorialPhotos = {
   office: [
     'preparing-labels.jpg',
@@ -1676,7 +1908,7 @@ const editorialPhotos = {
 };
 function editorialImage(key, priority = false) {
   const [file, w, h, alt] = editorialPhotos[key];
-  return `<img src="assets/${file}" width="${w}" height="${h}" alt="${esc(alt)}" ${priority ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
+  return `<img src="/assets/${file}" width="${w}" height="${h}" alt="${esc(alt)}" ${priority ? 'fetchpriority="high"' : 'loading="lazy"'}>`;
 }
 const requestTags = {
   pickup: 'Pickup',
@@ -1708,9 +1940,28 @@ function contactLinks() {
   const history = document.body.dataset.route === 'requests';
   return `<div class="contact-links"><a href="#email">${glyph('mail', 19)} Message Fulfillment</a><a href="${history ? '#account-help' : '#requests'}">${history ? glyph('user', 19) + ' Account Help' : glyph('file', 19) + ' My Requests'}</a></div>`;
 }
+function inboxAddresses() {
+  const c = companyInfo;
+  const channel = (label, mail) =>
+    `<div><dt>${label}</dt><dd>${c.inboxActive ? '<a href="mailto:' + esc(mail) + '">' + esc(mail) + '</a>' : esc(mail)}</dd></div>`;
+  return `<dl class="support-mail" data-nosnippet>${channel('Customer Support', c.email)}${channel('Domain Inquiries', c.domainEmail)}</dl>`;
+}
+function supportAddress(onForm = false) {
+  const c = companyInfo;
+  const instructions = onForm
+    ? session?.user
+      ? 'Use this form to reach our team.'
+      : 'Sign in to message our team, or call the number above.'
+    : 'Use <a href="#email">Message Fulfillment</a> or call us.';
+  return `<div class="support-channels">
+  <a class="support-phone" href="tel:${c.tel}">${glyph('phone', 18)} ${esc(c.phone)}</a>
+  ${inboxAddresses()}
+  ${c.inboxActive ? '' : '<small data-nosnippet>These inboxes are being set up. ' + instructions + '</small>'}
+ </div>`;
+}
 function addressBlock() {
   const c = companyInfo;
-  return `<address class="company-address"><strong>${c.legalName}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
+  return `<address class="company-address"><strong>${esc(c.name)}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
 }
 function deskHead(title, intro, group = 'Help Center', link = 'support', controls = '', widget = '') {
   const page = document.body.dataset.route;
@@ -1843,7 +2094,7 @@ function bindPackingCheck() {
 function companyPage() {
   app.innerHTML =
     `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US Package Delivery</h1>
- <p>Fulfillment helps people and businesses ship packages within the United States.</p>
+ <p>Our business began on ${businessSince(true)}. Fulfillment is a US parcel carrier serving individuals and businesses across the United States.</p>
  <p>Create a label, request a pickup and share the tracking number with your recipient. Both of you can follow the same shipment from pickup to delivery.</p>
  <div class="button-row">${actionLink('ship', 'Create a Shipment', 'btn')}${actionLink('services', 'Our Services')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
  <section class="wide-frame desk-main company-record"><article><h2>Shipping with Fulfillment</h2>
@@ -1856,7 +2107,7 @@ function companyPage() {
    ],
    'Fulfillment services',
  )}</article>
- <aside><h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Use the address on your return label when sending a package back.</p>${actionLink('returns', 'Start a Return')}</aside></section>` +
+ <aside class="contact-office"><h2>Business Mailing Address</h2>${addressBlock()}${supportAddress()}<p>For correspondence only. Use the address on your return label when sending a package back.</p>${actionLink('returns', 'Start a Return')}</aside></section>` +
     companyBand();
 }
 function businessPage() {
@@ -1916,7 +2167,7 @@ function contactPage(messageOnly = false) {
         ],
         ['account-help', 'Account Help', 'Get help signing in or confirming your email address.', 'help'],
       ])}</article>
-   <aside class="contact-office"><h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Do not include passwords, payment details or verification codes.</p>${actionLink('support', 'Help Center')}</aside></section>`;
+   <aside class="contact-office"><h2>Fulfillment Support</h2>${supportAddress(true)}<h2>Mailing Address</h2>${addressBlock()}<p>For correspondence only. Do not include passwords, payment details or verification codes.</p>${actionLink('support', 'Help Center')}</aside></section>`;
     for (const a of app.querySelectorAll('a[href="#sign-in"],a[href="#register"]'))
       a.addEventListener('click', () => {
         nextAfterLogin = '#email';
@@ -1941,7 +2192,7 @@ function contactPage(messageOnly = false) {
       ['requests/billing', 'Review a Charge', 'Ask about a quote or a charge on a shipment.', 'file'],
       ['account-help', 'Account Help', 'Get help signing in or resetting your password.', 'user'],
     ])}</article>
- <aside class="contact-office"><h2>Fulfillment Support</h2>${contactLinks()}<p>For help with a package, include your tracking number. Keep passwords and payment details private.</p>
+ <aside class="contact-office"><h2>Fulfillment Support</h2>${contactLinks()}${supportAddress()}<p>For help with a package, include your tracking number. Keep passwords and payment details private.</p>
  <h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Send returns to the address on your return label.</p>${actionLink('about', 'About Fulfillment')}</aside></div>`;
 }
 
@@ -2038,7 +2289,7 @@ function servicesPage() {
   app.innerHTML =
     deskHead(
       'Shipping Services',
-      'Pick the service that fits your schedule. Confirm timing and any pending charge before handing over a package.',
+      'Compare Standard and Express shipping within the United States. Confirm the delivery window and any pending charges before pickup.',
       'Business Shipping',
       'business',
     ) +
@@ -2181,7 +2432,14 @@ function supportHub() {
   ];
   const helpBox = `<form class="help-search" role="search"><label for="support-search" class="sr-only">Search for Help</label><div><input required name="help" type="search" id="support-search" autocomplete="off" maxlength="130" placeholder="Search help topics"><button class="btn">Search ${glyph('search', 18)}</button></div><div id="support-matches" hidden></div></form>`;
   app.innerHTML =
-    deskHead('Help Center', 'Find answers about shipping, delivery and your account.', '', 'support', '', helpBox) +
+    deskHead(
+      'Help Center',
+      'Get help with Fulfillment package tracking, US shipping, pickups and your account.',
+      '',
+      'support',
+      '',
+      helpBox,
+    ) +
     `<div class="wide-frame help-desk">
  <div class="guide-columns">${groups.map(([icon, name, links]) => `<section><h2>${glyph(icon, 24)} ${name}</h2>${routeList(links, name)}</section>`).join('')}</div>
  <section class="desk-faq"><h2>Frequently Asked Questions</h2>${faqMarkup(commonFaq)}</section></div>` +
@@ -2277,7 +2535,7 @@ function policyPage(privacy) {
         ? 'How Fulfillment uses information for delivery, tracking, account access and support.'
         : 'Check your Fulfillment account before acting on a payment or delivery message.',
     ) +
-    `<div class="wide-frame desk-main"><article>${deskSteps(sections)}</article><aside>${privacy ? '<h2>Legal Operator</h2>' + addressBlock() : '<h2>Fulfillment Support</h2>'}${contactLinks()}${routeList([['about'], [privacy ? 'safety' : 'privacy'], ['preferences']])}</aside></div>`;
+    `<div class="wide-frame desk-main"><article>${deskSteps(sections)}</article><aside>${privacy ? '<h2>Fulfillment Mailing Address</h2>' + addressBlock() : '<h2>Fulfillment Support</h2>'}${contactLinks()}${routeList([['about'], [privacy ? 'safety' : 'privacy'], ['preferences']])}</aside></div>`;
 }
 function directoryMap() {
   const sets = [
@@ -2625,11 +2883,13 @@ async function createThread(version, topic, number, support = false) {
   <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">${support ? 'Send Message' : 'Send Request'} ${glyph('arrow', 18)}</button></div>
   <div role="alert" class="inline-alert"></div>
  </form><aside><h2>What Happens Next?</h2><p>Fulfillment Support will reply in your <a href="#requests">service requests</a>. Sending a message does not change your label or tracking history.</p>
- <p>Keep passwords, card numbers and access codes out of your message.</p>${routeList([
-   ['shipments', 'View Labels'],
-   ['pickup', 'How Pickup Works'],
-   ['contact', 'Customer Service'],
- ])}</aside></div></section>`;
+ <p>Keep passwords, card numbers and access codes out of your message.</p>${support ? supportAddress(true) : ''}${routeList(
+   [
+     ['shipments', 'View Labels'],
+     ['pickup', 'How Pickup Works'],
+     ['contact', 'Customer Service'],
+   ],
+ )}</aside></div></section>`;
   const f = $('#case-form'),
     el = (k) => f.elements.namedItem(k),
     box = $('#pick-window'),
@@ -3094,7 +3354,7 @@ async function postalLocation(zip) {
   const key = zip[0];
   let wait = zipChunks.get(key);
   if (!wait) {
-    wait = fetch('assets/us-zip-' + key + '.txt?v=20261231', {
+    wait = fetch('/assets/us-zip-' + key + '.txt?v=20261231', {
       credentials: 'omit',
       signal: AbortSignal.timeout(5200),
     })
@@ -4089,7 +4349,7 @@ async function ocrBundle(id, signal) {
   const { tag, parts } = ocrFiles[id],
     portions = [];
   async function read(i) {
-    const path = 'assets/ocr-' + id + '-' + tag.slice(0, 8) + '-' + i + '.txt';
+    const path = '/assets/ocr-' + id + '-' + tag.slice(0, 8) + '-' + i + '.txt';
     const r = await fetch(path, { signal, credentials: 'omit', cache: 'force-cache' });
     if (!r.ok) throw Error('Scanner asset unavailable.');
     const raw = atob((await r.text()).trim()),
@@ -4196,7 +4456,7 @@ async function scanPrinted(file, dialog, report) {
       (async () => {
         worker = await window.Tesseract.createWorker([{ code: 'eng', data: assets.data }], 1, {
           corePath: url + '#core.js',
-          workerPath: 'assets/ocr-worker-6.min.js',
+          workerPath: '/assets/ocr-worker-6.min.js',
           workerBlobURL: false,
           cacheMethod: 'none',
           errorHandler: () => abort?.(Error('Reading failed.')),
@@ -4692,7 +4952,7 @@ function labelMarkup(s) {
      <div id="label-state" role="status" aria-live="polite"></div>
    </div>
    <article class="labelsheet" aria-label="Fulfillment Shipping Label">
-    <div class="label-banner"><img class="fulfillment-logo" src="assets/fulfillment.svg" alt="Fulfillment" width="1220" height="162"><strong>${esc(status(s.service_code))}</strong></div>
+    <div class="label-banner"><img class="fulfillment-logo" src="/assets/fulfillment.svg" alt="Fulfillment" width="1220" height="162"><strong>${esc(status(s.service_code))}</strong></div>
     ${banner ? '<div class="stamp">' + esc(banner) + '</div>' : ''}
     <div class="paper-origin"><small>From</small>${person(s.sender)}</div>
     <div class="paper-dest"><div><small>Ship To</small>${person(s.recipient)}</div>${active ? '<div class="label-qr"></div>' : ''}</div>
@@ -4863,10 +5123,11 @@ function home() {
   ];
   app.innerHTML = `<section class="dispatch-hero">
    <div class="dispatch-photo" data-frame="0">
-    <img src="assets/doorstep-handoff.jpg" srcset="assets/doorstep-handoff-sm.jpg 960w, assets/doorstep-handoff.jpg 1680w" sizes="(max-width:760px) 100vw, (max-width:1400px) 880px, 54vw" width="1680" height="946" alt="A courier hands two parcels to a customer at her door" fetchpriority="high">
+    <img src="/assets/doorstep-handoff.jpg" srcset="/assets/doorstep-handoff-sm.jpg 960w, /assets/doorstep-handoff.jpg 1680w" sizes="(max-width:760px) 100vw, (max-width:1400px) 880px, 54vw" width="1680" height="946" alt="A courier hands two parcels to a customer at her door" fetchpriority="high">
     ${editorialImage('order')}${editorialImage('office')}
    </div>
    <div class="wide-frame"><div class="dispatch-copy" data-entrance>
+     <p class="carrier-intro">US Parcel Carrier <span aria-hidden="true"></span> ${businessSince()}</p>
      <h1>Ship a Package.<br>Track Its Journey.</h1>
      <div class="dispatch-tabs" aria-label="Shipping Tools" role="tablist">${tasks.map(([icon, name], i) => `<button role="tab" type="button" id="dispatch-${i}" aria-controls="dispatch-panel-${i}" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${glyph(icon, 20)}${name}</button>`).join('')}</div>
      <div class="dispatch-tools">
@@ -4901,7 +5162,7 @@ function home() {
   </section>
   <nav class="quick-bar wide-frame" aria-label="Popular Shipping Tools">${tools.map(([icon, label, id]) => `<a href="#${id}"><span class="quick-symbol">${toolIcon(icon)}</span><span>${label}</span>${glyph('right', 17)}</a>`).join('')}</nav>
   <section class="wide-frame home-feature">
-   <div class="home-packing-image"><img src="assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares to seal a cardboard box at home" loading="lazy"></div>
+   <div class="home-packing-image"><img src="/assets/packing-at-home.jpg" width="900" height="1350" alt="A sender prepares to seal a cardboard box at home" loading="lazy"></div>
    <div class="home-packing-copy"><h2>Prepare for Pickup</h2><p>Before your driver arrives, check the box, weight and label.</p>
     <div class="prep-list">${tips.map(([title, detail, action, cta], i) => `<details class="journey-issue" ${i ? '' : 'open'}><summary><span>${i + 1}</span>${title}${glyph('down', 19)}</summary><div><p>${detail}</p>${actionLink(action, cta)}</div></details>`).join('')}</div>
     ${actionLink('packing', 'Open Packing Checklist', 'btn outline')}</div>
@@ -5907,7 +6168,7 @@ async function shipmentDetail(id, version) {
    </div>`;
       if ($('#copy-tracking'))
         $('#copy-tracking').onclick = async () => {
-          const link = location.origin + location.pathname + '#track/' + s.tracking_number,
+          const link = location.origin + '/' + '#track/' + s.tracking_number,
             feedback = $('#copy-result');
           try {
             await navigator.clipboard.writeText(link);
@@ -7934,7 +8195,7 @@ function loadVendor(file, globalName) {
   if (vendorScripts.has(file)) return vendorScripts.get(file);
   const task = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'assets/' + file;
+    script.src = '/assets/' + file;
     script.async = true;
     const fail = () => {
       script.remove();
@@ -8127,7 +8388,7 @@ function showFieldError(input) {
 }
 
 // Shipping quote obtained from the same server calculation that creates the label.
-const retailTable = 'assets/postal-retail-20261004.json';
+const retailTable = '/assets/postal-retail-20261004.json';
 const retailSource = 'https://pe.usps.com/text/dmm300/Notice123.htm';
 const priceLink = (url, text) =>
   `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)} ${glyph('arrow', 14)}</a>`;
@@ -9212,7 +9473,7 @@ function markAuthCooldown(key, seconds = 60) {
   } catch {}
 }
 function authReturnUrl() {
-  return location.origin + location.pathname;
+  return location.origin + '/';
 }
 function authScreen(page) {
   if (page === 'sign-in' && session) {
@@ -10573,7 +10834,8 @@ async function route() {
   clearInterval(poll);
   poll = null;
   const version = ++routeVersion;
-  const [page, arg] = location.hash.slice(1).split('/');
+  const [page, arg] = requestedPage();
+  setPageInformation(page, arg);
   document.body.dataset.route = page || 'home';
   document.body.classList.toggle('shipping-mode', page === 'ship');
   document.body.classList.toggle('auth-mode', !!authScreenNames[page] || (page === 'account' && !session));
@@ -10585,7 +10847,6 @@ async function route() {
       authScreen(page);
       return;
     }
-    document.title = (pageNames[page] || 'Ship & Track') + ' | Fulfillment';
     if (contentRoute(page, arg)) return;
     switch (page) {
       case 'watchlist':
@@ -10677,6 +10938,11 @@ async function route() {
   } catch (e) {
     shell('Something Went Wrong', '<a class="btn" href="#home">Back to Home</a>');
     message(e.message);
+  } finally {
+    if (version === routeVersion && Object.hasOwn(publicPages, page) && !arg) {
+      publicLinks(app);
+      publicLinks(document.querySelector('.foot'));
+    }
   }
 }
 
