@@ -24,10 +24,32 @@ const app=runInNewContext([
 ].join('\n'));
 const make=(lb,x,y,z)=>({weight:lb*.45359237,length:x*2.54,width:y*2.54,height:z*2.54});
 const packageIn=make(2,12,10,8);
-test('Attached business record and US address match the visible footer',()=>{
+test('Fulfillment owns the customer experience and keeps legal details in the mailing block',()=>{
  const info=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1]);
- assert.equal(info.legalName,'Artisan Mart LLC');assert.equal(info.address.postalCode,'33702');
- for(const value of [info.telephone,info.email,info.address.streetAddress,'L26000147720','March 12, 2026'])assert.ok(js.includes(value));
+ assert.equal(info.name,'Fulfillment');
+ assert.equal(info.url,'https://fulfilment.site/');
+ assert.equal(info.legalName,'Artisan Mart LLC');
+ assert.equal(info.address.postalCode,'33702');
+ assert.equal(info.address.addressLocality,'St. Petersburg');
+ assert.equal(info.address.addressRegion,'FL');
+ for(const value of [info.legalName,info.address.streetAddress,info.address.addressLocality])assert.ok(js.includes(value));
+ assert.equal(info.contactPoint.url,'https://fulfilment.site/#contact');
+ assert.equal(info.contactPoint.areaServed,'US');
+ for(const k of ['foundingDate','telephone','email'])assert.ok(!Object.hasOwn(info,k));
+ assert.doesNotMatch(html+js,/artisanmart\.site|addison\s*mart|L26000147720|March 12, 2026|2026-03-12|727\D*225\D*5768|mailto:|tel:\+1|published business number|email app/i);
+ assert.equal((html+js).match(/Artisan Mart LLC/gi)?.length,2);
+ assert.doesNotMatch(fn('companyPage')+fn('renderFooter')+fn('contactPage'),/Artisan Mart|filing date|companyInfo\.(?:mail|phone|tel)/i);
+ assert.match(fn('addressBlock'),/c\.legalName/);
+});
+test('The old email link opens the private request workflow or provides account recovery',()=>{
+ const user={id:'test'}, calls=[],app={innerHTML:'',querySelectorAll:()=>[]};
+ const ctx={session:{user},routeVersion:8,app,createThread:(...args)=>calls.push(args),deskHead:()=>'',routeList:list=>list.map(x=>x[0]).join('|'),actionLink:key=>key,addressBlock:()=>'',contactLinks:()=>''};
+ const open=runInNewContext(fn('contactPage')+'\ncontactPage',ctx);
+ open(true);assert.deepEqual(calls,[[8,'other','',true]]);
+ ctx.session=null;open(true);
+ assert.match(app.innerHTML,/forgot-password/);assert.match(app.innerHTML,/account-help/);
+ open(false);assert.match(app.innerHTML,/requests\/pickup/);assert.match(app.innerHTML,/requests\/claim/);
+ assert.equal(calls.length,1);
 });
 test('Only sourced photographs are referenced and every credit resolves to a real asset',()=>{
  const credits=read('assets/photography.txt');
@@ -139,8 +161,8 @@ test('A private pickup confirmation makes no real driver claim and new replies r
 
 test('A returning user keeps only an internal, known destination through sign-in',()=>{
  const route=runInNewContext(fn('safeAccountReturn')+'\nsafeAccountReturn');
- for(const h of ['requests/pickup~F1234567890ABCDEFABCD','address-book','request-inbox/trial~01234567-dead-0123-abc0-111223344556','track','shipments','settings','requests/claim'])assert.equal(route('#'+h),h);
- for(const h of ['https://example.org','#requests/javascript:alert','#track/../a','#requests/%2f%2fexample.org','#track/AA?bad=1','#anything','#//example.org',''])assert.equal(route(h),'');
+ for(const h of ['email','requests/pickup~F1234567890ABCDEFABCD','address-book','request-inbox/trial~01234567-dead-0123-abc0-111223344556','track','shipments','settings','requests/claim'])assert.equal(route('#'+h),h);
+ for(const h of ['#email/path','#email?next=other','https://example.org','#requests/javascript:alert','#track/../a','#requests/%2f%2fexample.org','#track/AA?bad=1','#anything','#//example.org',''])assert.equal(route(h),'');
 });
 test('A scheduled pickup replaces the create action and a closed label has no booking control',()=>{
  const {show,rev}=runInNewContext([fn('threadRoute'),fn('pickupSummary'),fn('shipmentRevision'),'({show:pickupSummary,rev:shipmentRevision})'].join('\n'),{actionLink:(href,title)=>href+' '+title,requestStatus:x=>x,dateWindow:x=>x.preferred_day});

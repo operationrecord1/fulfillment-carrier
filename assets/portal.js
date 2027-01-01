@@ -1042,6 +1042,7 @@ function afterLeave() {
 let nextAfterLogin = '';
 function safeAccountReturn(hash) {
   const match =
+    hash === '#email' ||
     /^#(?:operations|shipment|proof|label|scan|settings|shipments|watchlist|track|requests|request-inbox|service-notices|address-book|account)(?:\/[A-Za-z0-9-]{1,55}(?:~[A-Za-z0-9-]{1,55})?)?$/.test(
       hash,
     );
@@ -1389,8 +1390,8 @@ const navNotes = {
   services: ['van', 'Compare Standard and Express'],
   coverage: ['pin', 'Check a US destination'],
   billing: ['file', 'Review a shipment charge'],
-  about: ['user', 'Meet the company behind the service'],
-  contact: ['phone', 'Phone, email and requests'],
+  about: ['user', 'How Fulfillment delivers in the US'],
+  contact: ['mail', 'Get help with a shipment or account'],
   support: ['help', 'Search common questions'],
   'tracking-support': ['pin', 'Find a tracking update'],
   'account-help': ['user', 'Get help with signing in'],
@@ -1516,14 +1517,14 @@ function renderFooter() {
   const footer = document.querySelector('.foot');
   footer.innerHTML = `<div class="foot-stripe"><div class="wide-frame foot-start">
   <a href="#home" aria-label="Fulfillment Home"><img alt="Fulfillment" width="210" height="28" src="assets/fulfillment.svg"></a>
-  <div class="foot-contacts"><a href="tel:${companyInfo.tel}">${glyph('phone', 18)} ${companyInfo.phone}</a><a href="#email">${glyph('mail', 19)} Email Support</a><a href="#support">${glyph('help', 19)} Help Center</a></div>
+  <div class="foot-contacts"><a href="#requests">${glyph('file', 18)} My Requests</a><a href="#email">${glyph('mail', 19)} Message Support</a><a href="#support">${glyph('help', 19)} Help Center</a></div>
   <button type="button" class="to-start" aria-label="Back to Top" title="Back to Top">${glyph('arrow', 20)}</button>
  </div></div>
  <div class="wide-frame">
   <div class="site-groups">${groups.map(([name, pages]) => `<section><h2>${name}</h2>${pages.map((k) => `<a href="#${k}" ${['settings', 'operations'].includes(k) ? 'data-admin-only hidden' : ''}>${esc(menuLabels[k] || { guide: 'Shipping Guide', sitemap: 'Site Map', operations: 'Manage Tracking', settings: 'Rate Settings', status: 'Tracking Guide', 'cancel-shipment': 'Cancel a Shipment' }[k] || pageNames[k])}</a>`).join('')}</section>`).join('')}</div>
-  <div class="business-footer"><div><strong>Fulfillment</strong> is operated by <a href="#about">Artisan Mart LLC</a>.<address>${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States Service Area</a></div>
-  <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Artisan Mart LLC. All rights reserved.</span><nav aria-label="Legal and Safety"><a href="#safety">Protect Against Fraud</a><a href="#privacy">Privacy Notice</a><a href="#preferences">Preferences</a></nav></div>
-  <p class="independent">We ship within the United States. Please contact us before mailing any items to our office.</p>
+  <div class="business-footer"><div><strong>Fulfillment</strong><address><a href="#about">Business Mailing Address</a> · ${companyInfo.street}, ${companyInfo.city}</address></div><a href="#coverage">${glyph('pin', 18)} United States Service Area</a></div>
+  <div class="legal-row"><span>© ${new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric' }).format(new Date())} Fulfillment. All rights reserved.</span><nav aria-label="Legal and Safety"><a href="#safety">Protect Against Fraud</a><a href="#privacy">Privacy Notice</a><a href="#preferences">Preferences</a></nav></div>
+  <p class="independent">For package returns, use the address on your return label.</p>
  </div>`;
   footer.querySelector('.to-start').onclick = () => {
     window.scrollTo({ top: 0, behavior: canMove() ? 'smooth' : 'instant' });
@@ -1657,17 +1658,9 @@ function bindPasswordFeedback() {
 
 // Public contact details are separate from shipment addresses and user identities.
 const companyInfo = Object.freeze({
-  name: 'Artisan Mart LLC',
-  brand: 'Fulfillment',
+  legalName: 'Artisan Mart LLC',
   street: '7901 4th St N, Ste 18005',
   city: 'St. Petersburg, FL 33702',
-  phone: '+1 (727) 225-5768',
-  tel: '+17272255768',
-  mail: 'fulfillment@artisanmart.site',
-  launch: 'March 12, 2026',
-  filing: 'L26000147720',
-  record:
-    'https://search.sunbiz.org/Inquiry/CorporationSearch/SearchResultDetail?inquiryType=DocumentNumber&aggregateId=flal-l26000147720-336e3520-8b5f-4372-826d-8ef1d67eae60&directionType=Initial&searchNameOrder=ARTISANMART%20L260001477200&searchTerm=L26000147720',
 });
 const editorialPhotos = {
   office: [
@@ -1712,12 +1705,12 @@ const requestPrompt = {
   other: 'Start a Request',
 };
 function contactLinks() {
-  const c = companyInfo;
-  return `<div class="contact-links"><a href="tel:${c.tel}">${glyph('phone', 19)} ${c.phone}</a><a href="mailto:${c.mail}?subject=Fulfillment%20support">${glyph('mail', 19)} ${c.mail}</a></div>`;
+  const history = document.body.dataset.route === 'requests';
+  return `<div class="contact-links"><a href="#email">${glyph('mail', 19)} Message Fulfillment</a><a href="${history ? '#account-help' : '#requests'}">${history ? glyph('user', 19) + ' Account Help' : glyph('file', 19) + ' My Requests'}</a></div>`;
 }
 function addressBlock() {
   const c = companyInfo;
-  return `<address class="company-address"><strong>${c.name}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
+  return `<address class="company-address"><strong>${c.legalName}</strong><br>${c.street}<br>${c.city}<br>United States</address>`;
 }
 function deskHead(title, intro, group = 'Help Center', link = 'support', controls = '', widget = '') {
   const page = document.body.dataset.route;
@@ -1848,16 +1841,22 @@ function bindPackingCheck() {
   };
 }
 function companyPage() {
-  const c = companyInfo;
   app.innerHTML =
-    `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US Parcel Delivery by Artisan Mart LLC</h1>
- <p>Fulfillment is the domestic parcel service of Artisan Mart LLC. We work with people and businesses across the United States.</p>
- <p>We began delivering packages on ${c.launch}. You’ll see Fulfillment on shipping labels and Artisan Mart LLC on company records.</p>
- <div class="button-row">${actionLink('services', 'Our Services', 'btn')}${actionLink('contact', 'Contact Us')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
- <section class="wide-frame desk-main company-record"><article><h2>Company Information</h2><dl class="company-lines"><div><dt>Operator</dt><dd>${c.name}</dd></div><div><dt>Florida Filing Date</dt><dd>${c.launch}</dd></div>
- <div><dt>Florida Document</dt><dd><a href="${esc(c.record)}" target="_blank" rel="noopener">${c.filing} · View State Record ${glyph('outside', 15)}</a></dd></div>
- <div><dt>Service Area</dt><dd>50 US states and Washington, DC</dd></div></dl></article>
- <aside><h2>Business Office</h2>${addressBlock()}<p>Contact us before sending a return or visiting the office.</p>${contactLinks()}</aside></section>` +
+    `<section class="wide-frame about-feature" data-entrance><div><p class="scene-label" data-enter>About Fulfillment</p><h1 data-enter>US Package Delivery</h1>
+ <p>Fulfillment helps people and businesses ship packages within the United States.</p>
+ <p>Create a label, request a pickup and share the tracking number with your recipient. Both of you can follow the same shipment from pickup to delivery.</p>
+ <div class="button-row">${actionLink('ship', 'Create a Shipment', 'btn')}${actionLink('services', 'Our Services')}</div></div><div class="about-portrait">${editorialImage('office', true)}</div></section>
+ <section class="wide-frame desk-main company-record"><article><h2>Shipping with Fulfillment</h2>
+ ${routeList(
+   [
+     ['coverage', 'Check Your Route', 'See where we ship in the United States.', 'pin'],
+     ['quote', 'Calculate a Rate', 'Enter package dimensions and weight to compare service options.', 'calculator'],
+     ['track', 'Track a Package', 'Check the most recent recorded event without signing in.', 'history'],
+     ['proof-help', 'Delivery Photos', 'Learn when a photo is available and who can see it.', 'box'],
+   ],
+   'Fulfillment services',
+ )}</article>
+ <aside><h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Use the address on your return label when sending a package back.</p>${actionLink('returns', 'Start a Return')}</aside></section>` +
     companyBand();
 }
 function businessPage() {
@@ -1895,83 +1894,55 @@ function businessPage() {
     companyBand();
   $('#company-reference').onclick = referenceModal;
 }
-function contactPage(emailOnly = false) {
-  const c = companyInfo;
+// Keep the original #email bookmark. All customer messages use the same private support inbox.
+function contactPage(messageOnly = false) {
+  if (messageOnly && session?.user) return createThread(routeVersion, 'other', '', true);
+  if (messageOnly) {
+    app.innerHTML =
+      deskHead(
+        'Message Fulfillment',
+        'Sign in to send a message and read replies in My Requests. You can track a package without an account.',
+        'Help Center',
+        'support',
+        actionLink('sign-in', 'Sign In to Send a Message', 'btn') + actionLink('register', 'Create an Account'),
+      ) +
+      `<section class="wide-frame desk-main"><article><h2>Get Help Without Signing In</h2>${routeList([
+        ['track', 'Track a Package', 'Enter the tracking number from your label.', 'pin'],
+        [
+          'forgot-password',
+          'Reset Your Password',
+          'Request a reset link at the email address on your account.',
+          'user',
+        ],
+        ['account-help', 'Account Help', 'Get help signing in or confirming your email address.', 'help'],
+      ])}</article>
+   <aside class="contact-office"><h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Do not include passwords, payment details or verification codes.</p>${actionLink('support', 'Help Center')}</aside></section>`;
+    for (const a of app.querySelectorAll('a[href="#sign-in"],a[href="#register"]'))
+      a.addEventListener('click', () => {
+        nextAfterLogin = '#email';
+      });
+    return;
+  }
   app.innerHTML =
     deskHead(
-      emailOnly ? 'Email Fulfillment' : 'Contact Fulfillment',
-      emailOnly
-        ? 'Prepare a message to Artisan Mart LLC, the company that handles Fulfillment support.'
-        : 'Get help with a pickup, a delivery or a shipping charge. Open a request to keep the conversation in your account.',
+      'Contact Fulfillment',
+      'Choose a request below or send a message to Fulfillment Support. You can follow the conversation in My Requests.',
     ) +
-    `<div class="wide-frame desk-main"><article>${
-      emailOnly
-        ? emailForm()
-        : `<h2>How Can We Help?</h2>${routeList([
-            ['requests/pickup', 'Request a Pickup', 'Choose a collection day and window for a label.', 'calendar'],
-            [
-              'requests/missing',
-              'Locate a Shipment',
-              'Report a missed delivery or an unexpected tracking gap.',
-              'pin',
-            ],
-            ['requests/change', 'Update Delivery Details', 'Tell us about a change that needs approval.', 'edit'],
-            ['requests/claim', 'Report Damage', 'Keep the box, label and photos for review.', 'box'],
-            ['requests/billing', 'Review a Charge', 'Ask about a quote or the amount on a shipment.', 'file'],
-            ['requests/other', 'Other Questions', 'Write to the team from your account.', 'help'],
-          ])}<div class="button-row">${actionLink('requests', 'My Requests', 'btn outline')}${actionLink('email', 'Email Us')}</div>`
-    }</article>
- <aside class="contact-office"><h2>Customer Service</h2>${contactLinks()}<p>For tracking questions, include the number from your label. Keep passwords, payment details and verification codes private.</p>
- <h2>Business Mailing Address</h2>${addressBlock()}<p>Arrange pickup through the carrier. Check with us before mailing parcels to this address.</p>${actionLink('about', 'Company Information')}</aside></div>`;
-  if (emailOnly) bindSupportEmail();
-}
-function emailForm() {
-  return `<form id="compose-email" class="clean-form"><h2>Write an Email</h2><p>To <strong>${companyInfo.mail}</strong></p>
- <label>Topic<select name="topic">${Object.entries(requestTags)
-   .map(([k, v]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${v}</option>`)
-   .join('')}</select></label>
- <label>Tracking Number (optional)<input name="tracking" maxlength="60" autocomplete="off"></label>
- <label>Message<textarea name="body" required rows="6" maxlength="1000" placeholder="What happened and how can we help?"></textarea></label>
- <button type="submit" class="btn">Open Email App ${glyph('mail', 18)}</button><div role="status" class="compose-status"></div>
- <p>Send the draft from your email app. You can also ${linkTo('requests/other', 'write directly from your account')}.</p></form>`;
-}
-function bindSupportEmail() {
-  const f = $('#compose-email'),
-    out = f.querySelector('[role=status]');
-  f.oninput = () => out.replaceChildren();
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const id = normalizeTracking(f.elements.tracking.value),
-      body = f.elements.body.value.trim();
-    if (f.elements.tracking.value.trim() && !trackingID(id)) {
-      out.textContent = 'Check the tracking number or leave it blank.';
-      return;
-    }
-    if (!body) {
-      out.textContent = 'Write a message before opening your email app.';
-      return;
-    }
-    const topic = requestTags[f.elements.topic.value],
-      subject = 'Fulfillment · ' + topic + (id ? ' · ' + id : '');
-    const message = (id ? 'Tracking number: ' + id + '\r\n\r\n' : '') + body;
-    out.innerHTML = `<p>If no app opens, email ${companyInfo.mail} or copy the draft.</p><button type="button" class="plain">Copy Draft</button>`;
-    out.querySelector('button').onclick = async (e) => {
-      let b = e.target;
-      try {
-        await navigator.clipboard.writeText(subject + '\n\n' + message);
-        b.textContent = 'Draft Copied';
-      } catch {
-        b.textContent = 'Select and copy the message above';
-      }
-    };
-    location.href =
-      'mailto:' +
-      companyInfo.mail +
-      '?subject=' +
-      encodeURIComponent(subject) +
-      '&body=' +
-      encodeURIComponent(message);
-  };
+    `<div class="wide-frame desk-main"><article><h2>How Can We Help?</h2>${routeList([
+      [
+        'requests/pickup',
+        'Request a Pickup',
+        'Choose a collection day and time window for your package.',
+        'calendar',
+      ],
+      ['requests/missing', 'Locate a Shipment', 'Report a missed delivery or a gap in tracking.', 'pin'],
+      ['requests/change', 'Update Delivery Details', 'Request a change to an upcoming delivery.', 'edit'],
+      ['requests/claim', 'Report Damage', 'Keep the box, label and photos for review.', 'box'],
+      ['requests/billing', 'Review a Charge', 'Ask about a quote or a charge on a shipment.', 'file'],
+      ['account-help', 'Account Help', 'Get help signing in or resetting your password.', 'user'],
+    ])}</article>
+ <aside class="contact-office"><h2>Fulfillment Support</h2>${contactLinks()}<p>For help with a package, include your tracking number. Keep passwords and payment details private.</p>
+ <h2>Business Mailing Address</h2>${addressBlock()}<p>For correspondence only. Send returns to the address on your return label.</p>${actionLink('about', 'About Fulfillment')}</aside></div>`;
 }
 
 function shippingGuide() {
@@ -2202,7 +2173,7 @@ function supportHub() {
       'Speak to the Team',
       [
         ['contact', 'Customer Service'],
-        ['email', 'Email Support'],
+        ['email', 'Message Support'],
         ['alerts', 'Service Alerts'],
         ['coverage', 'US Coverage'],
       ],
@@ -2248,7 +2219,7 @@ function policyPage(privacy) {
     ? [
         [
           'Details Used for Shipping',
-          'Artisan Mart LLC operates Fulfillment. We use account details, addresses, contact information, instructions and measurements to arrange bookings, identify parcels and deliver them. Support requests and replies are retained in your account.',
+          'Fulfillment uses account details, addresses, contact information, instructions and measurements to arrange bookings, identify parcels and deliver them. Support requests and replies are retained in your account.',
         ],
         [
           'Tracking and Photos',
@@ -2282,7 +2253,7 @@ function policyPage(privacy) {
         ],
         [
           'Check Unexpected Payment Requests',
-          'Review the charge in Shipment details and confirm it using the published business number. We do not collect card details in a tracking search or support message.',
+          'Review charges in your Fulfillment account. If an amount looks wrong, open a billing request before paying. We do not collect card details in a tracking search or support message.',
           'billing',
           'Check Billing Information',
         ],
@@ -2304,9 +2275,9 @@ function policyPage(privacy) {
       privacy ? 'Privacy Notice' : 'Protect Against Fraud',
       privacy
         ? 'How Fulfillment uses information for delivery, tracking, account access and support.'
-        : 'Use our official website and business contact details to verify unexpected requests.',
+        : 'Check your Fulfillment account before acting on a payment or delivery message.',
     ) +
-    `<div class="wide-frame desk-main"><article>${deskSteps(sections)}</article><aside><h2>Operator</h2>${addressBlock()}${contactLinks()}${routeList([['about'], [privacy ? 'safety' : 'privacy'], ['preferences']])}</aside></div>`;
+    `<div class="wide-frame desk-main"><article>${deskSteps(sections)}</article><aside>${privacy ? '<h2>Legal Operator</h2>' + addressBlock() : '<h2>Fulfillment Support</h2>'}${contactLinks()}${routeList([['about'], [privacy ? 'safety' : 'privacy'], ['preferences']])}</aside></div>`;
 }
 function directoryMap() {
   const sets = [
@@ -2516,7 +2487,7 @@ async function requestsPage(version, admin = false, arg = '') {
       ) +
       `<section class="wide-frame desk-main"><article><h2>Other Ways to Get Help</h2>${routeList([
         ['track', 'Track Without Signing In', 'Use the number from your shipping label.', 'pin'],
-        ['contact', 'Contact the Team', 'Call the business or use your email app.', 'help'],
+        ['contact', 'Contact the Team', 'Find help with shipping, tracking or your account.', 'help'],
       ])}</article><aside><h2>Customer Service</h2>${contactLinks()}</aside></section>`;
     $('#app a[href="#sign-in"]')?.addEventListener('click', () => {
       nextAfterLogin = location.hash;
@@ -2639,10 +2610,10 @@ function composeFields() {
    .join('')}</select></label>
  <small>Check the local time zone, especially near a state border. Wait for our team to confirm the window.</small></section>`;
 }
-async function createThread(version, topic, number) {
+async function createThread(version, topic, number, support = false) {
   const reqID = crypto.randomUUID();
   app.innerHTML = `<section class="wide-frame workspace cases"><a class="section-back" href="#requests">← My Service Requests</a>
- ${requestHeader(false, trialMode, 'New Service Request')}
+ ${requestHeader(false, trialMode, support ? 'Message Fulfillment' : 'New Service Request')}
  <div class="desk-main"><form id="case-form" class="clean-form">
   <label>What Do You Need?<select name="kind">${Object.entries(requestTags)
     .map(([k, label]) => `<option value="${k}" ${k === topic ? 'selected' : ''}>${label}</option>`)
@@ -2651,9 +2622,9 @@ async function createThread(version, topic, number) {
   <label id="case-number">Tracking Number <span></span><input name="tracking" autocomplete="off" spellcheck="false" maxlength="70" value="${esc(number)}"></label>
   <label>Subject<input required minlength="3" maxlength="110" name="topic" value="${esc(requestPrompt[topic])}"></label>
   <label>Details<textarea required rows="5" maxlength="2000" name="message"></textarea></label>
-  <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">Send Request ${glyph('arrow', 18)}</button></div>
+  <div class="button-row"><a class="btn outline" href="#requests">Back</a><button type="submit" class="btn">${support ? 'Send Message' : 'Send Request'} ${glyph('arrow', 18)}</button></div>
   <div role="alert" class="inline-alert"></div>
- </form><aside><h2>What Happens Next?</h2><p>Your conversation is private. Open Service requests to read the team’s reply. A request does not update tracking or change a label.</p>
+ </form><aside><h2>What Happens Next?</h2><p>Fulfillment Support will reply in your <a href="#requests">service requests</a>. Sending a message does not change your label or tracking history.</p>
  <p>Keep passwords, card numbers and access codes out of your message.</p>${routeList([
    ['shipments', 'View Labels'],
    ['pickup', 'How Pickup Works'],
@@ -2782,6 +2753,8 @@ async function createThread(version, topic, number) {
     err.textContent = '';
     try {
       const r = await deskRPC('create', data);
+      if (!requestID.test(r?.id || ''))
+        throw new Error('We could not confirm your request. Try again here to avoid creating a duplicate.');
       if (version === routeVersion) location.hash = threadRoute(false, trialMode, r.id);
     } catch (ex) {
       err.textContent = ex.message;
@@ -5113,7 +5086,8 @@ const extraWords = {
   'sign-in': 'login log in sign in',
   register: 'register join create new account sign up signup',
   'forgot-password': 'forgotten password reset recover account login',
-  contact: 'customer service phone email chat contact us questions help reach support',
+  contact: 'customer service mailing address contact us questions help reach support',
+  email: 'email message support write team contact help send question case',
   support: 'help center questions FAQ help support',
   operations: 'manage tracking admin update status change photo correct delivery',
   settings: 'administrator pricing USD confirm rates',
@@ -11156,7 +11130,7 @@ const pageNames = {
   about: 'About Fulfillment',
   business: 'Business Shipping',
   contact: 'Contact Fulfillment',
-  email: 'Email Fulfillment',
+  email: 'Message Fulfillment',
   privacy: 'Privacy Notice',
   safety: 'Protect Against Fraud',
   account: 'Your Account',
