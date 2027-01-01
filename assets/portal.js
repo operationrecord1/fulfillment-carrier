@@ -9991,6 +9991,11 @@ async function ebayIntegration(version, selectedTracking = '') {
  .ew .ew-link{color:var(--blue);background:transparent;font-size:15px;font-weight:600;padding:5px 0;text-align:left}
  .ew :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
  .ew .ew-board{background:white;border-top:4px solid var(--blue);margin-bottom:20px}
+ .ew .ew-path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 24px;padding:15px 0;background:#f5f8fa;border-radius:6px}
+ .ew .ew-path>div{padding:0 18px}.ew .ew-path>div+div{border-left:1px solid var(--line)}
+ .ew .ew-path dt{font-size:13px;color:#49586a;font-weight:600}.ew .ew-path dd{margin:3px 0 0;font-size:16px;font-weight:650}
+ .ew .ew-path dd small{display:block;font-size:13px;font-weight:400;color:#49586a;margin-top:3px}
+ @media(max-width:850px){.ew .ew-path{grid-template-columns:1fr;gap:10px;padding:12px 14px}.ew .ew-path>div{padding:0}.ew .ew-path>div+div{border-left:0;border-top:1px solid var(--line);padding-top:10px}}
  .ew .ew-board>section,.ew .ew-board>details{padding:22px 28px;border-bottom:1px solid var(--line)}
  .ew .ew-row{display:grid;grid-template-columns:minmax(145px,1fr) minmax(190px,1.3fr) minmax(115px,.8fr) minmax(150px,1fr);gap:6px 16px;text-align:left;width:100%;align-items:center;font-size:15px;padding:13px 14px;background:#fff;color:inherit;border-bottom:1px solid var(--line)}
  .ew .ew-row[aria-pressed=true]{box-shadow:inset 4px 0 var(--gold);background:#f4f7f9}
@@ -10076,10 +10081,12 @@ async function ebayIntegration(version, selectedTracking = '') {
         (r.applicationConfigured
           ? 'Developer keys are configured. '
           : 'Developer keys are not set on this server. ') +
-        (r.sellerCredentialsConfigured ? 'Seller credentials are configured. ' : 'No seller account connected. ') +
+        (r.sellerCredentialsConfigured
+          ? 'Seller credentials are configured. '
+          : 'No seller account connected to this server. ') +
         (r.deliveryEventIntegration === 'not_connected'
-          ? 'Carrier event feed to eBay is not connected.'
-          : 'Check carrier feed status.');
+          ? 'This integration has no carrier feed configured.'
+          : 'Verify the carrier feed separately.');
       $('#ebay-preview').hidden = !r.sellerCredentialsConfigured || r.readOnly;
     } catch (e) {
       if (active()) {
@@ -10136,26 +10143,72 @@ async function ebayIntegration(version, selectedTracking = '') {
     return notes.length ? '<p class="ew-warn">' + esc(notes.join(' ')) + '</p>' : '';
   }
   const range = (a, b) => (a && b ? esc(day(a)) + ' – ' + esc(day(b)) : 'Unverified');
+  function carrierEvidence(a) {
+    // The application can compare the public API, but it cannot infer third-party receipt.
+    const p = a.publication,
+      v = a.lastEbayObservation;
+    const published =
+      p?.state === 'published' &&
+      Number.isInteger(p.expectedEvents) &&
+      p.expectedEvents > 0 &&
+      p.expectedEvents === p.verifiedEvents;
+    const api = published
+      ? p.verifiedEvents + ' of ' + p.expectedEvents + ' events match'
+      : p?.state === 'different'
+        ? 'Records differ'
+        : p?.state === 'excluded'
+          ? 'Trial excluded'
+          : 'Unverified';
+    const dated =
+      !!v?.observed_at &&
+      Number.isFinite(Date.parse(v.observed_at)) &&
+      Date.parse(v.observed_at) <= Date.parse(a.checkedAt);
+    const scan = !dated
+      ? 'Unverified'
+      : v.has_updates === true
+        ? 'Updates visible'
+        : v.has_updates === false
+          ? 'No updates visible'
+          : 'Unverified';
+    const partner = a.providerReceipt != null ? 'Review receipt' : 'Unverified';
+    const note =
+      a.providerReceipt != null
+        ? 'Check the provider reference for this package.'
+        : a.eventConnection === 'not_connected'
+          ? 'No carrier feed is set up here.'
+          : 'No receipt is available for these events.';
+    const item = (label, state, detail) =>
+      '<div><dt>' + esc(label) + '</dt><dd>' + esc(state) + '<small>' + esc(detail) + '</small></dd></div>';
+    return (
+      '<dl class="ew-path" aria-label="Tracking evidence">' +
+      item(
+        'Fulfillment API',
+        api,
+        published
+          ? 'Compared with saved shipment events.'
+          : p?.state === 'excluded'
+            ? 'Private trial data stays off the public API.'
+            : 'Refresh Fulfillment to check again.',
+      ) +
+      item('Partner Receipt', partner, note) +
+      item(
+        'eBay Tracking History',
+        scan,
+        dated ? 'Checked ' + et(v.observed_at) : 'Open Track package on eBay to check.',
+      ) +
+      '</dl>'
+    );
+  }
   function render(a, parcel) {
     const v = a.lastEbayObservation,
       p = a.publication,
       id = parcel.order_id;
     const gap = a.pickupToDeliverySeconds;
-    const carrierPublished = p?.state === 'published';
-    const feedStatus = carrierPublished
-      ? esc(p.verifiedEvents) + ' of ' + esc(p.expectedEvents) + ' events match the carrier API.'
-      : 'Carrier API ' +
-        (p?.state === 'different'
-          ? 'differs from the saved records. Check again.'
-          : 'could not be verified. Refresh to retry.');
     const scanItems = [
       ['Shipped to Buyer', v?.shipped_step],
       ['Out for Delivery', v?.out_for_delivery_step],
       ['Delivery', v?.delivery_step],
     ];
-    const inspection = v
-      ? '<p class="ew-small">Checked in Seller Hub on ' + esc(et(v.observed_at)) + '</p>'
-      : '<p class="ew-small">No Seller Hub check saved for this pair.</p>';
     const signature = JSON.stringify([
       parcel.tracking_number,
       id,
@@ -10165,6 +10218,8 @@ async function ebayIntegration(version, selectedTracking = '') {
       a.submission,
       a.localStatus,
       a.review,
+      a.eventConnection,
+      a.providerReceipt != null,
     ]);
     if (detailSignature !== signature) {
       detailSignature = signature;
@@ -10177,12 +10232,9 @@ async function ebayIntegration(version, selectedTracking = '') {
         '">' +
         esc(a.trackingNumber) +
         '</a></div>' +
+        carrierEvidence(a) +
         '<div class="ew-columns"><section><h3>Fulfillment</h3><p class="ew-state">' +
         esc(status(a.localStatus)) +
-        '</p><p class="ew-small' +
-        (carrierPublished ? '' : ' ew-warning') +
-        '">' +
-        feedStatus +
         '</p>' +
         '<ol class="ew-log">' +
         a.timeline
@@ -10213,7 +10265,6 @@ async function ebayIntegration(version, selectedTracking = '') {
         '<section><h3>Last eBay Check</h3><p class="ew-state">' +
         esc(v?.package_heading || 'Unverified') +
         '</p>' +
-        inspection +
         '<ol class="ew-log">' +
         scanItems
           .map(
@@ -10251,12 +10302,9 @@ async function ebayIntegration(version, selectedTracking = '') {
         '<p class="ew-small ew-gap">All times use US Eastern time. These are the times Fulfillment saved each update.</p></section></div></details>';
     }
     progress.textContent =
-      'Fulfillment checked at ' +
+      'Fulfillment refreshed at ' +
       et(a.checkedAt, true) +
-      ' · ' +
-      (a.eventConnection === 'not_connected'
-        ? 'No carrier feed connected to eBay.'
-        : 'Review carrier feed status.');
+      '. The eBay result comes from the dated Seller Hub check.';
   }
   function unsubscribe() {
     if (trackingChannel) {

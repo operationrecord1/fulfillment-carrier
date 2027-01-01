@@ -23,9 +23,15 @@ The seller path checks the order, destination, line items, previous uploads, pic
 
 ## Carrier events
 
+The administrator sees three independent checks on each package. **Fulfillment API** compares active checkpoints with the published snapshot. **Partner Receipt** remains unverified until an approved connector can supply a receipt for this specific event. **eBay Tracking History** shows what was visible at the dated Seller Hub inspection. Refreshing the local carrier data leaves that inspection time unchanged. An absent connector is a statement about this deployment. It does not describe a response from a partner.
+
+[AfterShip describes supplying carrier data to eBay](https://www.aftership.com/customers/ebay). Its [carrier program](https://www.aftership.com/partners/register/carrier) includes review, an agreement and API testing. Confirm the carrier identifier and US marketplace coverage for this service before enabling any transfer. The [merchant connection](https://support.aftership.com/en/tracking/articles/15441794-connect-ebay-with-aftership-tracking) imports orders into AfterShip. It does not document a carrier scan submission path for a new provider.
+
 The [published seller contract](https://developer.ebay.com/api-docs/sell/static/orders/handling-unfulfilled-lineitems.html) provides shipment details. No approved carrier-event destination is configured. To support real scans, obtain an authorized event transport for this specific carrier and marketplace with a verifiable identity, event schema and receipt. Maintain original physical timestamps and separate entry times. Never resubmit an existing shipment to create a scan. A local event, tracking submission, directory result or receipt cannot set the observed marketplace delivery result.
 
 ## Reproducible checks
+
+Run `node integrations/ebay/check-tracking.mjs <tracking-number>` privately with a package you are authorized to inspect. This read-only check uses the public site and its configured Supabase project. It checks GET and POST agreement, stable event IDs, chronological order, the public field list and an invalid lookup. Its summary excludes the identifier, location and recipient. It never contacts a carrier partner or eBay. A passing check confirms publication on Fulfillment only.
 
 Run `node --test integrations/ebay/*.test.mjs` on a current Node version with TypeScript stripping support. These tests isolate all network calls. Run `node integrations/ebay/check-direct.mjs` for a read-only inspection of the public eBay REST contracts. The report is a list for review. Supplement field matches with the current documentation, including operations released separately.
 
