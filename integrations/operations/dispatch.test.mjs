@@ -274,3 +274,13 @@ test('A confirmed window can still require a reply. The sender and team see the 
  assert.equal(requestBadges({...pickup,needs_reply:false},true),'confirmed');
  assert.doesNotMatch(dispatchNotes({...shipment,pickup:{...pickup,needs_reply:false}},true),/Review Request/);
 });
+test('Photo reads refresh immediately for missing or expired content and never race a pending gallery',()=>{
+ const {proofReadDue}=isolate(['proofReadDue']);
+ const el={isConnected:true,dataset:{signature:'[]',loadedAt:'1000'}};
+ assert.equal(proofReadDue(el,44999),false);assert.equal(proofReadDue(el,45000),true);
+ assert.equal(proofReadDue(el,990),true);
+ delete el.dataset.loadedAt;assert.equal(proofReadDue(el,1300),true);
+ el.dataset.pending='1';assert.equal(proofReadDue(el,1300),false);
+ delete el.dataset.pending;el.isConnected=false;assert.equal(proofReadDue(el,64000),false);
+ assert.equal(proofReadDue(null),false);
+});

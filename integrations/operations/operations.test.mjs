@@ -283,3 +283,11 @@ test('The compact scanner overrides the shared form rule without clipping number
  assert.ok(rules.includes('padding: 6px 2px !important'));
  assert.match(css,/font-size: clamp\(10px, 4.2vw, 12px\)/);
 });
+test('Delivered tracker is invalidated by a photo-only revision even when the status and date stay identical',()=>{
+ const first=run('trackingCard(s)',{s:{...fixture,updated_at:'2026-12-30T07:12:01.002345Z'}});
+ const second=run('trackingCard(s)',{s:{...fixture,updated_at:'2026-12-30T07:12:01.002346Z'}});
+ assert.notEqual(first,second);
+ assert.match(first,/data-proof-revision="2026-12-30T07:12:01\.002345Z"/);
+ assert.equal(first.replace(/data-proof-revision="[^"]+"/,''),second.replace(/data-proof-revision="[^"]+"/,''));
+ assert.ok(!first.includes('storage/v1')&&!first.includes('signedUrl'));
+});

@@ -5837,7 +5837,11 @@ async function shipmentDetail(id, version) {
       checkShipment(s, id);
       recover.succeed();
       if ($('#detail-status')) $('#detail-status').textContent = '';
-      if (previous === shipmentRevision(s)) return;
+      if (previous === shipmentRevision(s)) {
+        const gallery = $('#detail-photos');
+        if (proofReadDue(gallery)) void proofGallery(id, gallery);
+        return;
+      }
       const first = !previous;
       previous = shipmentRevision(s);
       const owner = s.owner_id === session?.user?.id;
@@ -6026,7 +6030,12 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
   target.dataset.read = ticket;
   if (openProof?.gallery === target && !photos.some((p) => p.path === openProof.path)) closeModal();
   const signature = JSON.stringify(photos);
-  if (target.dataset.signature === signature && Date.now() - Number(target.dataset.loadedAt) < 44000) return;
+  if (
+    target.dataset.signature === signature &&
+    Number(target.dataset.loadedAt) <= Date.now() &&
+    Date.now() - Number(target.dataset.loadedAt) < 44000
+  )
+    return;
   if (target.dataset.signature !== signature) {
     target.replaceChildren();
     target.removeAttribute('data-signature');
@@ -6084,7 +6093,14 @@ async function drawProofGallery(target, photos, s = null, afterSave = null) {
   target.dataset.signature = signature;
   target.dataset.loadedAt = String(Date.now());
 }
+function proofReadDue(target, now = Date.now()) {
+  if (!target?.isConnected || target.dataset.pending) return false;
+  const stamp = Number(target.dataset.loadedAt);
+  return !target.dataset.signature || !Number.isFinite(stamp) || stamp > now || now - stamp >= 44000;
+}
 async function proofGallery(id, target, shipment = null, afterSave = null) {
+  if (!target?.isConnected || target.dataset.pending) return;
+  target.dataset.pending = '1';
   try {
     const photos = await rpc('delivery_photos', { p_id: id });
     await drawProofGallery(target, photos, shipment, afterSave);
@@ -6095,6 +6111,8 @@ async function proofGallery(id, target, shipment = null, afterSave = null) {
       target.textContent = 'Could not load delivery photos. Please refresh.';
       target.removeAttribute('data-signature');
     }
+  } finally {
+    delete target.dataset.pending;
   }
 }
 async function publicProofGallery(code, target) {
@@ -6902,7 +6920,7 @@ function trackingCard(s) {
   ${
     delivered
       ? `<section class="proof-block"><div class="resource-head"><h3>Delivery Confirmation</h3>${actionLink('proof/' + code, 'View Delivery Proof')}</div>
-     <p>${esc(last?.delivery_method || 'Delivery Recorded')} · ${esc(date(last?.occurred_at))}</p><div class="proof-gallery" data-public-proof="${esc(code)}"></div></section>`
+     <p>${esc(last?.delivery_method || 'Delivery Recorded')} · ${esc(date(last?.occurred_at))}</p><div class="proof-gallery" data-public-proof="${esc(code)}" data-proof-revision="${esc(s.updated_at || '')}"><p class="field-hint">Checking for photos…</p></div></section>`
       : ''
   }
   <details open class="history-expander"><summary>Shipment History</summary>
@@ -7008,8 +7026,7 @@ async function track(code, version, watchOnly = false) {
           revealPanel(slot);
         }
         const gallery = slot.querySelector('[data-public-proof]');
-        if (gallery && (!gallery.dataset.signature || Date.now() - Number(gallery.dataset.loadedAt) >= 44000))
-          galleries.push([n, gallery]);
+        if (gallery && proofReadDue(gallery)) galleries.push([n, gallery]);
       }
       if (session && found.length && first) {
         saveTracking('recent', [...found, ...savedTracking('recent').filter((n) => !found.includes(n))]);
@@ -7032,7 +7049,11 @@ async function track(code, version, watchOnly = false) {
     },
   });
   results.hidden = false;
-  refreshButton.onclick = () => feed.run(true);
+  refreshButton.onclick = () => {
+    for (const gallery of results.querySelectorAll('[data-public-proof]'))
+      gallery.removeAttribute('data-loaded-at');
+    feed.run(true);
+  };
   attachReads(feed);
   for (const n of valid) {
     const channel = db
@@ -7358,6 +7379,9 @@ async function scan(id, version, demo = false) {
       const note = storedNote;
       storedNote = '';
       if (current && s.updated_at === current.updated_at && !note) {
+        const gallery = $('#proof-gallery');
+        if (proofReadDue(gallery) && !document.querySelector('.modal-backdrop'))
+          void proofGallery(s.id, gallery, s, reload);
         const warning = $('#changed-elsewhere');
         if (warning) warning.hidden = true;
         if (shipmentRevision(s) !== shipmentRevision(current)) {
