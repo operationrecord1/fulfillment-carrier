@@ -116,7 +116,9 @@ test('Support and trial conversations stay in distinct routes and do not submit 
 test('All new routes and status changes have implementation and independently protected server actions',()=>{
  for(const route of ['requests','request-inbox','service-notices','address-book','settings','operations','shipments'])assert.ok(js.includes("case '"+route+"':"),route);
  for(const req of ['account_summary','notices','manage_notice','carrier_pricing','saved_contacts','service_desk'])assert.ok(js.includes("rpc('"+req+"'"),req);
- assert.ok(js.includes("event: 'desk_changed'")&&js.includes("event: 'workspace_changed'"));
+ assert.match(js,/privateUpdates\(\s*topic,\s*\{\s*workspace_changed: \(\) => feed\.signal\(\), desk_changed: \(\) => feed\.signal\(\)/);
+ assert.match(js,/privateUpdates\(topic, \{ desk_changed: signal \}/);
+ assert.match(js,/await db\.realtime\.setAuth\(\)/);
 });
  
 test('Measurement conversions do not lose precision between the label and the booking',()=>{

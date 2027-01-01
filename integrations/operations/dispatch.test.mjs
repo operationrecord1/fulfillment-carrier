@@ -199,3 +199,69 @@ test('Temporary failures receive a safe message with bounded reads. Ordinary wri
  await assert.rejects(()=>rpc('shipment'),/cannot perform/);await assert.rejects(()=>rpc('submit_event'),/cannot perform/);
  assert.deepEqual(timer,[24000,14000]);assert.deepEqual(cleared,timer);assert.equal(signals.length,2);
 });
+function privateFixture(opts={}){
+ const trace=[],channels=[],ticks=new Map(),listeners={},changed=[],joins=[];let tick=0,activeOwner=owner;
+ const ctx={
+   routeVersion:8,routeCleanup:()=>trace.push('previous'),isAdmin:()=>!!opts.admin,session:{user:{id:owner}},
+   navigator:{onLine:true},window:{addEventListener:(k,fn)=>listeners[k]=fn,removeEventListener:k=>delete listeners[k]},
+   document:{hidden:false,addEventListener:(k,fn)=>listeners[k]=fn,removeEventListener:k=>delete listeners[k]},
+   clearTimeout:i=>ticks.delete(i),setTimeout:(fn,ms)=>{ticks.set(++tick,{fn,ms});return tick},
+   db:{
+    auth:{async getSession(){trace.push('user');return {data:{session:{user:{id:activeOwner}}}}}},
+    realtime:{async setAuth(){trace.push('auth');if(opts.fail)throw Error('temporarily offline')}},
+    channel(name,setup){
+     trace.push('channel');
+     const c={name,setup,subs:{},on(what,{event},callback){this.subs[event]=callback;return this},subscribe(fn){trace.push('subscribe');this.change=fn;return this}};
+     channels.push(c);return c;
+    },
+    async removeChannel(c){trace.push('remove');c.change?.('CLOSED')}
+   }
+ };
+ const {privateUpdates}=isolate(['privateUpdates'],ctx);
+ const flush=()=>new Promise(done=>setImmediate(done));
+ const begin=async(topic='fulfillment-owner:'+owner)=>{
+  privateUpdates(topic,{workspace_changed:()=>changed.push('list'),desk_changed:()=>changed.push('desk')},state=>joins.push(state));
+  await flush()
+ };
+ return {trace,channels,ctx,changed,joins,begin,listeners,ticks,flush,
+  stop:()=>ctx.routeCleanup(),switchTo:id=>activeOwner=id,async tick(){const [i,t]=ticks.entries().next().value;ticks.delete(i);t.fn();await flush()}};
+}
+test('Cold start authenticates Realtime before joining an admin or owner feed',async()=>{
+ for(const admin of [false,true]){
+  const a=privateFixture({admin}),topic=admin?'fulfillment-ops':'fulfillment-owner:'+owner;
+  await a.begin(topic);assert.deepEqual(a.trace,['user','auth','channel','subscribe']);
+  const c=a.channels[0];assert.equal(c.name,topic);assert.equal(c.setup.config.private,true);
+  c.subs.workspace_changed();assert.equal(a.changed.length,0);c.change('SUBSCRIBED');
+  c.subs.workspace_changed({fakeParcel:'do not trust'});c.subs.desk_changed();assert.deepEqual(a.changed,['list','desk']);
+  assert.deepEqual(a.joins,[true]);a.stop();c.subs.workspace_changed();
+  assert.deepEqual(a.changed,['list','desk']);assert.equal(a.ticks.size,0);assert.equal(Object.keys(a.listeners).length,0);
+ }
+});
+test('Customer cannot request admin or foreign private topics. Stale account cannot join',async()=>{
+ const a=privateFixture();
+ await a.begin('fulfillment-ops');await a.begin('fulfillment-owner:'+uuid(19));assert.equal(a.trace.length,0);
+ a.switchTo(uuid(23));await a.begin();assert.deepEqual(a.trace,['user']);assert.equal(a.channels.length,0);
+ a.stop();assert.equal(a.ticks.size,0);
+});
+test('A rejected first join is replaced, with fresh auth and no old callbacks',async()=>{
+ const a=privateFixture({admin:true});await a.begin('fulfillment-ops');const old=a.channels[0];
+ old.change('CHANNEL_ERROR');old.change('CLOSED');assert.equal(a.ticks.size,1);
+ await a.tick();assert.equal(a.channels.length,2);assert.equal(a.trace.filter(v=>v==='auth').length,2);
+ old.change('SUBSCRIBED');old.subs.workspace_changed();assert.deepEqual(a.changed,[]);
+ a.channels[1].change('SUBSCRIBED');a.channels[1].subs.desk_changed();assert.deepEqual(a.changed,['desk']);
+ a.ctx.session=null;a.channels[1].subs.desk_changed();assert.deepEqual(a.changed,['desk']);
+ a.stop();
+});
+test('Failed private auth has a retry ceiling and reconnects on a new connection',async()=>{
+ const opts={fail:true},a=privateFixture(opts);await a.begin();
+ for(const delay of [1200,3600,10000,30000]){
+  assert.equal(a.ticks.values().next().value.ms,delay);await a.tick()
+ }
+ assert.equal(a.ticks.size,0);assert.equal(a.channels.length,0);
+ opts.fail=false;a.listeners.online();await a.flush();assert.equal(a.channels.length,1);a.stop()
+});
+test('Navigation during authorization cannot attach a stale subscription',async()=>{
+ const a=privateFixture(), pending=a.begin();
+ a.ctx.routeVersion++;a.stop();await pending;
+ assert.equal(a.channels.length,0);assert.equal(a.ticks.size,0);
+});

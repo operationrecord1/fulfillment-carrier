@@ -338,6 +338,101 @@ function checkShipment(s, id) {
   return s;
 }
 
+// A cold private channel must be authorized before its first join. Each tab owns
+// its current user and every event only requests a fresh, scoped server read.
+function privateUpdates(topic, handlers, connection = () => {}) {
+  const owner = session?.user?.id,
+    version = routeVersion;
+  const canJoin = () =>
+    owner &&
+    session?.user?.id === owner &&
+    version === routeVersion &&
+    (topic === 'fulfillment-owner:' + owner || (topic === 'fulfillment-ops' && isAdmin()));
+  if (!canJoin()) return;
+  let closed = false,
+    joining = false,
+    joined = false,
+    channel = null,
+    retry = null,
+    errors = 0;
+  const active = () => !closed && canJoin();
+  const release = async () => {
+    const previous = channel;
+    channel = null;
+    if (previous)
+      try {
+        await db.removeChannel(previous);
+      } catch {}
+  };
+  function failed() {
+    if (!active()) return;
+    joined = false;
+    connection(false);
+    if (retry !== null || errors >= 4 || navigator.onLine === false) return;
+    const delay = [1200, 3600, 10000, 30000][errors++];
+    retry = setTimeout(() => {
+      retry = null;
+      if (!document.hidden) join();
+    }, delay);
+  }
+  async function join() {
+    if (!active() || joining || joined || navigator.onLine === false) return;
+    clearTimeout(retry);
+    retry = null;
+    joining = true;
+    try {
+      if (channel) await release();
+      if (!active()) return;
+      const { data, error } = await db.auth.getSession();
+      if (!active()) return;
+      if (error || data?.session?.user?.id !== owner) {
+        failed();
+        return;
+      }
+      // The SDK uses the current tab's stored session. Do not cache or log credentials.
+      await db.realtime.setAuth();
+      if (!active()) return;
+      const current = (channel = db.channel(topic, { config: { private: true } }));
+      for (const [event, request] of Object.entries(handlers)) {
+        current.on('broadcast', { event }, () => {
+          if (active() && channel === current && joined && !document.hidden) request();
+        });
+      }
+      current.subscribe((state) => {
+        if (!active() || channel !== current) return;
+        if (state === 'SUBSCRIBED') {
+          clearTimeout(retry);
+          retry = null;
+          errors = 0;
+          joined = true;
+          connection(true);
+        } else if (['TIMED_OUT', 'CHANNEL_ERROR', 'CLOSED'].includes(state)) failed();
+      });
+    } catch {
+      failed();
+    } finally {
+      joining = false;
+    }
+  }
+  function resume() {
+    if (!active() || document.hidden || navigator.onLine === false || joined || joining) return;
+    errors = 0;
+    join();
+  }
+  const before = routeCleanup;
+  routeCleanup = () => {
+    closed = true;
+    clearTimeout(retry);
+    void release();
+    document.removeEventListener('visibilitychange', resume);
+    window.removeEventListener('online', resume);
+    before();
+  };
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('online', resume);
+  void join();
+}
+
 // Only an opaque request UUID goes in tab storage, names, addresses, prices
 // and order references remain out of storage. Server lookups are owner-only.
 const recentReservations = new Map(),
@@ -2379,16 +2474,17 @@ function deskUpdates(admin, version, refresh) {
   };
   onResume = signal;
   const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
-  trackingChannel = db
-    .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'desk_changed' }, signal)
-    .subscribe((state) => {
-      if (state === 'SUBSCRIBED') signal();
-    });
   poll = setInterval(() => {
     if (!document.hidden) signal();
   }, 18000);
-  routeCleanup = () => clearTimeout(tick);
+  const before = routeCleanup;
+  routeCleanup = () => {
+    before();
+    clearTimeout(tick);
+  };
+  privateUpdates(topic, { desk_changed: signal }, (joined) => {
+    if (joined) signal();
+  });
 }
 function requestHeader(admin, trial, heading, extra = '') {
   return `<div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier Operations' : 'Your Account'}</p><h1 data-enter>${esc(heading)}</h1></div><div class="button-row">${extra}</div></div>
@@ -5492,11 +5588,11 @@ async function shipments(version, ops = false, rawQuery = '') {
   attachReads(feed);
   reflectFilter();
   const topic = ops ? 'fulfillment-ops' : 'fulfillment-owner:' + owner;
-  trackingChannel = db
-    .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'workspace_changed' }, () => feed.signal())
-    .on('broadcast', { event: 'desk_changed' }, () => feed.signal())
-    .subscribe((state) => feed.connection(state === 'SUBSCRIBED'));
+  privateUpdates(
+    topic,
+    { workspace_changed: () => feed.signal(), desk_changed: () => feed.signal() },
+    feed.connection,
+  );
   await feed.run();
 }
 
@@ -5686,14 +5782,9 @@ function watchLabelPickup(s, admin, refresh, version) {
       if (version === routeVersion) refresh();
     }, 145);
   }
-  trackingChannels.push(
-    db
-      .channel(topic, { config: { private: true } })
-      .on('broadcast', { event: 'desk_changed' }, check)
-      .subscribe((state) => {
-        if (state === 'SUBSCRIBED') check();
-      }),
-  );
+  privateUpdates(topic, { desk_changed: check }, (joined) => {
+    if (joined) check();
+  });
   const cleanup = routeCleanup;
   routeCleanup = () => {
     cleanup();
@@ -6727,15 +6818,18 @@ function startWatchlist(version, watchOnly, codes = []) {
   saved(active);
   if (owner) {
     reload();
-    trackingChannel = db
-      .channel('fulfillment-owner:' + owner, { config: { private: true } })
-      .on('broadcast', { event: 'watchlist_changed' }, reload)
-      .on('broadcast', { event: 'workspace_changed' }, () => {
-        if (active === 'watch') reload();
-      })
-      .subscribe((state) => {
-        if (state === 'SUBSCRIBED') reload();
-      });
+    privateUpdates(
+      'fulfillment-owner:' + owner,
+      {
+        watchlist_changed: () => reload(),
+        workspace_changed: () => {
+          if (active === 'watch') reload();
+        },
+      },
+      (joined) => {
+        if (joined) reload();
+      },
+    );
     const refresh = () => {
       if (!document.hidden && valid()) {
         reload();
@@ -7388,11 +7482,11 @@ function followDashboard(version, admin) {
   });
   attachReads(feed);
   const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + owner;
-  trackingChannel = db
-    .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'workspace_changed' }, () => feed.signal())
-    .on('broadcast', { event: 'desk_changed' }, () => feed.signal())
-    .subscribe((state) => feed.connection(state === 'SUBSCRIBED'));
+  privateUpdates(
+    topic,
+    { workspace_changed: () => feed.signal(), desk_changed: () => feed.signal() },
+    feed.connection,
+  );
   feed.run();
 }
 
