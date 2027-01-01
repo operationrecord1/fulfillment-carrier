@@ -10965,6 +10965,242 @@ body .modal-backdrop .modal .modal-close {
   }
 }
 
+/* A compact dispatch view in the existing shipment page, not a second dashboard. */
+#app .pickup-queue {
+  margin: 24px 0 26px;
+}
+#app .queue-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#app .queue-heading h2 {
+  font: 720 20px/1.3 var(--display);
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: var(--navy);
+}
+#app .queue-heading > span,
+.service-summary,
+.scan-stamp {
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+#app .queue-tasks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(169px, 100%), 1fr));
+  border-block: 1px solid var(--line);
+  gap: 0;
+}
+#app .queue-tasks button {
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  border: none;
+  border-radius: 0;
+  gap: 8px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 12px 13px;
+  font: 625 14px/1.34 var(--font);
+  color: var(--navy);
+  outline-offset: -3px;
+  transition: background-color 0.14s;
+}
+#app .queue-tasks button + button {
+  border-left: 1px solid var(--line);
+}
+#app .queue-tasks button strong {
+  font: 720 18px/1.2 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: var(--blue);
+}
+#app .queue-tasks button:hover {
+  background: #f0f5fa;
+}
+#app .queue-tasks button[aria-pressed="true"] {
+  background: var(--navy);
+  color: white;
+}
+#app .queue-tasks [aria-pressed="true"] strong {
+  color: white;
+}
+#app .queue-hint {
+  color: var(--secondary);
+  font: 460 14px/1.5 var(--font);
+  margin: 12px 0 0;
+}
+#app .queue-tasks button span,
+.pickup-line,
+.charge-context,
+.receipt-check {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app .list-health {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 15px;
+  max-width: 100%;
+}
+#app #list-summary {
+  color: var(--navy);
+  font-weight: 665;
+}
+#app .list-health span,
+#app .scan-stamp {
+  font-variant-numeric: tabular-nums;
+}
+#app .refresh-warning {
+  color: #8a3715;
+  font-weight: 600;
+}
+#app #list-message:not(:empty) {
+  margin-bottom: 13px;
+  color: #145d40;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#app .pickup-line {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f5f8fb;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  border-radius: 5px;
+}
+#app .pickup-line .window-note {
+  margin: 0;
+  color: var(--navy);
+  font-size: 14px;
+  min-width: 0;
+}
+#app .pickup-line a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 645;
+  margin-left: auto;
+}
+.pickup-label {
+  font-weight: 680;
+  color: var(--navy);
+}
+#app .pickup-label.expired {
+  color: #8a3715;
+}
+.charge-context {
+  display: grid;
+  gap: 5px;
+  padding: 14px 16px;
+  background: #f3f6f9;
+  color: var(--navy);
+  font-size: 15px;
+  margin-bottom: 18px;
+}
+#app .receipt-check {
+  background: #edf4fa;
+  border-left: 4px solid var(--blue);
+  padding: 16px 19px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  color: var(--navy);
+  margin: 18px 0;
+}
+#app .receipt-check p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+#app .receipt-check button,
+.review-estimate button {
+  white-space: normal;
+}
+#app .receipt-check .button-row {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+#app .receipt-check > div {
+  min-width: 0;
+}
+#app .workspace .row-ident .service-summary {
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1040px) {
+  #app .queue-tasks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #app .queue-tasks button {
+    border: 0;
+    box-shadow: inset 0 0 0 0.5px var(--line);
+  }
+  #app .queue-tasks button[aria-pressed="true"] {
+    box-shadow: none;
+  }
+}
+@media (max-width: 720px) {
+  #app .queue-tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .queue-tasks button {
+    font-size: 13px;
+    min-height: 48px;
+    gap: 5px;
+    padding: 10px;
+  }
+  #app .queue-tasks button:nth-child(odd):last-child {
+    grid-column: 1/-1;
+  }
+  #app .pickup-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    gap: 6px;
+  }
+  #app .pickup-line a {
+    margin: 0;
+  }
+  #app .queue-heading h2 {
+    font-size: 19px;
+  }
+  #app .queue-heading > span,
+  #app .list-health span {
+    font-size: 13px;
+  }
+}
+@media (max-width: 350px) {
+  #app .queue-tasks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .queue-tasks button {
+    min-height: 42px;
+  }
+  #app .receipt-check,
+  .charge-context {
+    padding: 12px;
+  }
+  .charge-context .number {
+    font-size: 14px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* Interaction states must not change the dimensions of a label or its icon.
    Interactive text uses color, weight, context, and keyboard focus instead. */
 html {

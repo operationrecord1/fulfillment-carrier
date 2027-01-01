@@ -27,7 +27,7 @@ const src=[
  "const isAdmin=()=>session&&role==='admin', US_TIME_ZONE='America/New_York';",
  ...['inkRuns','grayInk','printRows','tokenShape','matchPrintedRow','parcelSummary','previewMarkup','blankShelf','printedNumbers','drawTrackingQR','scanCode','sampleScanRow','readNarrowCode','labelScanBands','validateImport','addScan','appendScans','labelMarkup','validateProof','trackingID','normalizeTracking','parseTracking','cityLabel','shipmentCharge','shipmentMeasurements',
  'easternInput','easternInstant','workflowSteps','testBadge','canSeePage','rankedPages','glyph','actionLink',
- 'displayName','accountPanel','watchedItems','trackGroups','eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
+ 'displayName','accountPanel','watchedItems','trackGroups','eventHistory','trackingCard','copyButton','packageDimensions','badgeFor','dispatchNotes','dispatchLinks','listService','shipmentAction','shipmentRow','shippingSteps','methodSelect','proofPicker'].map(fn)
 ].join('\n');
 const run=(expr,vars={})=>runInNewContext(src+'\n'+expr,vars,{timeout:1200});
 const num='F'+'AB12'.repeat(5), ts='2026-12-30T07:11:22Z';

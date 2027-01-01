@@ -91,16 +91,7 @@ const date = (v) =>
 const money = (a, c) => new Intl.NumberFormat('en-US', { style: 'currency', currency: c || 'USD' }).format(a);
 const $ = (s) => app.querySelector(s);
 const all = (s) => [...app.querySelectorAll(s)];
-async function rpc(name, args = {}) {
-  const { data, error } = await db.rpc('fulfillment_' + name, args);
-  if (error)
-    throw Error(
-      error.message.includes('permission denied')
-        ? 'Service setup is in progress. Please try again after the carrier activates access.'
-        : error.message,
-    );
-  return data;
-}
+
 function shell(title, body) {
   app.innerHTML =
     '<section class="page"><div class="wrap"><p class="eyebrow">Fulfillment</p><h1>' +
@@ -119,6 +110,577 @@ function message(text, kind = 'error') {
 function busy(form, on) {
   form.querySelectorAll('button').forEach((x) => (x.disabled = on));
 }
+// Timeout only reads and the idempotent reservation. Other mutations keep their
+// original semantics. Realtime packets invalidate data; never trust packet content.
+const boundedOperations = new Set([
+  'track',
+  'track_packages',
+  'workspace',
+  'shipment',
+  'operator_role',
+  'is_trial',
+  'account_summary',
+  'watchlist',
+  'member_proof',
+  'public_delivery_photos',
+  'delivery_photos',
+  'quote',
+  'reserve',
+  'reservation_status',
+  'review_charge',
+]);
+async function rpc(name, args = {}) {
+  const limited = boundedOperations.has(name) && typeof AbortController === 'function';
+  const controller = limited ? new AbortController() : null;
+  const timer = limited ? setTimeout(() => controller.abort(), name === 'reserve' ? 24000 : 14000) : null;
+  try {
+    let call = db.rpc('fulfillment_' + name, args);
+    if (controller && typeof call.abortSignal === 'function') call = call.abortSignal(controller.signal);
+    const { data, error, status: code } = await call;
+    if (!error) return data;
+    const cause = new Error(error.message || 'The service did not respond.');
+    cause.temporary = code === 0 || code === 408 || code === 429 || code >= 500 || controller?.signal.aborted;
+    if (error.message?.includes('permission denied'))
+      cause.message = 'Your account cannot perform this action. Check your sign-in and try again.';
+    throw cause;
+  } catch (error) {
+    if (
+      controller?.signal.aborted ||
+      error?.temporary ||
+      error?.name === 'AbortError' ||
+      error instanceof TypeError
+    ) {
+      const issue = new Error('Connection interrupted. Check your connection and try again.');
+      issue.temporary = true;
+      throw issue;
+    }
+    throw error;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+function checkedTime(now = new Date()) {
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'America/New_York',
+    timeZoneName: 'short',
+  }).format(now);
+}
+
+// A single scheduler coalesces rapid changes, detects reconnects and does not
+// overwrite an in-flight screen update. A manual refresh can always run now.
+function liveReads({ isCurrent, read, report, interval = 15000, joined = false }) {
+  let busy = false,
+    closed = false,
+    queued = false,
+    timer = null,
+    pollTimer = null,
+    failures = 0,
+    isJoined = joined,
+    last = '';
+  const active = () => !closed && isCurrent();
+  const state = (name) => {
+    if (active()) report({ name, last, joined: isJoined });
+  };
+  const defer = (ms) => {
+    clearTimeout(pollTimer);
+    if (active()) pollTimer = setTimeout(() => run(false), ms);
+  };
+  const schedule = (delay = 105) => {
+    if (!active() || document.hidden) return;
+    if (busy) {
+      queued = true;
+      return;
+    }
+    if (timer !== null) return;
+    timer = setTimeout(() => {
+      timer = null;
+      run(false);
+    }, delay);
+  };
+  async function run(manual = false) {
+    if (!active()) return;
+    if (!manual && document.hidden && last) return;
+    if (navigator.onLine === false && !manual) {
+      state('offline');
+      defer(interval);
+      return;
+    }
+    if (busy) {
+      queued = true;
+      return;
+    }
+    clearTimeout(timer);
+    timer = null;
+    clearTimeout(pollTimer);
+    busy = true;
+    if (!last || manual) state('checking');
+    try {
+      const accepted = await read();
+      if (accepted === false) return;
+      if (!active()) return;
+      failures = 0;
+      last = checkedTime();
+      state(navigator.onLine === false ? 'offline' : 'checked');
+    } catch {
+      failures++;
+      state(navigator.onLine === false ? 'offline' : 'failed');
+    } finally {
+      busy = false;
+      if (active()) {
+        const again = queued;
+        queued = false;
+        if (again && !document.hidden && !failures) schedule(50);
+        else defer(failures ? Math.min(30000, 1500 * 2 ** Math.min(5, failures - 1)) : interval);
+      }
+    }
+  }
+  const offline = () => state('offline');
+  function connection(value) {
+    if (!active()) return;
+    const was = isJoined;
+    isJoined = value === true;
+    if (isJoined && !was) schedule();
+    if (last && !failures && !busy) state(navigator.onLine === false ? 'offline' : 'checked');
+  }
+  window.addEventListener('offline', offline);
+  return {
+    signal: schedule,
+    connection,
+    run,
+    stop: () => {
+      closed = true;
+      clearTimeout(timer);
+      clearTimeout(pollTimer);
+      window.removeEventListener('offline', offline);
+    },
+  };
+}
+function connectionLabel({ name, last, joined }) {
+  const previous = last ? ' Last checked ' + last + '.' : '';
+  if (name === 'offline') return 'Offline. Updates will resume when connected.' + previous;
+  if (name === 'failed') return 'Update delayed. Retrying automatically.' + previous;
+  if (name === 'checking') return 'Checking for updates…';
+  return (joined ? 'Live updates' : 'Automatic refresh') + ' · Checked ' + last;
+}
+function connectionNote(el, state) {
+  el.textContent = connectionLabel(state);
+  el.classList.toggle('refresh-warning', state.name === 'failed' || state.name === 'offline');
+}
+function attachReads(feed) {
+  const cleanup = routeCleanup;
+  onResume = () => feed.signal(0);
+  routeCleanup = () => {
+    feed.stop();
+    cleanup();
+  };
+}
+
+// Do not treat a failed first lookup as proof that a shipment doesn't exist.
+// Only retry reads. An invalid ID or a permissions error needs user action.
+function firstReadRetry(version, read) {
+  let timer = null,
+    attempt = 0,
+    closed = false;
+  const active = () => !closed && routeVersion === version;
+  const resume = () => {
+    if (!active() || document.hidden) return;
+    clearTimeout(timer);
+    read();
+  };
+  const previous = routeCleanup;
+  routeCleanup = () => {
+    closed = true;
+    clearTimeout(timer);
+    previous();
+  };
+  return {
+    succeed() {
+      clearTimeout(timer);
+      attempt = 0;
+      if (onResume === resume) onResume = null;
+    },
+    fail(error, title, back) {
+      if (!active()) return;
+      clearTimeout(timer);
+      const retry = !!error?.temporary || navigator.onLine === false;
+      shell(
+        title,
+        '<div class="button-row"><button class="btn outline" type="button" id="retry-shipment">Try Again</button>' +
+          back +
+          '</div>',
+      );
+      message(retry ? 'Connection interrupted. Retrying automatically.' : error.message);
+      $('#retry-shipment').onclick = resume;
+      if (retry) {
+        onResume = resume;
+        timer = setTimeout(resume, Math.min(30000, 1500 * 2 ** Math.min(5, attempt++)));
+      } else if (onResume === resume) onResume = null;
+    },
+  };
+}
+function checkShipment(s, id) {
+  if (
+    !s ||
+    s.id !== id ||
+    !trackingID(s.tracking_number) ||
+    !s.sender ||
+    !s.recipient ||
+    !s.status ||
+    !Array.isArray(s.history) ||
+    !s.history.length ||
+    typeof s.is_test !== 'boolean'
+  )
+    throw Error('This shipment is unavailable. Check My Shipments and sign in with the correct account.');
+  return s;
+}
+
+// Only an opaque request UUID goes in tab storage, names, addresses, prices
+// and order references remain out of storage. Server lookups are owner-only.
+const recentReservations = new Map(),
+  inFlightReservations = new Set();
+function pendingReservation(owner) {
+  if (!owner) return '';
+  const memory = recentReservations.get(owner);
+  if (memory) return memory;
+  try {
+    const key = sessionStorage.getItem('fulfillment-reservation:' + owner);
+    return key && requestID.test(key) ? key : '';
+  } catch {
+    return '';
+  }
+}
+function rememberReservation(owner, key) {
+  if (!owner || !requestID.test(key)) return;
+  recentReservations.set(owner, key);
+  try {
+    sessionStorage.setItem('fulfillment-reservation:' + owner, key);
+  } catch {}
+}
+function clearReservation(owner, key) {
+  if (pendingReservation(owner) !== key) return;
+  recentReservations.delete(owner);
+  try {
+    sessionStorage.removeItem('fulfillment-reservation:' + owner);
+  } catch {}
+}
+function receiptMatches(data) {
+  return !!(
+    data &&
+    typeof data.id === 'string' &&
+    requestID.test(data.id) &&
+    trackingID(data.tracking_number) &&
+    typeof data.is_test === 'boolean'
+  );
+}
+async function readReceipt(owner, key) {
+  if (!owner || session?.user?.id !== owner || !requestID.test(key))
+    throw Error('Sign in again to check this shipment.');
+  const r = await rpc('reservation_status', { p_key: key });
+  if (session?.user?.id !== owner) throw Error('Sign in again to check this shipment.');
+  if (!['missing', 'processing', 'found'].includes(r?.state) || (r.state === 'found' && !receiptMatches(r)))
+    throw Error('The booking response could not be verified. Check My Shipments before retrying.');
+  return r;
+}
+function showReceiptReminder(after) {
+  const owner = session?.user?.id,
+    key = pendingReservation(owner);
+  if (!owner || !key || !after?.isConnected) return;
+  const bar = document.createElement('div');
+  bar.className = 'receipt-check';
+  bar.setAttribute('role', 'status');
+  after.after(bar);
+  const current = () => bar.isConnected && session?.user?.id === owner && pendingReservation(owner) === key;
+  let timer = null,
+    checking = false;
+  const previous = routeCleanup;
+  routeCleanup = () => {
+    previous();
+    clearTimeout(timer);
+  };
+  const dismiss = () => {
+    if (current()) clearReservation(owner, key);
+    bar.remove();
+  };
+  async function show() {
+    if (!current()) {
+      bar.remove();
+      return;
+    }
+    if (checking) return;
+    checking = true;
+    clearTimeout(timer);
+    bar.textContent = 'Checking your last shipment request…';
+    try {
+      const r = await readReceipt(owner, key);
+      if (!current()) {
+        bar.remove();
+        return;
+      }
+      if (r.state === 'processing' || inFlightReservations.has(owner)) {
+        bar.textContent = 'A shipment request is still being processed. Please wait before creating another label.';
+        timer = setTimeout(show, 3000);
+        return;
+      }
+      if (r.state === 'found') {
+        bar.innerHTML = `<div><strong>Shipment Already Created</strong><p class="number">${esc(r.tracking_number)}</p></div><div class="button-row"><a class="btn outline" href="#shipment/${esc(r.id)}">Open Shipment</a><button type="button" class="plain" data-clear>Dismiss</button></div>`;
+        bar.querySelector('a').onclick = dismiss;
+        bar.querySelector('[data-clear]').onclick = dismiss;
+      } else {
+        bar.innerHTML =
+          '<span>No label was found for the last request. Check My Shipments before starting again.</span><div class="button-row"><a href="#shipments">My Shipments</a><button type="button" class="plain" data-check>Check Again</button><button type="button" class="plain" data-clear>Dismiss</button></div>';
+        bar.querySelector('[data-clear]').onclick = dismiss;
+        bar.querySelector('[data-check]').onclick = show;
+      }
+    } catch {
+      if (!current()) return;
+      bar.innerHTML =
+        '<span>We could not confirm your last request. Please check before creating another label.</span><button type="button" class="plain">Check Again</button>';
+      bar.querySelector('button').onclick = show;
+    } finally {
+      checking = false;
+    }
+  }
+  show();
+}
+async function submitBooking(button, q) {
+  const owner = session?.user?.id,
+    key = requestId,
+    draft = shipDraft,
+    service = selected,
+    back = $('#back');
+  if (button.disabled || !owner || !draft || !requestID.test(key) || inFlightReservations.has(owner)) return;
+  const here = () => button.isConnected && session?.user?.id === owner && requestId === key && draft === shipDraft;
+  const stage = (value) => {
+    if (here()) button.textContent = value;
+  };
+  const complete = (s) => {
+    if (!receiptMatches(s) || (s.owner_id && s.owner_id !== owner) || s.is_test !== draft.is_test)
+      throw Error('Check My Shipments before trying again.');
+    if (!here()) return;
+    clearReservation(owner, key);
+    resetCustomerDraft();
+    location.hash = 'shipment/' + s.id;
+  };
+  const previous = pendingReservation(owner);
+  inFlightReservations.add(owner);
+  button.disabled = true;
+  back.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  message('');
+  try {
+    stage('Checking booking…');
+    if (previous) {
+      const r = await readReceipt(owner, previous);
+      if (!here()) return;
+      if (r.state === 'processing')
+        throw Error('The previous request is still processing. Wait a moment, then check again.');
+      if (r.state === 'found') {
+        if (previous === key) {
+          complete(r);
+          return;
+        }
+        const area = $('#message');
+        area.className = 'notice';
+        area.innerHTML = `Your earlier shipment is ready. Check it before creating another label. <a href="#shipment/${esc(r.id)}">Open ${esc(r.tracking_number)}</a> <button type="button" class="plain">Continue with a Different Shipment</button>`;
+        area.querySelector('a').onclick = () => clearReservation(owner, previous);
+        area.querySelector('button').onclick = () => {
+          clearReservation(owner, previous);
+          message(
+            'The earlier label is saved. Review these details and confirm if you need another shipment.',
+            'success',
+          );
+          stage('Create Shipment');
+        };
+        area.scrollIntoView({ block: 'center' });
+        return;
+      }
+      if (previous !== key) clearReservation(owner, previous);
+    }
+    const isTrial = await rpc('is_trial');
+    if (!here()) return;
+    if (
+      isTrial !== draft.is_test ||
+      typeof isTrial !== 'boolean' ||
+      !draft.sender.payment_ack ||
+      q.service_code !== service
+    ) {
+      if (typeof isTrial === 'boolean') trialMode = draft.is_test = isTrial;
+      draft.sender.payment_ack = false;
+      paymentShipping();
+      message('Review the shipping charge for this account before confirming.');
+      return;
+    }
+    stage('Creating shipment…');
+    rememberReservation(owner, key);
+    const input = {
+      p_sender: draft.sender,
+      p_recipient: draft.recipient,
+      p_weight: draft.weight,
+      p_length: draft.length,
+      p_width: draft.width,
+      p_height: draft.height,
+      p_service: service,
+      p_idempotency_key: key,
+      p_revision: q.revision,
+      p_expected: q.amount,
+    };
+    let result;
+    try {
+      result = await rpc('reserve', input);
+    } catch (err) {
+      if (!err.temporary) {
+        clearReservation(owner, key);
+        throw err;
+      }
+      if (!here()) return;
+      stage('Checking for your tracking number…');
+      const recovered = await readReceipt(owner, key);
+      if (recovered.state !== 'found')
+        throw Error(
+          'We could not confirm this shipment yet. Check again to reuse the same request and prevent a duplicate label.',
+        );
+      result = recovered;
+    }
+    complete(result);
+  } catch (err) {
+    if (!here()) return;
+    message(err.message);
+    $('#message')?.scrollIntoView({ block: 'center' });
+  } finally {
+    inFlightReservations.delete(owner);
+    if (here()) {
+      button.disabled = false;
+      back.disabled = false;
+      button.removeAttribute('aria-busy');
+      stage(pendingReservation(owner) ? 'Check Booking' : 'Retry Create Shipment');
+    }
+  }
+}
+
+// One source of truth for both the keyboard-friendly select and queue shortcuts.
+function dispatchFilters(ops, trial) {
+  return [
+    ...(trial ? [] : [['needs_quote', ops ? 'Needs a Quote' : 'Price Pending']]),
+    ['pickup_requested', ops ? 'Pickup Requests' : 'Awaiting Reply'],
+    ['pickup_confirmed', 'Confirmed Pickups'],
+    ['pickup_today', 'Today’s Pickups'],
+    ['pickup_overdue', 'Window Passed'],
+  ];
+}
+function dispatchShortcuts(ops, trial) {
+  const choices = dispatchFilters(ops, trial);
+  return `<section class="pickup-queue" aria-label="${ops ? 'Dispatch queue' : 'Pickup and pricing'}">
+  <div class="queue-heading"><h2>${ops ? 'Dispatch Queue' : 'Pickup and Pricing'}</h2><span>Dates use the pickup time zone.</span></div>
+  <div class="queue-tasks" role="group" aria-label="Filter shipping tasks">
+  ${choices.map(([k, v]) => `<button type="button" aria-pressed="false" data-state="${k}"><span>${v}</span><strong>–</strong></button>`).join('')}
+  </div>
+ </section>`;
+}
+function dispatchNotes(s, ops) {
+  const p = s.status === 'label_created' && s.pickup;
+  const pieces = [];
+  if (p) {
+    const line =
+      p.state === 'confirmed' ? 'Pickup Confirmed' : p.state === 'open' ? 'Pickup Requested' : 'Team Replied';
+    pieces.push(`<div class="pickup-line"><span class="pickup-label${p.elapsed ? ' expired' : ''}">${p.elapsed ? 'Window Passed · ' + line : p.today ? 'Today · ' + line : line}</span>
+     ${dateWindow(p)}
+     <a href="#${esc(threadRoute(ops, s.is_test, p.id))}">${ops && p.state === 'open' ? 'Review Request' : p.elapsed ? 'Review Pickup' : 'View Request'} ${glyph('right', 16)}</a></div>`);
+  }
+  return pieces.join('');
+}
+function dispatchLinks(s, ops) {
+  const code = esc(s.tracking_number);
+  if (!ops && s.status === 'label_created' && !s.pickup)
+    return `<a href="#requests/pickup~${code}">Request a Pickup</a>`;
+  if (ops && s.needs_quote && !s.is_test)
+    return `<button type="button" class="plain" data-review-charge="${esc(s.id)}">Review Price</button>`;
+  return '';
+}
+function listService(s) {
+  const code = s.service_code;
+  if (!code) return '';
+  const line = ['standard', 'express'].includes(code) ? 'Fulfillment ' + status(code) : status(code);
+  const price = s.is_test
+    ? 'Private trial'
+    : s.price == null
+      ? ['cancelled', 'returned'].includes(s.status)
+        ? ''
+        : 'Price pending'
+      : money(s.price, s.currency);
+  return `<span class="service-summary">${esc(line)}${price ? ' · ' + esc(price) : ''}</span>`;
+}
+function shipmentAction(s, ops) {
+  if (!ops) return actionLink('track/' + s.tracking_number, 'Track Package', 'btn outline small-btn');
+  return actionLink(
+    'scan/' + s.id,
+    { delivered: 'View Delivery', returned: 'View History', cancelled: 'View History' }[s.status] ||
+      'Update Status',
+    'btn outline small-btn',
+  );
+}
+function filterExplanation(filter, ops = false) {
+  if (!ops) {
+    const customer = {
+      needs_quote: 'We’re reviewing your shipping charge. Check the price here or in Shipment Details.',
+      pickup_requested: 'Your request is with Fulfillment. Open it to check for a reply or change the pickup time.',
+      pickup_confirmed: 'These times are confirmed. Tracking will update when the driver records the pickup.',
+      pickup_today: 'Pickup windows for today in the local time zone. Check that your time is confirmed.',
+      pickup_overdue: 'Your pickup window ended without a recorded pickup. Open the request to contact the team.',
+      label_created: 'These labels are ready for pickup. Open an existing request or select Request a Pickup.',
+      exception: 'Open your tracking history to see what happened. Contact the team if you need help.',
+    };
+    return Object.hasOwn(customer, filter) ? customer[filter] : '';
+  }
+  return (
+    {
+      needs_quote: 'These shipping charges still need confirmation. No payment has been taken online.',
+      pickup_requested: 'Pickup requests waiting for the team to review. A request is not a confirmed pickup.',
+      pickup_confirmed: 'The team confirmed these times. A pickup scan is still required.',
+      pickup_today: 'These windows fall on today’s date in the pickup time zone. Check whether each is confirmed.',
+      pickup_overdue:
+        'The requested or confirmed time passed without a pickup scan. Check with the driver before updating tracking.',
+      label_created: 'These labels have no pickup scan yet. Check the requested window or arrange a pickup.',
+      exception: 'Review the latest activity and resolve the issue before moving the shipment forward.',
+    }[filter] || ''
+  );
+}
+function validatedQueue(data, trial) {
+  if (
+    !data ||
+    data.trial !== !!trial ||
+    !Array.isArray(data.items) ||
+    !Number.isInteger(data.total) ||
+    data.total < 0 ||
+    !data.counts ||
+    data.items.length > 25 ||
+    !data.items.every(
+      (s) =>
+        s.is_test === !!trial && trackingID(s.tracking_number) && requestID.test(s.id) && s.recipient && s.sender,
+    )
+  )
+    throw Error('Shipment list could not be verified.');
+  return data;
+}
+function rememberFocus(list) {
+  const el = document.activeElement,
+    row = el?.closest('.parcel-row');
+  if (!row || !list.contains(row)) return () => {};
+  const code = row.querySelector('.number')?.textContent;
+  const order = Array.from(row.querySelectorAll('a,button')).indexOf(el);
+  const label = el?.textContent?.trim();
+  return () => {
+    const match = Array.from(list.querySelectorAll('.parcel-row')).find(
+      (x) => x.querySelector('.number')?.textContent === code,
+    );
+    const child = match?.querySelectorAll('a,button')[order];
+    if (child?.textContent?.trim() === label) child.focus({ preventScroll: true });
+    else (match?.querySelector('.number') || $('#refresh-list'))?.focus({ preventScroll: true });
+  };
+}
 
 // Shared presentation, account isolation and interruptible motion.
 let trialMode = false;
@@ -131,7 +693,10 @@ async function syncAccountType() {
   if (who !== session?.user?.id) return;
   role = admin.status === 'fulfilled' ? admin.value : null;
   trialMode = trial.status === 'fulfilled' && trial.value === true;
-  if (shipDraft) shipDraft.is_test = trialMode;
+  if (shipDraft) {
+    if (shipDraft.is_test !== trialMode && shipDraft.sender) shipDraft.sender.payment_ack = false;
+    shipDraft.is_test = trialMode;
+  }
 }
 const isAdmin = () => session && role === 'admin';
 const demoRibbon = () =>
@@ -346,8 +911,12 @@ function startTrackingStream(s, refresh, version, period = 20000) {
   if (version !== routeVersion || !trackingID(s.tracking_number)) return;
   trackingChannel = db
     .channel('tracking:' + s.tracking_number)
-    .on('broadcast', { event: 'shipment_updated' }, () => refresh())
-    .subscribe();
+    .on('broadcast', { event: 'shipment_updated' }, () => {
+      if (version === routeVersion && !document.hidden) refresh();
+    })
+    .subscribe((state) => {
+      if (state === 'SUBSCRIBED' && version === routeVersion && !document.hidden) refresh();
+    });
   poll = setInterval(() => {
     if (!document.hidden) refresh();
   }, period);
@@ -358,6 +927,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) onResume?.();
 });
 window.addEventListener('online', () => onResume?.());
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) onResume?.();
+});
 function afterLeave() {
   onResume = null;
   routeCleanup();
@@ -4614,13 +5186,16 @@ function shipmentRow(s, ops) {
   return `<article class="parcel-row">
   <div class="row-ident"><div class="number-line"><a class="number" href="#shipment/${id}">${esc(code)}</a>${copyButton(code)}</div>
    <span class="date-label">${esc(date(s.created_at))}</span>
+   ${listService(s)}
    ${s.sender.reference ? `<span class="reference-label">Ref. ${esc(s.sender.reference)}</span>` : ''}</div>
   <div class="row-route"><strong>${esc(s.recipient.name)}</strong><span>${esc(cityLabel(s.sender))} → ${esc(cityLabel(s.recipient))}</span></div>
-  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label Voided' : s.last_location || 'Awaiting Pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span></div>
-  <div class="row-direct">${actionLink(ops ? 'scan/' + id : 'track/' + code, ops ? (s.status === 'cancelled' ? 'View History' : 'Update Status') : 'Track Package', 'btn outline small-btn')}</div>
+  <div class="row-state">${badgeFor(s.status)}<span>${esc(s.status === 'cancelled' ? 'Label Voided' : s.last_location || 'Awaiting Pickup')}${s.photos ? ` · ${s.photos} photo${s.photos === 1 ? '' : 's'}` : ''}</span>${s.last_event_at ? `<time class="scan-stamp" datetime="${esc(s.last_event_at)}">${esc(date(s.last_event_at))}</time>` : ''} </div>
+  <div class="row-direct">${shipmentAction(s, ops)}</div>
+  ${dispatchNotes(s, ops)}
   <nav class="row-links" aria-label="Shipment Actions">
    <button class="plain quick-history" type="button" aria-expanded="false" aria-controls="latest-${esc(id)}" data-query-history="${esc(id)}">${glyph('history', 16)} Recent Activity ${glyph('down', 15)}</button>
    <a href="#shipment/${id}">View Details</a>
+   ${dispatchLinks(s, ops)}
    ${ops ? `<a href="#track/${code}">Customer Tracking</a>` : ''}
    <a href="#label/${id}">${s.status === 'label_created' ? 'Print Label' : 'View Label'}</a>
    ${s.status === 'delivered' ? `<a href="#proof/${code}">Delivery Proof</a>` : ''}
@@ -4717,7 +5292,10 @@ async function shipments(version, ops = false, rawQuery = '') {
     return;
   }
   let trial = ops ? rawQuery === 'trial' : trialMode;
-  const prefilter = /^status~(label_created|moving|delivered|exception)$/.exec(rawQuery)?.[1];
+  const prefilter =
+    /^status~(label_created|moving|delivered|exception|pickup_requested|pickup_today|pickup_confirmed|pickup_overdue|needs_quote|out_for_delivery)$/.exec(
+      rawQuery,
+    )?.[1];
   const first = prefilter || (rawQuery === 'trial' && ops) ? '' : decodeURIComponent(rawQuery || '').slice(0, 100);
   const stats = [
     ['', 'All Shipments'],
@@ -4744,12 +5322,22 @@ async function shipments(version, ops = false, rawQuery = '') {
   <nav class="case-tools" aria-label="Related Services">${ops ? actionLink(threadRoute(true, trial), 'Support Inbox') + actionLink('service-notices', 'Service Notices') + actionLink('settings', 'Booking Settings') : actionLink('requests', 'My Requests') + actionLink('requests/pickup', 'Request a Pickup') + actionLink('address-book', 'Address Book')}</nav>
   ${trial ? '<div class="trial-ribbon">Private trial · Test shipments have no charge, public tracking or marketplace updates.</div>' : ''}
   <div class="status-strip" role="group" aria-label="Filter by Status">${stats.map(([k, v]) => `<button type="button" data-state="${k}" aria-pressed="${k === ''}"><span>${glyph({ '': 'box', label_created: 'label', moving: 'van', delivered: 'check', exception: 'stop' }[k], 18)}${v}</span><strong>–</strong></button>`).join('')}</div>
+  ${dispatchShortcuts(ops, trial)}
   <form id="shipment-search" class="workspace-search">
    <label>Search Shipments<span class="input-icon">${glyph('search', 19)}<input type="search" name="query" maxlength="100" value="${esc(first)}" autocomplete="off" placeholder="Tracking number, name, reference, city or ZIP"></span></label>
-   <label>Status<select name="state"><option value="">All Statuses</option>${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the Way' : esc(status(k))}</option>`).join('')}</select></label>
+   <label>Filter Shipments<select name="state"><option value="">All Statuses</option><optgroup label="Pickup and Pricing">${dispatchFilters(
+     ops,
+     trial,
+   )
+     .map(([k, v]) => `<option value="${k}">${v}</option>`)
+     .join(
+       '',
+     )}</optgroup><optgroup label="Tracking Status">${options.map((k) => `<option value="${k}">${k === 'moving' ? 'On the Way' : esc(status(k))}</option>`).join('')}</optgroup></select></label>
    <button type="submit" class="btn outline">Search</button>
   </form>
-  <div class="list-controls"><div id="list-summary" role="status">Loading shipments…</div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear Filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
+  <p id="filter-hint" class="queue-hint" hidden></p>
+  <div class="list-controls"><div class="list-health"><strong id="list-summary">Loading shipments…</strong><span id="list-checked" role="status"></span></div><div class="list-switch"><button type="button" class="plain" id="reset-shipment-list" hidden>Clear Filters</button><button type="button" class="plain" id="refresh-list">${glyph('history', 16)} Refresh</button></div></div>
+  <div id="list-message" role="status"></div>
   <div id="shipment-list" aria-busy="true"></div>
   <div id="list-pagination" class="button-row" hidden><button class="btn outline" id="list-prev" disabled>Previous</button><button class="btn outline" id="list-next" disabled>Next</button></div>
  </section>`;
@@ -4759,152 +5347,157 @@ async function shipments(version, ops = false, rawQuery = '') {
     filters = all('[data-state]'),
     pager = $('#list-pagination');
   if (prefilter) f.elements.state.value = prefilter;
+  if (!ops) showReceiptReminder(f.closest('.workspace').querySelector('.workspace-title'));
   let offset = 0,
-    seq = 0,
-    last = '',
+    last = null,
     timer,
-    signalTimer,
-    loading = false,
-    waiting = false;
-  async function refresh(force = false) {
-    if (version !== routeVersion) return;
-    if (loading && !force) {
-      waiting = true;
-      return;
-    }
-    const n = ++seq;
-    loading = true;
-    list.setAttribute('aria-busy', 'true');
+    filterVersion = 0;
+  const owner = session.user.id,
+    check = $('#list-checked'),
+    hint = $('#filter-hint'),
+    msg = $('#list-message');
+  const active = () => version === routeVersion && owner === session?.user?.id && list.isConnected;
+  function readFilter() {
     const state = f.elements.state.value,
       query = f.elements.query.value.trim(),
       code = normalizeTracking(query);
+    return { state, query, search: trackingID(code) ? code : query };
+  }
+  function reflectFilter() {
+    const { state, query } = readFilter();
+    for (const b of filters) b.setAttribute('aria-pressed', String(b.dataset.state === state));
+    $('#reset-shipment-list').hidden = !query && !state;
+    hint.textContent = filterExplanation(state, ops);
+    hint.hidden = !hint.textContent;
+  }
+  async function refresh() {
+    const token = filterVersion,
+      view = readFilter(),
+      { state, query, search } = view;
+    list.setAttribute('aria-busy', 'true');
     try {
       const data = await rpc('workspace', {
         p_ops: ops,
-        p_search: trackingID(code) ? code : query,
+        p_search: search,
         p_status: state,
         p_offset: offset,
         p_trial: trial,
       });
-      if (n !== seq || version !== routeVersion) return;
-      if (data.total && offset >= data.total) {
-        offset = 25 * Math.floor((data.total - 1) / 25);
-        return refresh(true);
+      if (!active() || token !== filterVersion) return false;
+      validatedQueue(data, trial);
+      if (offset > 0 && offset >= data.total) {
+        offset = Math.max(0, 25 * Math.floor((data.total - 1) / 25));
+        return refresh();
       }
       rows = data.items;
-      for (const b of filters) {
-        b.setAttribute('aria-pressed', String(b.dataset.state === state));
-        b.querySelector('strong').textContent = data.counts[b.dataset.state || 'all'];
-      }
-      const stamp = new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        timeZone: 'America/New_York',
-        timeZoneName: 'short',
-      }).format(new Date());
-      summary.textContent =
-        (data.total ? `${offset + 1}–${Math.min(data.total, offset + 25)} of ${data.total}` : '0 shipments') +
-        ' · Checked ' +
-        stamp;
-      const reset = $('#reset-shipment-list');
-      reset.hidden = !query && !state;
+      for (const b of filters) b.querySelector('strong').textContent = data.counts[b.dataset.state || 'all'] ?? '–';
+      summary.textContent = data.total
+        ? `${offset + 1}–${Math.min(data.total, offset + 25)} of ${data.total}`
+        : '0 shipments';
       const key = JSON.stringify([rows, !!query || !!state]);
       const previous = list.querySelector('[data-query-history][aria-expanded="true"]')?.dataset.queryHistory;
-      const focusId = document.activeElement?.dataset?.queryHistory;
       if (last !== key) {
+        const restore = rememberFocus(list);
         last = key;
         list.innerHTML = rows.length
           ? rows.map((s) => shipmentRow(s, ops)).join('')
           : `<div class="empty-pool">${glyph('box', 38)}<h2>${query || state ? 'No Matching Shipments' : 'No Shipments Yet'}</h2>${query || state ? '<button type="button" class="text-action" id="clear-results">Clear Search and Filters</button>' : trial && ops ? '<p>A booking from the trial account will appear here.</p>' : actionLink('ship', 'Create a Shipment')}</div>`;
         bindRowHistory(list, rows, previous);
-        if (focusId)
-          Array.from(list.querySelectorAll('[data-query-history]'))
-            .find((b) => b.dataset.queryHistory === focusId)
-            ?.focus({ preventScroll: true });
         list
           .querySelectorAll('[data-cancel]')
-          .forEach((b) => (b.onclick = () => cancelParcel(b.dataset.cancel, () => refresh(true))));
+          .forEach((b) => (b.onclick = () => cancelParcel(b.dataset.cancel, () => feed.run(true))));
+        if (ops)
+          list.querySelectorAll('[data-review-charge]').forEach(
+            (b) =>
+              (b.onclick = () => {
+                const row = rows.find((x) => x.id === b.dataset.reviewCharge);
+                if (!row || row.is_test || !row.needs_quote || !isAdmin()) return;
+                confirmQuote(row, async () => {
+                  if (!active()) return;
+                  msg.textContent =
+                    'Shipping quote saved for ' + row.tracking_number + '. No payment was collected.';
+                  await feed.run(true);
+                });
+              }),
+          );
         const clear = $('#clear-results');
         if (clear) clear.onclick = resetSearch;
-        revealPanel(list);
+        restore();
       }
       pager.hidden = data.total <= 25;
       $('#list-prev').disabled = offset === 0;
       $('#list-next').disabled = offset + 25 >= data.total;
-    } catch (err) {
-      if (n === seq && version === routeVersion) summary.textContent = 'Could not refresh. ' + err.message;
     } finally {
-      if (n === seq) {
-        loading = false;
-        list.setAttribute('aria-busy', 'false');
-        if (waiting) {
-          waiting = false;
-          refresh();
-        }
-      }
+      if (active() && token === filterVersion) list.setAttribute('aria-busy', 'false');
     }
   }
+  const feed = liveReads({
+    isCurrent: active,
+    read: refresh,
+    report: (state) => {
+      connectionNote(check, state);
+      if ((state.name === 'failed' || state.name === 'offline') && last === null) {
+        summary.textContent = 'No current results';
+        list.setAttribute('aria-busy', 'false');
+      }
+    },
+  });
   function resetSearch() {
     f.elements.query.value = '';
     f.elements.state.value = '';
     f.elements.query.focus({ preventScroll: true });
     apply();
   }
-  $('#reset-shipment-list').onclick = resetSearch;
-  function apply() {
+  function apply(next = 0, delay = 0) {
     clearTimeout(timer);
-    offset = 0;
-    refresh(true);
+    offset = next;
+    filterVersion++;
+    reflectFilter();
+    msg.textContent = '';
+    last = null;
+    rows = [];
+    list.replaceChildren();
+    pager.hidden = true;
+    list.setAttribute('aria-busy', 'true');
+    summary.textContent = 'Updating results…';
+    check.textContent = '';
+    if (delay) timer = setTimeout(() => feed.run(true), delay);
+    else feed.run(true);
   }
+  $('#reset-shipment-list').onclick = resetSearch;
   f.onsubmit = (e) => {
     e.preventDefault();
     apply();
   };
-  f.elements.state.onchange = apply;
-  f.elements.query.oninput = () => {
-    clearTimeout(timer);
-    timer = setTimeout(apply, 240);
-  };
+  f.elements.state.onchange = () => apply();
+  f.elements.query.oninput = () => apply(0, 240);
   filters.forEach(
     (b) =>
       (b.onclick = () => {
-        f.elements.state.value = b.dataset.state;
+        f.elements.state.value = f.elements.state.value === b.dataset.state ? '' : b.dataset.state;
         apply();
       }),
   );
-  $('#list-prev').onclick = () => {
-    offset = Math.max(0, offset - 25);
-    refresh(true);
-  };
-  $('#list-next').onclick = () => {
-    offset += 25;
-    refresh(true);
-  };
+  $('#list-prev').onclick = () => apply(Math.max(0, offset - 25));
+  $('#list-next').onclick = () => apply(offset + 25);
   $('#refresh-list').onclick = () => {
-    last = '';
-    refresh(true);
+    clearTimeout(timer);
+    feed.run(true);
   };
+  const leave = routeCleanup;
   routeCleanup = () => {
     clearTimeout(timer);
-    clearTimeout(signalTimer);
+    leave();
   };
-  onResume = () => refresh();
-  const topic = ops ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
-  const signal = () => {
-    clearTimeout(signalTimer);
-    signalTimer = setTimeout(() => refresh(), 100);
-  };
+  attachReads(feed);
+  reflectFilter();
+  const topic = ops ? 'fulfillment-ops' : 'fulfillment-owner:' + owner;
   trackingChannel = db
     .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'workspace_changed' }, signal)
-    .subscribe((state) => {
-      if (state === 'SUBSCRIBED') signal();
-    });
-  poll = setInterval(() => {
-    if (!document.hidden) refresh();
-  }, 15000);
-  await refresh();
+    .on('broadcast', { event: 'workspace_changed' }, () => feed.signal())
+    .on('broadcast', { event: 'desk_changed' }, () => feed.signal())
+    .subscribe((state) => feed.connection(state === 'SUBSCRIBED'));
+  await feed.run();
 }
 
 // Amend the original label only. Never redirect a parcel that has been picked up.
@@ -4999,24 +5592,68 @@ function labelEditor(s, afterSave) {
   };
 }
 
-function confirmQuote(s, refresh) {
-  const m = modal(
-    'Confirm Shipping Charge',
-    `<form class="clean-form"><label>Shipping Charge (USD)<input type="number" name="amount" min="0" max="100000" step="0.01" required value="${esc(s.price ?? '')}"></label><p>This records a quote. No payment will be collected.</p><button class="btn">Confirm Charge</button><div class="inline-alert" role="alert"></div></form>`,
+async function confirmQuote(row, refresh) {
+  if (!isAdmin() || !row?.id || row.is_test) return;
+  const box = modal(
+    'Review Shipping Charge',
+    '<div class="review-estimate" role="status">Checking the current shipment…</div>',
   );
-  const f = m.querySelector('form');
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    busy(f, true);
-    try {
-      await rpc('confirm_charge', { p_id: s.id, p_amount: Number(f.elements.amount.value) });
-      closeModal();
-      await refresh();
-    } catch (err) {
-      f.querySelector('[role=alert]').textContent = err.message;
-      busy(f, false);
-    }
-  };
+  const frame = box.querySelector('.review-estimate');
+  const active = () => !!frame?.isConnected && isAdmin();
+  try {
+    const s = await rpc('shipment', { p_id: row.id });
+    if (!active()) return;
+    if (
+      !s ||
+      s.id !== row.id ||
+      s.is_test ||
+      s.tracking_number !== row.tracking_number ||
+      ['returned', 'cancelled'].includes(s.status)
+    )
+      throw Error('This shipment cannot be quoted. Return to the list and refresh it.');
+    frame.removeAttribute('role');
+    const billable = Number((s.billable_weight_kg / 0.45359237).toFixed(2));
+    frame.innerHTML = `<form class="clean-form charge-check">
+    <div class="charge-context"><strong class="number">${esc(s.tracking_number)}</strong>
+     <span>${esc(cityLabel(s.sender))} → ${esc(cityLabel(s.recipient))}</span>
+     <span>Fulfillment ${esc(status(s.service_code))} · ${esc(shipmentMeasurements(s))}</span>
+     <strong>Billable Weight · ${billable} lb</strong>
+     <span>Current quote · ${s.price == null ? 'Not Set' : money(s.price, 'USD')}</span>
+    </div>
+    <label>Shipping Charge (USD)<input type="number" inputmode="decimal" name="amount" min="0" max="100000" step="0.01" required value="${esc(s.price ?? '')}"></label>
+    <p>The customer can see this quote in My Shipments. No payment will be collected.</p>
+    <div class="button-row"><button type="submit" class="btn">Confirm Quote</button><button type="button" class="btn outline" data-keep>Cancel</button></div>
+    <div class="inline-alert" role="alert"></div></form>`;
+    const f = frame.querySelector('form');
+    f.querySelector('[data-keep]').onclick = () => closeModal();
+    const input = f.elements.amount;
+    input.focus({ preventScroll: true });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!active() || input.disabled) return;
+      const value = input.valueAsNumber;
+      if (!Number.isFinite(value) || !f.reportValidity()) return;
+      const err = f.querySelector('[role=alert]');
+      err.textContent = '';
+      busy(f, true);
+      input.disabled = true;
+      try {
+        await rpc('review_charge', { p_id: s.id, p_amount: value, p_updated_at: s.updated_at });
+        if (active()) closeModal();
+        await refresh();
+      } catch (ex) {
+        if (!active()) return;
+        err.textContent = ex.temporary
+          ? 'Connection interrupted. Close this window and check the current price before trying again.'
+          : ex.message;
+        busy(f, false);
+        input.disabled = false;
+        if (ex.temporary || /shipment changed/i.test(ex.message)) f.querySelector('[type=submit]').disabled = true;
+      }
+    };
+  } catch (err) {
+    if (active()) frame.textContent = err.message;
+  }
 }
 function shipmentMeasurements(s) {
   const metric = s.sender?.measurement_unit === 'metric';
@@ -5040,7 +5677,6 @@ function shipmentRevision(s) {
   return [s.updated_at, s.pickup?.id, s.pickup?.rev].join('|');
 }
 function watchLabelPickup(s, admin, refresh, version) {
-  if (s.status !== 'label_created') return;
   const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
   let queued;
   function check() {
@@ -5070,6 +5706,7 @@ async function shipmentDetail(id, version) {
   let previous = null,
     busyNow = false,
     again = false;
+  const recover = firstReadRetry(version, refresh);
   async function refresh() {
     if (version !== routeVersion) return;
     if (busyNow) {
@@ -5080,6 +5717,8 @@ async function shipmentDetail(id, version) {
     try {
       const s = await rpc('shipment', { p_id: id });
       if (version !== routeVersion) return;
+      checkShipment(s, id);
+      recover.succeed();
       if ($('#detail-status')) $('#detail-status').textContent = '';
       if (previous === shipmentRevision(s)) return;
       const first = !previous;
@@ -5133,10 +5772,7 @@ async function shipmentDetail(id, version) {
     } catch (err) {
       if (version !== routeVersion) return;
       if ($('#detail-status')) $('#detail-status').textContent = 'Could not refresh. Checking again shortly.';
-      else {
-        shell('Shipment Details', actionLink('shipments', 'My Shipments'));
-        message(err.message);
-      }
+      else recover.fail(err, 'Shipment Details', actionLink('shipments', 'My Shipments'));
     } finally {
       busyNow = false;
       if (again) {
@@ -5616,6 +6252,7 @@ function account() {
   document.body.classList.remove('auth-mode');
   document.title = 'Your account | Fulfillment';
   app.innerHTML = accountPanel(session.user, !!isAdmin(), trialMode, !!(shipDraft?.sender && quotes.length));
+  showReceiptReminder($('.profile-page .workspace-title'));
   followDashboard(routeVersion, !!isAdmin());
   $('#edit-profile').onclick = profileEdit;
   $('.profile-links a[href="#forgot-password"]').onclick = () => {
@@ -6202,96 +6839,128 @@ async function track(code, version, watchOnly = false) {
     results.setAttribute('aria-busy', 'false');
     return;
   }
-  let running = false,
-    retry = false,
-    first = true;
   const slots = codes.map(() => results.appendChild(document.createElement('div'))),
     snapshots = new Map(),
     markup = new WeakMap();
-  async function refresh() {
-    if (version !== routeVersion) return;
-    if (running) {
-      retry = true;
-      return;
-    }
-    running = true;
-    let errors = 0;
-    const found = new Set();
-    async function getOne(n, i) {
-      const slot = slots[i];
-      let html = '';
-      if (!trackingID(n)) {
-        html = `<article class="tracking-item"><h2>Check Your Tracking Number</h2><p class="number">${esc(n)}</p><p>Use the F and all 20 characters that follow it on your label.</p></article>`;
-      } else {
-        try {
-          const s = await rpc('track', { p_tracking: n });
-          if (!slot.isConnected) return;
+  const valid = codes.filter(trackingID),
+    joined = new Set(),
+    owner = session?.user?.id;
+  const active = () => version === routeVersion && results.isConnected && owner === session?.user?.id;
+  const notice = $('#tracking-connection'),
+    refreshButton = $('#refresh-tracking');
+  let first = true;
+  async function read() {
+    results.setAttribute('aria-busy', 'true');
+    try {
+      const items = await packageSnapshots(valid);
+      if (!active()) return;
+      const found = [],
+        galleries = [];
+      for (const [i, n] of codes.entries()) {
+        const slot = slots[i],
+          s = items.get(n);
+        let html = '';
+        if (!trackingID(n)) {
+          html = `<article class="tracking-item"><h2>Check Your Tracking Number</h2><p class="number">${esc(n)}</p><p>Use the F and all 20 characters that follow it on your label.</p></article>`;
+        } else {
           update(s, n);
           if (!s) {
             html = `<article class="tracking-item"><h2>Tracking Number Not Found</h2><p class="number">${esc(n)}</p><p>Check the number or contact the sender.</p></article>`;
             snapshots.delete(n);
           } else {
-            found.add(n);
-            if (snapshots.get(n) !== s.updated_at) {
+            found.push(n);
+            if (!snapshots.has(n) || snapshots.get(n) !== s.updated_at) {
               html = trackingCard(s);
               snapshots.set(n, s.updated_at);
             }
           }
-        } catch {
-          errors++;
-          if (!slot.firstElementChild)
-            html = `<article class="tracking-item"><p class="number">${esc(n)}</p><p>Could not load tracking. Check your connection.</p></article>`;
         }
+        if (html && markup.get(slot) !== html) {
+          const previous = slot.querySelector('details');
+          const closed = previous && (previous.dataset.expanded === 'false' || !previous.open);
+          const focus = slot.contains(document.activeElement) ? document.activeElement : null;
+          slot.innerHTML = html;
+          markup.set(slot, html);
+          if (closed) slot.querySelector('details')?.removeAttribute('open');
+          bindRow(slot);
+          if (focus?.matches('summary')) slot.querySelector('summary')?.focus({ preventScroll: true });
+          if (focus?.matches('[data-watch]')) slot.querySelector('[data-watch]')?.focus({ preventScroll: true });
+          revealPanel(slot);
+        }
+        const gallery = slot.querySelector('[data-public-proof]');
+        if (gallery && (!gallery.dataset.signature || Date.now() - Number(gallery.dataset.loadedAt) >= 44000))
+          galleries.push([n, gallery]);
       }
-      if (html && markup.get(slot) !== html) {
-        const previous = slot.querySelector('details');
-        const closed = previous && (previous.dataset.expanded === 'false' || !previous.open);
-        slot.innerHTML = html;
-        markup.set(slot, html);
-        if (closed) slot.querySelector('details')?.removeAttribute('open');
-        bindRow(slot);
-        revealPanel(slot);
-      }
-      const gallery = slot.querySelector('[data-public-proof]');
-      if (gallery) await publicProofGallery(n, gallery);
-    }
-    try {
-      for (let i = 0; i < codes.length && version === routeVersion; i += 4)
-        await Promise.all(codes.slice(i, i + 4).map((n, j) => getOne(n, i + j)));
-      if (version !== routeVersion) return;
-      if (session && found.size && first) {
-        const nums = codes.filter((c) => found.has(c));
-        saveTracking('recent', [...nums, ...savedTracking('recent').filter((n) => !found.has(n))]);
+      if (session && found.length && first) {
+        saveTracking('recent', [...found, ...savedTracking('recent').filter((n) => !found.includes(n))]);
         saved(activeTab());
         first = false;
+        for (const n of found) update(items.get(n), n);
       }
-      $('#tracking-connection').textContent = errors
-        ? 'Connection interrupted. Retrying automatically.'
-        : 'Checked ' +
-          new Date().toLocaleTimeString('en-US', { timeZone: 'America/New_York', timeZoneName: 'short' });
+      // Photos use a separate, access-controlled read. Never block a status on them.
+      void refreshProofs(galleries, active);
     } finally {
-      running = false;
-      results.setAttribute('aria-busy', 'false');
-      if (retry) {
-        retry = false;
-        refresh();
-      }
+      if (active()) results.setAttribute('aria-busy', 'false');
     }
   }
+  const feed = liveReads({
+    isCurrent: active,
+    read,
+    report: (state) => {
+      connectionNote(notice, state);
+      if (state.name === 'offline' || state.name === 'failed') results.setAttribute('aria-busy', 'false');
+    },
+  });
   results.hidden = false;
-  $('#refresh-tracking').onclick = refresh;
-  onResume = refresh;
-  trackingChannels = codes.filter(trackingID).map((n) =>
-    db
+  refreshButton.onclick = () => feed.run(true);
+  attachReads(feed);
+  for (const n of valid) {
+    const channel = db
       .channel('tracking:' + n)
-      .on('broadcast', { event: 'shipment_updated' }, refresh)
-      .subscribe(),
-  );
-  if (trackingChannels.length)
-    poll = setInterval(() => {
-      if (!document.hidden) refresh();
-    }, 15000);
-  await refresh();
+      .on('broadcast', { event: 'shipment_updated' }, () => feed.signal())
+      .subscribe((state) => {
+        if (!active()) return;
+        if (state === 'SUBSCRIBED') joined.add(n);
+        else joined.delete(n);
+        feed.connection(joined.size === valid.length);
+      });
+    trackingChannels.push(channel);
+  }
+  await feed.run();
+}
+async function packageSnapshots(numbers) {
+  const valid = [...new Set(numbers)];
+  if (!valid.length) return new Map();
+  if (valid.length > 25 || !valid.every(trackingID)) throw Error('Invalid tracking list');
+  const list =
+    valid.length === 1
+      ? [await rpc('track', { p_tracking: valid[0] })]
+      : await rpc('track_packages', { p_numbers: valid });
+  if (!Array.isArray(list) || list.length !== valid.length) throw Error('Incomplete tracking response');
+  const rows = new Map();
+  for (const [i, n] of valid.entries()) {
+    const parcel = list[i];
+    if (parcel !== null && (parcel?.tracking_number !== n || !Array.isArray(parcel?.events) || !parcel.status))
+      throw Error('Unmatched tracking data');
+    rows.set(n, parcel);
+  }
+  return rows;
+}
+async function refreshProofs(pairs, current) {
+  let cursor = 0;
+  const run = async () => {
+    while (current() && cursor < pairs.length) {
+      const [n, el] = pairs[cursor++];
+      if (!el.isConnected || el.dataset.pending) continue;
+      el.dataset.pending = '1';
+      try {
+        await publicProofGallery(n, el);
+      } finally {
+        delete el.dataset.pending;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, pairs.length) }, run));
 }
 
 const handoffOptions = [
@@ -6552,6 +7221,7 @@ async function scan(id, version, demo = false) {
     additional = false,
     storedNote = '';
   routeCleanup = () => clean();
+  const recover = firstReadRetry(version, () => reload());
   const reload = async (notice) => {
     if (version !== routeVersion) return;
     if (notice) storedNote = notice;
@@ -6563,9 +7233,13 @@ async function scan(id, version, demo = false) {
     try {
       const s = await rpc('shipment', { p_id: id });
       if (version !== routeVersion) return;
+      checkShipment(s, id);
+      recover.succeed();
       const note = storedNote;
       storedNote = '';
       if (current && s.updated_at === current.updated_at && !note) {
+        const warning = $('#changed-elsewhere');
+        if (warning) warning.hidden = true;
         if (shipmentRevision(s) !== shipmentRevision(current)) {
           const info = $('#ops-pickup');
           if (info) info.innerHTML = pickupSummary(s, true);
@@ -6579,7 +7253,10 @@ async function scan(id, version, demo = false) {
         (editing || document.querySelector('.modal-backdrop') || $('#scan-form')?.dataset.dirty)
       ) {
         const alert = $('#changed-elsewhere');
-        if (alert) alert.hidden = false;
+        if (alert) {
+          alert.firstChild.textContent = 'Shipment updated elsewhere. ';
+          alert.hidden = false;
+        }
         return;
       }
       clean();
@@ -6646,10 +7323,7 @@ async function scan(id, version, demo = false) {
           warn.hidden = false;
           warn.firstChild.textContent = 'Could not confirm the latest update. ';
         }
-      } else {
-        shell('Update Status', actionLink('operations', 'Back to Shipments'));
-        message(e.message);
-      }
+      } else recover.fail(e, 'Update Status', actionLink('operations', 'Back to Shipments'));
     } finally {
       loading = false;
       if (additional) {
@@ -6675,21 +7349,18 @@ function followDashboard(version, admin) {
   ];
   root.innerHTML = `<nav aria-label="${admin ? 'Live Operations' : 'Shipment Activity'}">${counters.map(([id, name, path]) => `<a href="#${path}"><span>${glyph({ ready: 'label', moving: 'van', delivered: 'check', exception: 'stop', requests: 'mail' }[id], 19)}${name}</span><strong data-count="${id}">–</strong></a>`).join('')}</nav><p role="status" class="summary-fresh">Checking the latest totals…</p>`;
   const statusLine = root.querySelector('p');
-  let pending = false,
-    queued = false,
-    timer,
-    last = '';
-  const refresh = async () => {
-    if (version !== routeVersion || !root.isConnected || document.hidden) return;
-    if (pending) {
-      queued = true;
-      return;
-    }
-    pending = true;
-    try {
+  const owner = session.user.id,
+    scope = admin ? 'operations' : trialMode ? 'trial' : 'owner';
+  const valid = () => version === routeVersion && root.isConnected && session?.user?.id === owner;
+  let last = '';
+  const feed = liveReads({
+    isCurrent: valid,
+    interval: 30000,
+    async read() {
       const data = await rpc('account_summary', { p_ops: admin });
-      if (!root.isConnected || version !== routeVersion) return;
-      if (!data || data.scope !== (admin ? 'operations' : trialMode ? 'trial' : 'owner')) throw Error();
+      if (!valid()) return;
+      if (!data || data.scope !== scope || counters.some(([id]) => !Number.isInteger(data[id]) || data[id] < 0))
+        throw Error();
       if (last !== JSON.stringify(data)) {
         for (const [id] of counters) {
           const field = root.querySelector(`[data-count="${id}"]`),
@@ -6701,38 +7372,28 @@ function followDashboard(version, admin) {
         }
         last = JSON.stringify(data);
       }
-      statusLine.textContent =
-        (admin ? 'Live Shipments Only' : trialMode ? 'Private Trial Activity' : 'Your Activity') +
-        ' · Checked ' +
-        date(new Date());
-    } catch {
-      statusLine.innerHTML =
-        'Unable to refresh these totals. <button class="plain" type="button">Try Again</button>';
-      statusLine.querySelector('button').onclick = refresh;
-    } finally {
-      pending = false;
-      if (queued) {
-        queued = false;
-        signal();
+    },
+    report(state) {
+      const scopeLabel = admin ? 'Live Shipments Only' : trialMode ? 'Private Trial Activity' : 'Your Activity';
+      statusLine.textContent = scopeLabel + ' · ' + connectionLabel(state);
+      if (state.name === 'failed' || state.name === 'offline') {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'plain';
+        retry.textContent = 'Try Again';
+        retry.onclick = () => feed.run(true);
+        statusLine.append(' ', retry);
       }
-    }
-  };
-  const signal = () => {
-    clearTimeout(timer);
-    timer = setTimeout(refresh, 170);
-  };
-  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + session.user.id;
+    },
+  });
+  attachReads(feed);
+  const topic = admin ? 'fulfillment-ops' : 'fulfillment-owner:' + owner;
   trackingChannel = db
     .channel(topic, { config: { private: true } })
-    .on('broadcast', { event: 'workspace_changed' }, signal)
-    .on('broadcast', { event: 'desk_changed' }, signal)
-    .subscribe((state) => {
-      if (state === 'SUBSCRIBED') signal();
-    });
-  onResume = signal;
-  poll = setInterval(refresh, 30000);
-  routeCleanup = () => clearTimeout(timer);
-  refresh();
+    .on('broadcast', { event: 'workspace_changed' }, () => feed.signal())
+    .on('broadcast', { event: 'desk_changed' }, () => feed.signal())
+    .subscribe((state) => feed.connection(state === 'SUBSCRIBED'));
+  feed.run();
 }
 
 // A schematic shared by the quote, measurement guide and booking form.
@@ -7816,6 +8477,7 @@ function ship() {
   bindCountries();
   bindPackaging();
   styleShippingForm();
+  showReceiptReminder($('.ship-title'));
   bindAddressSuggestions($('#shipping-form'));
   if (pendingAddress && pendingAddress.owner === session?.user.id) {
     setFormAddress($('#shipping-form'), pendingAddress.prefix, pendingAddress.entry);
@@ -7869,15 +8531,20 @@ function ship() {
       recipient: { ...addr('to_'), residential: !!d.to_residential },
     };
     requestId = crypto.randomUUID();
+    shipDraft.sender.payment_ack = false;
+    quotes = [];
     busy(f, true);
     try {
-      quotes = await getQuotes(shipDraft);
-      if (f.isConnected) {
+      const currentDraft = shipDraft;
+      const quoted = await getQuotes(currentDraft);
+      if (f.isConnected && shipDraft === currentDraft) {
+        quotes = quoted;
         if (!quotes.some((q) => q.service_code === selected && q.booking_enabled))
           selected = quotes.find((q) => q.booking_enabled)?.service_code || 'standard';
         service();
       }
     } catch (err) {
+      if (!f.isConnected) return;
       message(err.message);
       busy(f, false);
     }
@@ -7909,6 +8576,7 @@ function service() {
   all('[data-service]').forEach(
     (b) =>
       (b.onclick = () => {
+        if (selected !== b.dataset.service) shipDraft.sender.payment_ack = false;
         selected = b.dataset.service;
         service();
       }),
@@ -8526,34 +9194,7 @@ function review() {
       'Shipment ›</button></div>',
   );
   $('#back').onclick = paymentShipping;
-  $('#confirm').onclick = async (e) => {
-    const button = e.target;
-    button.disabled = true;
-    button.textContent = 'Creating shipment…';
-    try {
-      const s = await rpc('reserve', {
-        p_sender: shipDraft.sender,
-        p_recipient: shipDraft.recipient,
-        p_weight: shipDraft.weight,
-        p_length: shipDraft.length,
-        p_width: shipDraft.width,
-        p_height: shipDraft.height,
-        p_service: selected,
-        p_idempotency_key: requestId,
-        p_revision: q.revision,
-        p_expected: q.amount,
-      });
-      rows = [s, ...rows];
-      resetCustomerDraft();
-      location.hash = 'shipment/' + s.id;
-    } catch (err) {
-      if (!button.isConnected) return;
-      message(err.message);
-      $('#message')?.scrollIntoView({ block: 'center' });
-      button.disabled = false;
-      button.textContent = 'Retry Create Shipment';
-    }
-  };
+  $('#confirm').onclick = (e) => submitBooking(e.currentTarget, q);
 }
 
 const US_TIME_ZONE = 'America/New_York';
@@ -9516,7 +10157,8 @@ async function route() {
         break;
       case 'resume':
         if (session && shipDraft?.sender && quotes.length) {
-          review();
+          if (shipDraft.sender.payment_ack) review();
+          else paymentShipping();
         } else {
           location.hash = 'ship';
         }
