@@ -680,10 +680,14 @@ function dispatchNotes(s, ops) {
   const pieces = [];
   if (p) {
     const line =
-      p.state === 'confirmed' ? 'Pickup Confirmed' : p.state === 'open' ? 'Pickup Requested' : 'Team Replied';
+      p.state === 'confirmed'
+        ? 'Pickup Confirmed' + (p.needs_reply ? (ops ? ' · Needs Reply' : ' · Waiting for Team') : '')
+        : p.state === 'open'
+          ? 'Pickup Requested'
+          : 'Team Replied';
     pieces.push(`<div class="pickup-line"><span class="pickup-label${p.elapsed ? ' expired' : ''}">${p.elapsed ? 'Window Passed · ' + line : p.today ? 'Today · ' + line : line}</span>
      ${dateWindow(p)}
-     <a href="#${esc(threadRoute(ops, s.is_test, p.id))}">${ops && p.state === 'open' ? 'Review Request' : p.elapsed ? 'Review Pickup' : 'View Request'} ${glyph('right', 16)}</a></div>`);
+     <a href="#${esc(threadRoute(ops, s.is_test, p.id))}">${ops && (p.needs_reply || p.state === 'open') ? 'Review Request' : p.elapsed ? 'Review Pickup' : 'View Request'} ${glyph('right', 16)}</a></div>`);
   }
   return pieces.join('');
 }
@@ -721,7 +725,8 @@ function filterExplanation(filter, ops = false) {
   if (!ops) {
     const customer = {
       needs_quote: 'We’re reviewing your shipping charge. Check the price here or in Shipment Details.',
-      pickup_requested: 'Your request is with Fulfillment. Open it to check for a reply or change the pickup time.',
+      pickup_requested:
+        'These requests and follow-ups are waiting for our reply. A confirmed pickup keeps its scheduled time.',
       pickup_confirmed: 'These times are confirmed. Tracking will update when the driver records the pickup.',
       pickup_today: 'Pickup windows for today in the local time zone. Check that your time is confirmed.',
       pickup_overdue: 'Your pickup window ended without a recorded pickup. Open the request to contact the team.',
@@ -733,7 +738,8 @@ function filterExplanation(filter, ops = false) {
   return (
     {
       needs_quote: 'These shipping charges still need confirmation. No payment has been taken online.',
-      pickup_requested: 'Pickup requests waiting for the team to review. A request is not a confirmed pickup.',
+      pickup_requested:
+        'These requests and follow-ups need a reply. A message on a confirmed pickup keeps its scheduled time.',
       pickup_confirmed: 'The team confirmed these times. A pickup scan is still required.',
       pickup_today: 'These windows fall on today’s date in the pickup time zone. Check whether each is confirmed.',
       pickup_overdue:
@@ -2486,6 +2492,10 @@ function deskUpdates(admin, version, refresh) {
     if (joined) signal();
   });
 }
+function requestBadges(t, admin) {
+  const reply = t.state === 'confirmed' && t.needs_reply ? (admin ? 'Needs Reply' : 'Waiting for Team') : '';
+  return requestStatus(t.state) + (reply ? '<span class="case-state request-open">' + reply + '</span>' : '');
+}
 function requestHeader(admin, trial, heading, extra = '') {
   return `<div class="workspace-title"><div><p class="scene-label">${admin ? 'Carrier Operations' : 'Your Account'}</p><h1 data-enter>${esc(heading)}</h1></div><div class="button-row">${extra}</div></div>
  ${trial ? '<p class="trial-ribbon">Private trial · These requests stay in the trial inbox. No real collection is arranged.</p>' : ''}`;
@@ -2538,7 +2548,7 @@ async function requestsPage(version, admin = false, arg = '') {
   ${admin ? `<nav class="workspace-modes" aria-label="Inbox Type"><a href="#request-inbox" ${trial ? '' : 'aria-current="page"'}>Customer Requests</a><a href="#request-inbox/trial" ${trial ? 'aria-current="page"' : ''}>Trial Requests</a></nav>` : '<p class="muted">Follow the team’s replies here. Pickup windows require confirmation.</p>'}
   <nav class="case-tools">${admin ? actionLink('service-notices', 'Manage Service Notices') : actionLink('requests/pickup', 'Request a Pickup') + actionLink('requests/change', 'Change Delivery') + actionLink('requests/claim', 'Report a Problem')}</nav>
   <form class="workspace-search" id="case-search"><label>Find a Request<input type="search" name="q" maxlength="100" placeholder="Subject, request ID or tracking number"></label>
-  <label>Show<select name="filter"><option value="all">All Requests</option><option value="pending">Waiting for Team</option><option value="active">Active</option><option value="pickups">Pickup Requests</option><option value="closed">Closed</option></select></label>
+  <label>Show<select name="filter"><option value="all">All Requests</option><option value="pending">${admin ? 'Needs Reply' : 'Waiting for Team'}</option><option value="active">Active</option><option value="pickups">Pickup Requests</option><option value="closed">Closed</option></select></label>
   <button class="btn outline">Refresh</button></form>
   <p role="status" class="case-summary">Checking requests…</p><div id="case-queue"></div>
   <div class="button-row" id="desk-pages" hidden><button type="button" class="btn outline" data-prev>Previous</button><button type="button" class="btn outline" data-next>Next</button></div></section>`;
@@ -2579,7 +2589,7 @@ async function requestsPage(version, admin = false, arg = '') {
             .map(
               (t) => `<a class="request-row" href="#${threadRoute(admin, trial, t.id)}">
       <div><small>${esc(requestTags[t.category])} · #${esc(t.id.slice(0, 8).toUpperCase())}</small><strong>${esc(t.topic)}</strong>${t.tracking ? `<span>${esc(t.tracking)}</span>` : ''}${dateWindow(t)}</div>
-      <div>${requestStatus(t.state)}<small>${esc(date(t.updated_at))}</small></div>${glyph('right', 19)}</a>`,
+      <div>${requestBadges(t, admin)}<small>${esc(date(t.updated_at))}</small></div>${glyph('right', 19)}</a>`,
             )
             .join('') ||
           `<div class="empty-pool">${glyph('mail', 32)}<h2>No Requests Here</h2><p>${admin ? 'New requests appear here as customers submit them.' : 'Start a request or change your filters.'}</p></div>`;
@@ -2795,7 +2805,7 @@ function responseOptions(t, admin) {
         ['open', 'Reply to Team'],
         ['cancelled', 'Cancel Request'],
       ];
-  return `<form id="case-reply" class="clean-form"><h2>Reply</h2><label>Action<select name="state">${options.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+  return `<form id="case-reply" class="clean-form"><h2>Reply</h2><p data-confirmed-note class="field-hint" hidden>Sending a reply keeps the confirmed pickup window. Closing or cancelling this request ends the pickup arrangement.</p><label>Action<select name="state">${options.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
  <label>Message<textarea name="message" maxlength="2000" rows="4" required placeholder="Write a reply"></textarea></label>
  <label class="check-line" hidden><input name="ack" type="checkbox"><span></span></label><button class="btn">Send Reply ${glyph('send', 17)}</button><div role="alert" class="inline-alert"></div></form>`;
 }
@@ -2822,7 +2832,7 @@ async function readThread(version, admin, trial, id) {
       const oldRev = rev;
       rev = t.rev;
       if (oldRev === rev && !state.dataset.error) return;
-      head.innerHTML = requestHeader(admin, trial, t.topic, requestStatus(t.state));
+      head.innerHTML = requestHeader(admin, trial, t.topic, requestBadges(t, admin));
       $('.desk-main').hidden = false;
       state.textContent = `${requestTags[t.category]} · Request #${id.slice(0, 8).toUpperCase()} · ${date(t.updated_at)}`;
       delete state.dataset.error;
@@ -2841,7 +2851,22 @@ async function readThread(version, admin, trial, id) {
         area.innerHTML = `<div class="desk-tool"><strong>Request Closed</strong>${admin ? '' : '<p>' + linkTo('requests/new', 'Start a New Request') + '</p>'}</div>`;
         return;
       }
+      function showBookingState() {
+        const form = area.querySelector('form');
+        const note = form.querySelector('[data-confirmed-note]');
+        const confirm = form.elements.state.querySelector('[value="confirmed"]');
+        note.hidden = t.category !== 'pickup' || t.state !== 'confirmed';
+        if (confirm) {
+          confirm.disabled = t.state === 'confirmed';
+          confirm.hidden = confirm.disabled;
+          if (confirm.disabled && form.elements.state.value === 'confirmed') {
+            form.elements.state.value = 'responded';
+            form.elements.state.onchange?.();
+          }
+        }
+      }
       if (area.querySelector('form')) {
+        showBookingState();
         const f = area.querySelector('form');
         if (!sending && oldRev !== rev && (f.elements.message.value.trim() || f.elements.ack.checked)) {
           f.querySelector('[role=alert]').textContent = 'A new update arrived. Check it before sending your reply.';
@@ -2868,6 +2893,7 @@ async function readThread(version, admin, trial, id) {
       }
       f.elements.state.onchange = mark;
       mark();
+      showBookingState();
       f.onsubmit = async (e) => {
         e.preventDefault();
         if (sending) return;

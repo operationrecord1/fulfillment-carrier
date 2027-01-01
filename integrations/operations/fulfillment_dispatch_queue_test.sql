@@ -56,12 +56,35 @@ begin
   assert public.fulfillment_workspace(true,code,'pickup_confirmed',0,true)->>'total'='1';
   assert public.fulfillment_workspace(true,code,'pickup_requested',0,true)->>'total'='0';
   assert public.fulfillment_track(code)->>'status'='label_created';
+  -- A customer follow-up stays visible to the team while preserving the confirmed slot.
+  assert not has_function_privilege('authenticated','fulfillment_private.reply_due(uuid,text)','execute');
+  perform set_config('request.jwt.claim.sub',cust::text,true);
+  perform public.fulfillment_service_desk('reply',jsonb_build_object('id',thread,'receipt',gen_random_uuid(),'rev',2,'state','open','message','Private follow-up.'));
+  a:=public.fulfillment_workspace(false,code,'pickup_requested',0,false);
+  assert a->>'total'='1' and a#>>'{items,0,pickup,needs_reply}'='true' and a#>>'{items,0,pickup,state}'='confirmed';
+  perform set_config('request.jwt.claim.sub',op::text,true);
+  a:=public.fulfillment_service_desk('list',jsonb_build_object('search',code,'filter','pending','admin',true,'trial',true));
+  assert a->>'total'='1' and a#>>'{items,0,state}'='confirmed' and a#>>'{items,0,needs_reply}'='true';
+  req:=gen_random_uuid();
+  foreach nxt in array array['responded','responded'] loop
+    perform public.fulfillment_service_desk('reply',jsonb_build_object('admin',true,'trial',true,'id',thread,'receipt',req,'rev',3,'state',nxt,'message','Private team answer.'));
+  end loop;
+  a:=public.fulfillment_service_desk('read',jsonb_build_object('admin',true,'trial',true,'id',thread));
+  assert a->>'state'='confirmed' and a->>'rev'='4' and a->>'needs_reply'='false' and jsonb_array_length(a->'messages')=4;
+  assert public.fulfillment_workspace(true,code,'pickup_requested',0,true)->>'total'='0';
+  assert public.fulfillment_workspace(true,code,'pickup_confirmed',0,true)->>'total'='1';
+  assert public.fulfillment_track(code)->>'status'='label_created';
   -- Only this new trial thread, only within this rollback: validate local calendar boundaries.
   update fulfillment_private.desk_threads set preferred_day=(statement_timestamp() at time zone time_zone)::date
     where id=thread and trial and tracking=code;
   assert public.fulfillment_workspace(true,code,'pickup_today',0,true)->>'total'='1';
   update fulfillment_private.desk_threads set preferred_day=preferred_day-1 where id=thread and trial and tracking=code;
   assert public.fulfillment_workspace(true,code,'pickup_overdue',0,true)->>'total'='1';
+  ok:=false;
+  begin
+    perform public.fulfillment_service_desk('reply',jsonb_build_object('admin',true,'trial',true,'id',thread,'receipt',gen_random_uuid(),'rev',4,'state','confirmed','message','Expired private slot.'));
+  exception when others then ok:=sqlerrm like 'The label or collection date%';end;assert ok;
+  assert public.fulfillment_account_summary(true)->>'scope'='operations';
   prev:=(public.fulfillment_shipment(id0)#>>'{history,0,id}')::uuid;
   foreach nxt in array array['picked_up','in_transit','out_for_delivery','delivered'] loop
     req:=gen_random_uuid();tm:=clock_timestamp();

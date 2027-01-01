@@ -265,3 +265,12 @@ test('Navigation during authorization cannot attach a stale subscription',async(
  a.ctx.routeVersion++;a.stop();await pending;
  assert.equal(a.channels.length,0);assert.equal(a.ticks.size,0);
 });
+test('A confirmed window can still require a reply. The sender and team see the correct actions',()=>{
+ const {requestBadges,dispatchNotes}=isolate(['requestBadges','dispatchNotes','threadRoute'],{requestStatus:v=>v,esc:String,dateWindow:()=>'',glyph:()=>''});
+ const pickup={state:'confirmed',id,needs_reply:true};
+ assert.match(requestBadges(pickup,true),/Needs Reply/);assert.match(requestBadges(pickup,false),/Waiting for Team/);
+ assert.match(dispatchNotes({...shipment,pickup},true),/Pickup Confirmed · Needs Reply/);
+ assert.match(dispatchNotes({...shipment,pickup},true),/Review Request/);
+ assert.equal(requestBadges({...pickup,needs_reply:false},true),'confirmed');
+ assert.doesNotMatch(dispatchNotes({...shipment,pickup:{...pickup,needs_reply:false}},true),/Review Request/);
+});
